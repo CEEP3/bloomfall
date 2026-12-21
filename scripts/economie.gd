@@ -113,6 +113,9 @@ var modules := 0                         # niveau du QG
 var garage := false                      # le garage est-il construit ?
 var achetes := 0                         # véhicules achetés (toujours dans l'ordre)
 var vehicule := -1                       # celui que Pousse conduit, -1 = à pied
+var gare := -1                           # celui qui attend dehors, -1 = aucun
+var lieu_gare := Vector3.ZERO            # où il attend
+var cap_gare := Vector3.ZERO             # et vers où il regarde
 var _eau_due := 0.0                      # temps d'arrosage pas encore versé (grandes zones)
 var forestiers: Array[Dictionary] = []   # ici, but, travail, poses (plantes déjà posées), clairiere, e, etat
 var plantes: Array[Dictionary] = []      # e (espèce), d (direction), age
@@ -187,7 +190,16 @@ func conduire(k: int) -> void:
 		return
 	var part := reserve / capacite()
 	vehicule = k
+	gare = -1
 	reserve = part * capacite()              # le réservoir garde la même part d'eau
+
+## Pousse saute du véhicule, qui reste où il est.
+func descendre(ou: Vector3, cap: Vector3) -> void:
+	var k := vehicule
+	conduire(-1)
+	gare = k
+	lieu_gare = ou
+	cap_gare = cap
 
 func planete_vivante() -> float: return _somme_vie / Globe.CASES
 func cases_vertes() -> int: return int(_somme_prod)
@@ -808,7 +820,7 @@ func sauver(ici: Vector3) -> Dictionary:
 		"casses": casses, "balises": balises.duplicate(), "colonies": colonies.duplicate(), "decouvertes": decouvertes.duplicate(),
 		"villages": villages.map(func(v): return v.sauver()), "nourriture": nourriture, "bois": bois, "pierre": pierre,
 		"arche": arche.sauver(),
-		"modules": modules, "garage": garage, "achetes": achetes, "vehicule": vehicule,
+		"modules": modules, "garage": garage, "achetes": achetes, "vehicule": vehicule, "gare": gare, "lieu_gare": lieu_gare, "cap_gare": cap_gare,
 		"forestiers": forestiers.map(func(v): return v.poses),
 		"heure": Time.get_unix_time_from_system()}
 
@@ -847,6 +859,11 @@ func charger(d: Dictionary) -> float:
 	garage = d.get("garage", false)
 	achetes = mini(d.get("achetes", 0), VEHICULES.size())
 	vehicule = mini(d.get("vehicule", -1), achetes - 1)
+	gare = mini(d.get("gare", -1), achetes - 1) if vehicule < 0 else -1
+	lieu_gare = d.get("lieu_gare", Vector3.ZERO)
+	cap_gare = d.get("cap_gare", Vector3.ZERO)
+	if lieu_gare == Vector3.ZERO:
+		gare = -1
 	if d.has("arche"):
 		arche.charger(d.arche)
 	if not d.has("arche"):               # partie d'avant ces bâtiments : on dégage la place, plantes remboursées

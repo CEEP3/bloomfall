@@ -63,7 +63,10 @@ static func verre_proche() -> ShaderMaterial:
 	return _verre_proche
 
 ## 0 = jour, 1 = soir : fenêtres, lampes et reflets.
+static var nuit := 0.0
+
 static func soir(n: float) -> void:
+	nuit = n
 	for m in [batisse(), batisse_proche(), verre(), verre_proche()]:
 		m.set_shader_parameter("nuit", n)
 

@@ -104,12 +104,12 @@ func animer(dt: float, vitesse: float, jet: float, eau: float) -> void:
 	for k in 2:                              # les jambes : le vérin se raccourcit quand le pied passe devant
 		var cote := PI * k
 		var j := jambes[k]
-		j.visible = not assis
-		j.rotation.x = sin(_pas + cote) * 0.62 * v
+		j.position.y = HANCHE if not assis else 0.24
+		j.rotation.x = sin(_pas + cote) * 0.62 * v if not assis else 1.32
 		j.scale.y = 1.0 - maxf(0.0, cos(_pas + cote)) * 0.22 * v
 	var saut := absf(cos(_pas)) * 0.055 * v
 	var souffle := sin(_temps * 1.9) * 0.008
-	tronc.position.y = (0.22 if assis else HANCHE) + saut + souffle - _geste() * 0.12
+	tronc.position.y = (0.24 if assis else HANCHE) + saut + souffle - _geste() * 0.12
 	tronc.rotation = Vector3(-0.10 * v - 0.42 * _geste() + 0.05 * _jet, 0, sin(_pas) * 0.045 * v)
 	# La tête regarde autour d'elle à l'arrêt, et devant elle en marchant.
 	_attente -= dt

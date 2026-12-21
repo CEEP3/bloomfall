@@ -1,6 +1,10 @@
 # Journal des versions
 
 ## Lot 1 (en cours)
+- **Dix véhicules refaits** (étape 5 de la même proposition) : roues qui tournent et braquent, suspension, chenilles, foret
+  et hélices animés, poussière sur la cendre, phares le soir, Pousse assis au volant.
+- **Descendre n'importe où, même en roulant** (demande du patron humain) : F ou le bouton « Descendre ». Le véhicule finit
+  sa course et attend là, même après avoir fermé le jeu. F à côté : on remonte. F de loin : il arrive tout seul.
 - **Une identité à nous : « le vaisseau et la forêt »** (étape 1 de la proposition du 21/12) : plus de maisons
   médiévales. Les colons bâtissent avec la coque de leur vaisseau, du bois, de la pierre et des toits plantés : trois
   maisons de hameau, une maison à étage avec balcon et serre, et une capsule d'arrivée ouverte en campement.

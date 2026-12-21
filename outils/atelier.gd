@@ -86,6 +86,18 @@ func tour(profil: Array, p: Vector3, image: float, c: Color, sorte := 0.0, n := 
 			if q1.x > 0.0001: s[5].append_array([i + 1, i + 2, i + 3] if t.basis.determinant() > 0 else [i + 1, i + 3, i + 2])
 		long += d.length()
 
+## Une boîte toute simple, douze triangles : crampons, maillons, petites pièces.
+func brique(taille: Vector3, p: Vector3, image: float, c: Color, sorte := 0.0, rot := Vector3.ZERO) -> void:
+	var b := BoxMesh.new()
+	b.size = taille
+	var m := b.get_mesh_arrays()
+	var t := _pose(p, rot)
+	var debut: int = _s[0][0].size()
+	for k in m[Mesh.ARRAY_VERTEX].size():
+		_sommet(_s[0], t * m[Mesh.ARRAY_VERTEX][k], (t.basis * m[Mesh.ARRAY_NORMAL][k]).normalized(), m[Mesh.ARRAY_TEX_UV][k], image, sorte, c)
+	for i in m[Mesh.ARRAY_INDEX]:
+		_s[0][5].append(debut + i)
+
 ## Une boîte aux bords arrondis.
 func rond(taille: Vector3, r: float, p: Vector3, image: float, c: Color, sorte := 0.0, rot := Vector3.ZERO, verre := false) -> void:
 	var s: Array = _s[1 if verre else 0]

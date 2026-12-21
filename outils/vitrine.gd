@@ -7,8 +7,22 @@ func _initialize() -> void:
 	var noms := q.slice(3)
 	var large := 7.4
 	for k in noms.size():
-		var n := MeshInstance3D.new()
-		n.mesh = Nature.construction(noms[k], 0)
+		var n := Node3D.new()
+		if noms[k].begins_with("v"):         # v3 : le véhicule 3, avec Pousse au volant
+			var ve := Vehicule.new()
+			n.add_child(ve)
+			ve.choisir(int(noms[k].substr(1)))
+			var p := Pousse.new()
+			p.assis = int(noms[k].substr(1)) > 0
+			p.position.y = Economie.VEHICULES[int(noms[k].substr(1))].assise
+			n.add_child(p)
+			for i in 9: p.animer(0.05, 0, 0, 0.7)
+			large = 5.4
+			ve.rotation.y = 0.0
+		else:
+			var mi := MeshInstance3D.new()
+			mi.mesh = Nature.construction(noms[k], 0)
+			n.add_child(mi)
 		n.position = Vector3((k % 3 - (mini(noms.size(), 3) - 1) / 2.0) * large, 0, -int(k / 3) * 9.0)
 		n.rotation.y = deg_to_rad(float(q[2]))
 		r.add_child(n)
@@ -32,7 +46,7 @@ func _initialize() -> void:
 	var c := Camera3D.new()
 	r.add_child(c)
 	c.fov = 38
-	var d := 4.0 + 4.2 * mini(noms.size(), 3)
+	var d := (1.0 if large < 6.0 else 4.0) + 4.2 * mini(noms.size(), 3)
 	c.look_at_from_position(Vector3(0, d * 0.42, d), Vector3(0, 1.9, -2.0 if noms.size() > 3 else 0.0))
 	var l := DirectionalLight3D.new()
 	l.rotation = Vector3(-0.85, 0.6, 0)

@@ -48,7 +48,14 @@ var btn_garage: Button
 var boutons_vehicules: Array[Button] = []
 var btn_pied: Button
 var batiment := MeshInstance3D.new()  # le garage, ou sa dalle en attendant
-var monture := MeshInstance3D.new()   # le véhicule sous Pousse
+var monture := Vehicule.new()        # le véhicule sous Pousse, ou celui qui l'attend dehors
+var roule_seul := 0.0                # m/s : l'élan du véhicule que Pousse vient de quitter
+var arrive := false                  # le véhicule appelé est en chemin
+var saut := 0.0                      # 1 → 0 : Pousse saute à terre ou à bord
+var depuis_saut := Vector3.ZERO
+var baisse := 0.0                    # le dirigeable garé descend près du sol
+var btn_vehicule: Button
+var en_marche := false
 var sons := Sons.new()
 var btn_sons: Button
 var btn_coin: Button                  # version à installer seulement
@@ -303,6 +310,16 @@ func _capturer() -> void:
 			ici = Globe.avancer(Economie.BASE, Vector3(0.2, 0, 1).normalized(), 26.0)
 			regard = Vector3(0.85, 0, 0.35).normalized()
 			inclinaison = 62.0
+		elif args[3].begins_with("gare"):      # gare4 : descendu du buggy en marche
+			eco.garage = true
+			eco.achetes = 10
+			eco.conduire(int(args[3].substr(4)))
+			_monter()
+			ici = Globe.avancer(Economie.BASE, Vector3(0.2, 0, 1).normalized(), 26.0)
+			regard = Vector3(0.95, 0, -0.35).normalized()
+			inclinaison = 62.0
+			en_marche = true
+			_monter_ou_descendre()
 		elif args[3] == "modules":
 			eco.modules = 5
 			modules.mesh = Formes.modules(5)
@@ -321,6 +338,28 @@ func _capturer() -> void:
 				print("ESSAI %d : au volant de %d, %s, zone %.1f m, %.1f m/s, %.0f s d'eau" % [k, eco.vehicule, boutons_vehicules[k].text.get_slice("\n", 0), eco.rayon_arrosoir(), eco.vitesse(), eco.capacite()])
 			clic = false
 			garage.visible = false
+			var depart := ici
+			for k in [4, 9]:                     # sauter en marche, s'éloigner, l'appeler, remonter
+				eco.conduire(k)
+				_monter()
+				ici = Globe.avancer(depart, Vector3(0, 0, 1), 60.0)
+				en_marche = true
+				_monter_ou_descendre()
+				for n in 60:
+					_garer(0.1)
+				var recule := Globe.distance(ici, eco.lieu_gare)
+				ici = Globe.avancer(ici, Vector3(0, 0, 1), 200.0)
+				saut = 0.0
+				var e2 := Economie.new()
+				e2.charger(eco.sauver(ici))
+				_monter_ou_descendre()
+				for n in 90:
+					_garer(0.1)
+				print("ESSAI descendu de %d : arrêté à %.1f m, rappelé à %.1f m, sauvegardé %d, conduit %d" % [k, recule, Globe.distance(ici, eco.lieu_gare), e2.gare, eco.vehicule])
+				_monter_ou_descendre()
+				print("   remonté : ", eco.vehicule)
+				saut = 0.0
+			ici = depart
 			for k in 5:
 				_ameliorer_qg()
 			ici = Globe.avancer(ici, Vector3(1, 0, 0), 700.0)
@@ -992,6 +1031,7 @@ func _interface() -> void:
 	aiguille.position = Vector2(13, 12)
 	trou.add_child(aiguille)
 	lbl_distance = _texte(boussole_qg, 17)
+	btn_vehicule = _bouton(coin, "", _monter_ou_descendre)
 	btn_village = _bouton(coin, "", _basculer_village)
 	piste = HBoxContainer.new()
 	piste.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1331,6 +1371,8 @@ func _basculer_garage() -> void:
 	garage.visible = not garage.visible
 	temps_ui = 1.0
 
+const PRES_VEHICULE := 5.0
+
 func _choisir_vehicule(k: int) -> void:
 	if k == eco.achetes:
 		if not eco.acheter_vehicule():
@@ -1345,14 +1387,74 @@ func _choisir_vehicule(k: int) -> void:
 
 func _monter() -> void:
 	var k := eco.vehicule
-	monture.visible = k >= 0
-	if k >= 0:
-		monture.mesh = Formes.vehicule(k)
+	monture.choisir(k if k >= 0 else eco.gare)
+	arrive = false
 	pousse.assis = k > 0                 # ensuite, l'eau sort du véhicule
 	var assise := 0.0 if k < 0 else float(Economie.VEHICULES[k].assise)
 	mat_jet.set_shader_parameter("sol", assise)
 	mat_jet.set_shader_parameter("bec", Vector3(0.44, 0.96, -0.86) if k <= 0 else Vector3(0, Economie.VEHICULES[k].bec.y - assise, -Economie.VEHICULES[k].bec.x))
 	jet.custom_aabb = AABB(Vector3(-30, -12, -60), Vector3(60, 24, 64))
+
+## F : descendre n'importe où, même en roulant ; remonter à côté ; sinon appeler le véhicule, qui vient tout seul.
+func _monter_ou_descendre() -> void:
+	if espace or saut > 0.0 or tablette.visible or qg.visible or garage.visible or village.visible or arche.visible or coin_ecran:
+		return
+	if eco.vehicule >= 0:
+		var k := eco.vehicule
+		depuis_saut = Globe.point(ici) + ici * _assise()
+		eco.descendre(ici, regard)
+		roule_seul = eco.vitesse() * Economie.VEHICULES[k].vitesse if en_marche else 0.0
+		var cote := regard.cross(ici)
+		_deplacer(Globe.avancer(ici, cote, 1.1 if k < 1 else (1.7 if k < 3 else 2.3)))
+	elif eco.gare < 0:
+		return
+	elif Globe.distance(ici, eco.lieu_gare) < PRES_VEHICULE:
+		var k := eco.gare
+		depuis_saut = Globe.point(ici)
+		_deplacer(eco.lieu_gare)
+		regard = eco.cap_gare
+		eco.conduire(k)
+	else:
+		if Globe.distance(ici, eco.lieu_gare) > 45.0:      # il arrive de derrière, pas de l'autre bout du monde
+			eco.lieu_gare = Globe.avancer(ici, -avant, 45.0)
+		arrive = true
+		sons.jouer("achat")
+		return
+	saut = 1.0
+	sons.jouer("achat")
+	_monter()
+	temps_ui = 1.0
+
+## Change Pousse de place sans que la vue ne bascule.
+func _deplacer(neuf: Vector3) -> void:
+	var q := Quaternion(ici, neuf) if ici.dot(neuf) < 0.9999999999 else Quaternion.IDENTITY
+	ici = neuf
+	avant = q * avant
+	regard = q * regard
+
+## Le véhicule sans conducteur : il finit sa course, attend, ou rejoint Pousse qui l'appelle.
+func _garer(dt: float) -> void:
+	var l := eco.lieu_gare
+	if arrive:
+		var reste := Globe.distance(l, ici)
+		roule_seul = move_toward(roule_seul, minf(16.0, 2.0 + reste * 1.2), dt * 14.0)
+		var vers := (ici - l * ici.dot(l)).normalized()
+		eco.cap_gare = eco.cap_gare.slerp(vers, minf(1.0, dt * 5.0)) if eco.cap_gare.dot(vers) > -0.99 else vers
+		if reste < 4.0:
+			arrive = false
+	else:
+		roule_seul = move_toward(roule_seul, 0.0, dt * (3.0 + roule_seul * 0.7))
+	if roule_seul > 0.0:
+		var neuf := Globe.avancer(l, eco.cap_gare, roule_seul * dt)
+		var roc := eco.rocher_proche(neuf)
+		for o in [Economie.BASE] + ([eco.rochers[roc]] if roc >= 0 else []):      # il contourne ce qui est solide
+			if Globe.distance(neuf, o) < 4.4:
+				neuf = Globe.avancer(o, neuf - o * neuf.dot(o), 4.4)
+		if l.dot(neuf) < 0.9999999999:
+			eco.cap_gare = Quaternion(l, neuf) * eco.cap_gare
+		eco.lieu_gare = neuf
+	l = eco.lieu_gare
+	eco.cap_gare = (eco.cap_gare - l * eco.cap_gare.dot(l)).normalized()
 
 func _afficher_garage() -> void:
 	for k in boutons_vehicules.size():
@@ -1363,7 +1465,7 @@ func _afficher_garage() -> void:
 			b.disabled = true
 			continue
 		var fiche := ("vitesse x %.1f  ·  eau x %.0f  ·  zone x %.1f" % [v.vitesse, v.eau, v.zone]).replace(".", ",")
-		var etat: String = "au volant" if k == eco.vehicule else ("conduire" if k < eco.achetes else _nombre(v.cout) + " de sève")
+		var etat: String = "au volant" if k == eco.vehicule else "t'attend dehors" if k == eco.gare else ("conduire" if k < eco.achetes else _nombre(v.cout) + " de sève")
 		b.text = "%s  ·  %s\n%s" % [v.nom, etat, v.aide if k == eco.achetes else fiche]
 		if v.aide.length() > 50 and k == eco.achetes:
 			b.text = b.text.replace(", cendre épaisse arrosée comme la normale", ", perce la cendre épaisse")
@@ -1660,6 +1762,10 @@ func _rafraichir_ui() -> void:
 			_afficher_garage()
 		else:
 			garage.visible = false
+	btn_vehicule.visible = libre and not _pres_du_garage() and (eco.vehicule >= 0 or (eco.gare >= 0 and not arrive))
+	if btn_vehicule.visible:
+		var nom: String = Economie.VEHICULES[maxi(eco.vehicule, eco.gare)].nom
+		btn_vehicule.text = "Descendre (F)" if eco.vehicule >= 0 else ("Monter : %s (F)" if Globe.distance(ici, eco.lieu_gare) < PRES_VEHICULE else "Appeler : %s (F)") % nom.to_lower()
 	btn_rocher.visible = libre and rocher >= 0 and effort < 0.0
 	var loin := Globe.distance(ici, Economie.BASE)
 	var suivi := but_piste != Vector3.ZERO
@@ -1720,6 +1826,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		match e.physical_keycode:
 			KEY_TAB: _basculer_tablette()
 			KEY_R: _teleporter()
+			KEY_F: _monter_ou_descendre()
 			KEY_E:
 				if rocher >= 0 and not qg.visible and not espace:
 					_casser_rocher()
@@ -1896,10 +2003,24 @@ func _placer_pousse(marche: bool, dt: float) -> void:
 	jet.visible = force_jet > 0.01
 	var b := Basis(regard.cross(ici), ici, -regard)
 	var sol := Globe.point(ici)
-	var cahot := absf(sin(pas_de_pousse)) * 0.035 if marche and eco.vehicule >= 0 else 0.0
+	en_marche = marche
+	saut = maxf(0.0, saut - dt / 0.42)
 	jet.transform = Transform3D(b, sol + ici * _assise())
-	monture.transform = Transform3D(b, sol + ici * cahot)
-	pousse.transform = Transform3D(b.scaled_local(Vector3.ONE * Pousse.TAILLE), sol + ici * (_assise() + cahot))
+	var soir := Nature.nuit
+	if eco.vehicule >= 0:
+		baisse = move_toward(baisse, 0.0, dt * 2.5)
+		monture.transform = Transform3D(b, sol - ici * baisse)
+		monture.animer(dt, eco.vitesse() if marche else 0.0, regard, soir, eco.vie[Globe.case_de(ici)] < 0.4)
+	elif eco.gare >= 0:
+		_garer(dt)
+		var l := eco.lieu_gare
+		baisse = move_toward(baisse, 5.0 if eco.gare == 9 and roule_seul < 1.0 else 0.0, dt * 1.6)
+		monture.transform = Transform3D(Basis(eco.cap_gare.cross(l), l, -eco.cap_gare), Globe.point(l) - l * baisse)
+		monture.animer(dt, roule_seul, eco.cap_gare, soir, eco.vie[Globe.case_de(l)] < 0.4)
+	var pied := sol + ici * (_assise() - (baisse if eco.vehicule >= 0 else 0.0)) + (b * monture.caisse.position if eco.vehicule >= 0 else Vector3.ZERO)
+	if saut > 0.0:
+		pied = pied.lerp(depuis_saut, smoothstep(0.0, 1.0, saut)) + ici * sin(saut * PI) * 0.7
+	pousse.transform = Transform3D(b.scaled_local(Vector3.ONE * Pousse.TAILLE), pied)
 	pousse.animer(dt, eco.vitesse() if marche and eco.vehicule < 0 else 0.0, force_jet if eco.vehicule <= 0 else 0.0, eco.reserve / maxf(1.0, eco.capacite()))
 
 ## 0 = plein jour, 1 = le soir. Vu de haut ou de l'espace, il fait toujours jour.
