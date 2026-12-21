@@ -1,0 +1,14 @@
+# Petit serveur web de Bloomfall (version web Godot) dans son conteneur.
+{
+	admin off
+}
+
+:8080 {
+	root * /srv
+	encode zstd gzip
+	@frais path / *.html *.js
+	header @frais Cache-Control "no-cache"
+	@wasm path *.wasm
+	header @wasm Content-Type "application/wasm"
+	file_server
+}
