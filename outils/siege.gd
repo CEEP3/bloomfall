@@ -33,7 +33,11 @@ func _tout() -> void:
 		a.ombre_sol = false
 		_hangar(n + 1)
 		a.ecrire("int_hangar%d_0" % (n + 1))
-	for nom in ["pont", "sas", "dormeur", "etabli", "table", "plan", "radio", "hublot", "socle", "serre", "batterie", "antenne", "teleport", "arbre", "nid", "caisson"]:
+	for n in 2:
+		a = A.new(true)
+		_salle_jeux(n)
+		a.ecrire("salle%d_0" % n)
+	for nom in ["arcade", "hockey", "circuit", "tir", "borne", "tableau", "pont", "sas", "dormeur", "etabli", "table", "plan", "radio", "hublot", "socle", "serre", "batterie", "antenne", "teleport", "arbre", "nid", "caisson"]:
 		a = A.new(true)
 		a.ombre_sol = false
 		call("_int_" + nom)
@@ -635,6 +639,150 @@ func _int_nid() -> void:                                          # le coin de P
 	a.tour([Vector2(0.15, 0.0), Vector2(0.20, 0.26), Vector2(0.0, 0.25)], Vector3(0.92, 0, -0.1), A.UNIE, A.ORANGE, 0.0, 14)
 	for k in 7:
 		a.feuille(Vector3(0.92, 0.24, -0.1), _p(k * 51.0, 0.6, 1.0), 0.55, 0.17, Color(0.42, 0.66, 0.22), 0.4)
+
+# --- La salle d'arcade -------------------------------------------------------------------------------------------
+
+const ROSE := Color(1.0, 0.45, 0.62)
+
+func _etoile(p: Vector3, r: float, c: Color, sorte: float, tour := Vector3(90, 0, 0)) -> void:
+	for k in 5:
+		a.base = Transform3D(Basis.from_euler(Vector3(deg_to_rad(tour.x - 90.0), 0, 0)), p) * Transform3D(Basis(Vector3.BACK, deg_to_rad(k * 72.0)), Vector3.ZERO)
+		a.rond(Vector3(r * 0.52, r * 0.95, 0.10), 0.04, Vector3(0, r * 0.42, 0), A.UNIE, c, sorte)
+	a.base = Transform3D.IDENTITY
+
+func _salle_jeux(n: int) -> void:
+	_dalle(4.5)
+	if n == 0:
+		_pancarte(Vector3(0, 0.1, 3.3), ROSE)
+		_etoile(Vector3(0, 1.72, 3.44), 0.30, ROSE, 3.0)
+		for g in [30.0, 150.0, 210.0, 330.0]:
+			a.tour([Vector2(0.28, 0.2), Vector2(0.20, 0.26), Vector2(0.03, 0.85), Vector2(0, 0.86)], _p(g, 3.7), A.UNIE, ROSE, 0.0, 14)
+		return
+	a.tour([Vector2(4.0, 0.2), Vector2(4.0, 1.0)], Vector3.ZERO, A.BOIS, A.MIEL, 0.0, 60)
+	a.tour([Vector2(4.06, 0.95), Vector2(4.10, 1.0), Vector2(4.10, 1.12), Vector2(4.02, 1.16)], Vector3.ZERO, A.COQUE, ROSE, 3.0, 60)
+	a.tour([Vector2(4.0, 1.1), Vector2(4.0, 2.7), Vector2(3.8, 3.05)], Vector3.ZERO, A.COQUE, A.BLANC, 3.0, 60)
+	a.tour([Vector2(4.05, 2.72), Vector2(4.45, 2.85), Vector2(4.45, 3.0), Vector2(3.7, 3.25)], Vector3.ZERO, A.COQUE, A.TURQUOISE, 3.0, 60)
+	for k in 30:                                                  # une ronde d'ampoules sous le toit
+		a.boule(Vector3.ONE * 0.085, _p(k * 12.0, 4.42, 2.80), A.UNIE, [A.LAMPE, ROSE, LUEUR][k % 3], 2.0, 8)
+	a.tour([Vector2(3.75, 3.2), Vector2(3.0, 4.0), Vector2(1.7, 4.6), Vector2(0, 4.8)], Vector3.ZERO, A.HERBE, Color.WHITE, 0.0, 40)
+	for k in 60:
+		var r := 3.3 * sqrt(fposmod(k * 0.618, 1.0))
+		a.touffe(_p(k * 137.5, r, 4.75 - r * r * 0.115), Vector3(0, 1, 0), 0.34, k, [ROSE, Color(1.0, 0.85, 0.35)][k % 2] if k % 4 == 0 else Color.TRANSPARENT)
+	for g in [20.0, 160.0, 200.0, 340.0, 270.0]:                  # des hublots colorés
+		a.base = Transform3D(Basis(Vector3.UP, deg_to_rad(90.0 - g)), Vector3.ZERO)
+		a.hublot(Vector3(0, 1.95, 4.0), 0.52)
+		a.base = Transform3D.IDENTITY
+	a.rond(Vector3(2.6, 2.7, 1.0), 0.18, Vector3(0, 1.5, 3.9), A.COQUE, A.BLANC, 3.0)          # l'entrée
+	a.rond(Vector3(1.7, 2.2, 0.2), 0.10, Vector3(0, 1.3, 4.36), A.UNIE, Color(0.14, 0.09, 0.20), 3.0)
+	a.tuyau([Vector3(-0.95, 0.22, 4.44), Vector3(-0.95, 2.2, 4.44), Vector3(-0.75, 2.45, 4.44), Vector3(0.75, 2.45, 4.44), Vector3(0.95, 2.2, 4.44), Vector3(0.95, 0.22, 4.44)], 0.055, A.UNIE, ROSE, 2.0, 8)
+	a.rond(Vector3(3.6, 1.0, 0.26), 0.14, Vector3(0, 3.42, 4.05), A.COQUE, A.SOMBRE, 3.0)      # l'enseigne : une manette et des étoiles
+	a.rond(Vector3(3.42, 0.82, 0.06), 0.10, Vector3(0, 3.42, 4.19), A.UNIE, Color(0.16, 0.10, 0.24), 3.0)
+	a.rond(Vector3(1.0, 0.42, 0.08), 0.18, Vector3(0, 3.42, 4.24), A.UNIE, A.BLANC, 2.0)
+	for q in [Vector3(0.26, 0.10, 0.18), Vector3(0.10, 0.26, 0.18)]:
+		a.rond(q, 0.02, Vector3(-0.26, 3.42, 4.24), A.UNIE, A.SOMBRE, 0.0)
+	for k in 2:
+		a.boule(Vector3(0.07, 0.07, 0.06), Vector3(0.18 + k * 0.17, 3.38 + k * 0.09, 4.29), A.UNIE, ROSE if k else A.LAMPE, 2.0, 10)
+	for x in [-1.18, 1.18]:
+		_etoile(Vector3(x, 3.38, 4.25), 0.26, LUEUR, 2.0)
+	a.jardiniere(Vector3(-2.2, 0.2, 4.0), 1.0, 0.0, 3)
+	a.jardiniere(Vector3(2.2, 0.2, 4.0), 1.0, 0.0, 9)
+
+func _int_arcade() -> void:
+	var r := 8.0
+	_salle(r)
+	a.tour([Vector2(6.6, 0.014), Vector2(6.45, 0.018)], Vector3.ZERO, A.UNIE, ROSE, 2.0, 90)
+	a.tour([Vector2(6.35, 0.014), Vector2(6.2, 0.018)], Vector3.ZERO, A.UNIE, LUEUR, 2.0, 90)
+	for y in [1.35, 2.95]:                                        # des néons tout autour
+		a.tour([Vector2(r - 0.04, y), Vector2(r - 0.12, y + 0.03), Vector2(r - 0.12, y + 0.09), Vector2(r - 0.04, y + 0.12)], Vector3.ZERO, A.UNIE, ROSE if y > 2.0 else LUEUR, 2.0, 80, Vector3.ZERO, 172, 368)
+	for f in [[196.0, A.ORANGE], [246.0, A.TURQUOISE], [294.0, ROSE], [340.0, A.MIEL]]:       # des affiches
+		a.base = Transform3D(Basis(Vector3.UP, deg_to_rad(270.0 - f[0])), _p(f[0], r - 0.10))
+		a.rond(Vector3(1.0, 1.35, 0.06), 0.03, Vector3(0, 2.12, 0), A.COQUE, A.BLANC, 3.0)
+		a.rond(Vector3(0.88, 1.22, 0.03), 0.02, Vector3(0, 2.12, 0.035), A.UNIE, f[1])
+		a.boule(Vector3(0.24, 0.24, 0.03), Vector3(0, 1.92, 0.06), A.UNIE, Color(0.98, 0.93, 0.82), 0.0, 18)      # une planète et sa pousse
+		a.tuyau([Vector3(0, 2.12, 0.07), Vector3(0, 2.40, 0.07)], 0.02, A.UNIE, Color(0.36, 0.56, 0.22), 0.0, 6)
+		for s in [-1.0, 1.0]:
+			a.boule(Vector3(0.12, 0.055, 0.02), Vector3(s * 0.12, 2.42, 0.07), A.UNIE, Color(0.42, 0.66, 0.26), 0.0, 12, Vector3(0, 0, s * 24))
+		a.base = Transform3D.IDENTITY
+	for g in [40.0, 140.0]:                                       # deux poufs et une plante
+		a.tour([Vector2(0.5, 0.0), Vector2(0.58, 0.22), Vector2(0.45, 0.42), Vector2(0, 0.46)], _p(g, 6.4), A.TOILE, ROSE if g < 90 else A.TURQUOISE, 0.0, 26)
+		a.tour([Vector2(0.45, 0.0), Vector2(0.52, 0.20), Vector2(0.40, 0.38), Vector2(0, 0.42)], _p(g + 11.0, 6.7), A.TOILE, A.ORANGE, 0.0, 26)
+
+func _int_hockey() -> void:
+	for x in [-0.55, 0.55]:
+		for z in [-0.95, 0.95]:
+			a.rond(Vector3(0.16, 0.72, 0.16), 0.05, Vector3(x, 0.36, z), A.COQUE, A.SOMBRE, 3.0)
+	a.rond(Vector3(1.62, 0.26, 2.72), 0.12, Vector3(0, 0.74, 0), A.COQUE, A.TURQUOISE, 3.0)
+	a.rond(Vector3(1.40, 0.02, 2.48), 0.008, Vector3(0, 0.885, 0), A.UNIE, Color(0.70, 0.80, 0.90), 3.0)
+	for s in [-1.0, 1.0]:
+		a.rond(Vector3(0.12, 0.10, 2.70), 0.04, Vector3(s * 0.74, 0.925, 0), A.COQUE, A.BLANC, 3.0)
+		for x in [-1.0, 1.0]:
+			a.rond(Vector3(0.42, 0.10, 0.12), 0.04, Vector3(x * 0.53, 0.925, s * 1.28), A.COQUE, A.BLANC, 3.0)
+		a.rond(Vector3(0.64, 0.12, 0.10), 0.02, Vector3(0, 0.88, s * 1.30), A.UNIE, Color(0.10, 0.08, 0.14), 0.0)
+		a.tour([Vector2(0.30, 0.0), Vector2(0.285, 0.003)], Vector3(0, 0.896, s * 1.02), A.UNIE, ROSE if s > 0 else LUEUR, 0.0, 40)
+	a.rond(Vector3(1.38, 0.006, 0.02), 0.002, Vector3(0, 0.896, 0), A.UNIE, ROSE, 0.0)
+	a.tour([Vector2(0.22, 0.0), Vector2(0.205, 0.003)], Vector3(0, 0.896, 0), A.UNIE, ROSE, 0.0, 40)
+	for z in 13:
+		for x in 6:
+			a.boule(Vector3(0.006, 0.002, 0.006), Vector3(-0.55 + x * 0.22, 0.896, -1.08 + z * 0.18), A.UNIE, Color(0.62, 0.70, 0.80), 0.0, 5)
+
+func _int_circuit() -> void:                                      # une table de jardin miniature ; la piste est posée par le jeu
+	for x in [-1.3, 1.3]:
+		for z in [-0.75, 0.75]:
+			a.rond(Vector3(0.18, 0.80, 0.18), 0.05, Vector3(x, 0.40, z), A.BOIS, A.NOYER)
+	a.rond(Vector3(3.30, 0.20, 2.24), 0.08, Vector3(0, 0.80, 0), A.BOIS, A.MIEL)
+	a.rond(Vector3(3.10, 0.03, 2.04), 0.01, Vector3(0, 0.897, 0), A.HERBE, Color.WHITE)
+	for s in [-1.0, 1.0]:
+		a.rond(Vector3(3.30, 0.09, 0.08), 0.03, Vector3(0, 0.93, s * 1.08), A.COQUE, A.ORANGE, 3.0)
+		a.rond(Vector3(0.08, 0.09, 2.10), 0.03, Vector3(s * 1.61, 0.93, 0), A.COQUE, A.ORANGE, 3.0)
+	for p in [Vector3(-0.62, 0.91, 0.28), Vector3(0.10, 0.91, 0.32), Vector3(1.38, 0.91, -0.62), Vector3(-1.40, 0.91, 0.82), Vector3(-0.75, 0.91, -0.62), Vector3(0.02, 0.91, -0.38), Vector3(1.40, 0.91, 0.85)]:
+		a.tuyau([p, p + Vector3(0, 0.10, 0)], 0.016, A.UNIE, Color(0.50, 0.36, 0.24), 0.0, 6)
+		a.boule(Vector3(0.085, 0.080, 0.085), p + Vector3(0, 0.15, 0), A.UNIE, Color(0.44, 0.68, 0.24), 0.0, 12)
+		a.boule(Vector3(0.055, 0.055, 0.055), p + Vector3(0.05, 0.10, 0.03), A.UNIE, Color(0.52, 0.76, 0.28), 0.0, 10)
+	a.tour([Vector2(0.11, 0.0), Vector2(0.11, 0.09), Vector2(0.07, 0.15), Vector2(0, 0.17)], Vector3(-0.30, 0.91, 0.36), A.UNIE, A.BLANC, 0.0, 16)      # un petit QG
+
+func _int_tir() -> void:
+	a.rond(Vector3(5.0, 3.0, 0.14), 0.05, Vector3(0, 1.55, -0.80), A.UNIE, Color(0.20, 0.13, 0.30), 0.0)
+	for k in 26:
+		a.boule(Vector3(0.03, 0.03, 0.02), Vector3(-2.3 + 4.6 * fposmod(k * 0.618, 1.0), 0.6 + 2.2 * fposmod(k * 0.377, 1.0), -0.72), A.UNIE, Color(0.95, 0.88, 0.70), 2.0, 5)
+	for h in [1.18, 1.80, 2.40]:                                  # les trois étagères
+		a.rond(Vector3(4.6, 0.07, 0.42), 0.02, Vector3(0, h - 0.035, -0.35), A.BOIS, A.MIEL)
+		a.rond(Vector3(4.6, 0.13, 0.05), 0.02, Vector3(0, h - 0.055, -0.12), A.UNIE, ROSE if h > 2.0 else (A.TURQUOISE if h > 1.5 else A.ORANGE), 0.0)
+	for s in [-1.0, 1.0]:
+		a.rond(Vector3(0.62, 3.1, 0.75), 0.08, Vector3(s * 2.24, 1.55, -0.28), A.COQUE, A.TURQUOISE, 3.0)
+		_etoile(Vector3(s * 2.24, 1.6, 0.12), 0.24, A.LAMPE, 2.0)
+	for k in 11:                                                  # l'auvent rayé
+		a.rond(Vector3(0.47, 0.10, 0.95), 0.04, Vector3(-2.3 + k * 0.46, 3.16, 0.10), A.TOILE, A.BLANC if k % 2 else ROSE, 0.0, Vector3(16, 0, 0))
+		a.boule(Vector3(0.232, 0.13, 0.05), Vector3(-2.3 + k * 0.46, 3.02, 0.55), A.TOILE, A.BLANC if k % 2 else ROSE, 0.0, 12)
+	a.rond(Vector3(4.4, 0.95, 0.5), 0.08, Vector3(0, 0.48, 1.05), A.BOIS, A.NOYER)                 # le comptoir
+	a.rond(Vector3(4.6, 0.10, 0.66), 0.04, Vector3(0, 0.98, 1.05), A.BOIS, A.MIEL)
+	for x in [-1.5, 1.6]:
+		a.tour([Vector2(0.17, 0.0), Vector2(0.21, 0.20), Vector2(0.17, 0.20), Vector2(0, 0.16)], Vector3(x, 1.03, 1.05), A.TOILE, Color(0.85, 0.75, 0.60), 0.0, 16)
+
+func _int_borne() -> void:
+	a.rond(Vector3(0.94, 1.0, 0.86), 0.05, Vector3(0, 0.50, 0.0), A.COQUE, A.TURQUOISE, 3.0)
+	for s in [-1.0, 1.0]:
+		a.rond(Vector3(0.09, 2.30, 0.92), 0.04, Vector3(s * 0.45, 1.15, 0.0), A.COQUE, A.ORANGE, 3.0)
+		a.rond(Vector3(0.02, 1.0, 0.30), 0.008, Vector3(s * 0.50, 0.85, 0.05), A.UNIE, ROSE, 2.0, Vector3(20, 0, 0))
+	a.rond(Vector3(0.84, 1.12, 0.10), 0.03, Vector3(0, 1.50, 0.255), A.UNIE, Color(0.08, 0.06, 0.11), 0.0, Vector3(-12, 0, 0))
+	a.rond(Vector3(0.84, 0.90, 0.40), 0.05, Vector3(0, 1.55, -0.12), A.COQUE, A.SOMBRE, 3.0)
+	a.rond(Vector3(0.92, 0.34, 0.60), 0.07, Vector3(0, 2.18, 0.10), A.COQUE, A.ORANGE, 3.0)
+	a.rond(Vector3(0.80, 0.23, 0.03), 0.04, Vector3(0, 2.18, 0.41), A.UNIE, Color(1.0, 0.86, 0.50), 2.0)
+	a.boule(Vector3(0.09, 0.07, 0.03), Vector3(0, 2.15, 0.43), A.UNIE, Color(0.40, 0.66, 0.24), 0.0, 12)
+	a.rond(Vector3(0.86, 0.09, 0.42), 0.03, Vector3(0, 1.02, 0.50), A.COQUE, A.SOMBRE, 3.0, Vector3(14, 0, 0))
+	a.tuyau([Vector3(-0.20, 1.05, 0.52), Vector3(-0.20, 1.17, 0.54)], 0.015, A.METAL, A.SOMBRE, 3.0, 6)
+	a.boule(Vector3.ONE * 0.042, Vector3(-0.20, 1.19, 0.54), A.UNIE, ROUGE, 3.0, 12)
+	for k in 3:
+		a.tour([Vector2(0.036, 0.0), Vector2(0.032, 0.03), Vector2(0, 0.034)], Vector3(0.05 + k * 0.12, 1.055, 0.52), A.UNIE, [LUEUR, A.LAMPE, ROSE][k], 2.0, 12, Vector3(14, 0, 0))
+
+func _int_tableau() -> void:
+	a.rond(Vector3(2.6, 2.7, 0.14), 0.10, Vector3(0, 2.05, 0), A.COQUE, A.ORANGE, 3.0)
+	a.rond(Vector3(2.42, 2.52, 0.06), 0.05, Vector3(0, 2.05, 0.06), A.UNIE, Color(0.12, 0.09, 0.17), 0.0)
+	for k in 22:
+		var u := k / 22.0 * 4.0
+		var c := int(u)
+		var v := (u - c) * 2.0 - 1.0
+		var q: Vector2 = [Vector2(v, 1), Vector2(1, -v), Vector2(-v, -1), Vector2(-1, v)][c]
+		a.boule(Vector3.ONE * 0.05, Vector3(q.x * 1.25, 2.05 + q.y * 1.30, 0.09), A.UNIE, [A.LAMPE, ROSE, LUEUR][k % 3], 2.0, 8)
 
 # --- Le pont du Semeur ------------------------------------------------------------------------------------------
 

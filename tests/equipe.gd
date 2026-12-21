@@ -29,6 +29,32 @@ func attendre(quoi: Callable, sec := 40.0) -> bool:
 		sec -= 0.1
 	return sec > 0.0
 
+## Les deux se retrouvent à la salle : l'hôte joue contre un colon, l'invité prend sa place, puis une course ensemble.
+func _arcade(j, q: Equipage) -> void:
+	var e: Economie = j.eco
+	if role == "hote":
+		e.pieces = 23
+		for f in [["salle", []], ["jeu", ["hockey"]], ["jeu", ["course"]]]:
+			j._faire(f[0], f[1], func(ok): dit("%s : %s" % [f, ok]))
+	await attendre(func(): return e.salle and e.jeux.size() == 2, 25.0)
+	j.salle.entrer(0, 0, [])
+	await dors(1.0 if role == "hote" else 3.0)
+	j.salle.utiliser("hockey")
+	var h: Hockey = j.salle.jeux.hockey
+	await dors(3.0 if role == "hote" else 1.0)
+	h._mener(h.cote(), Vector2(0.1, 0.7 if h.cote() == 0 else -0.7), 1.0, 9.0)
+	await dors(1.0)
+	dit("hockey : maître %d, rival %d, je suis du côté %d, palet %s, l'autre visible %s" % [h.maitre, h.rival, h.cote(), h.p.snapped(Vector2.ONE * 0.1), j.equipiers.values().map(func(x): return x.visible)])
+	await dors(1.0)
+	j.salle.arreter()
+	await dors(1.0 if role == "hote" else 2.2)
+	j.salle.utiliser("course")
+	await dors(4.0)
+	var c: Course = j.salle.jeux.course
+	dit("course : maître %d, coureurs %s, départ dans %.1f s" % [c.maitre, c.autos.map(func(a): return [a.qui, a.nom]), -c.temps])
+	await dors(1.0)
+	j.salle.quitter()
+
 func _jouer() -> void:
 	change_scene_to_file("res://scenes/main.tscn")
 	await dors(3.0)
@@ -100,7 +126,9 @@ func _jouer() -> void:
 				e.reserve = 50.0
 				e.arroser(Globe.avancer(Economie.BASE, Vector3(0, 0, -1), 80.0 + k * 0.2), 0.3)
 				await dors(0.05)
-	await dors(36.0 if role != "retard" else 4.0)
+	if role != "retard":
+		await _arcade(j, q)
+	await dors((60.0 if role == "hote" else 57.0) - Time.get_ticks_msec() / 1000.0 if role != "retard" else 4.0)
 	var autres := q.places.keys()
 	dit("équipiers dehors : %s" % str(autres.map(func(id): return [q.prenom(id), j.equipiers[id].visible if j.equipiers.has(id) else null])))
 	dit("FIN " + etat(j))

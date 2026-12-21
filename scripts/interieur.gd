@@ -245,6 +245,12 @@ func _rond(r: float) -> ArrayMesh:
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, t)
 	return m
 
+static func sur_couche(n: Node) -> void:
+	if n is VisualInstance3D:
+		n.layers = COUCHE
+	for e in n.get_children():
+		sur_couche(e)
+
 func _couche(n: Node) -> void:
 	if n is VisualInstance3D:
 		n.layers = COUCHE

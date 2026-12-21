@@ -373,8 +373,9 @@ func _dire_etat(tout: bool) -> void:
 		return
 	var e: Economie = jeu.eco
 	var d := {}
-	for k in ["niveaux", "puits", "arroseurs", "balises", "casses", "colonies", "modules", "garage", "achetes", "rendus"]:
+	for k in ["niveaux", "puits", "arroseurs", "balises", "casses", "colonies", "modules", "garage", "achetes", "rendus", "salle", "jeux", "records"]:
 		_noter(d, k, e.get(k), e.get(k))
+	_noter(d, "elans", e.elans, e.elans.keys().map(func(k): return [k, e.elans[k][0], int(e.elans[k][1] / 20.0)]))
 	var a := e.arche.sauver()
 	_noter(d, "arche", a, [a.construite, a.pris, a.surprises.size(), a.surprises.map(func(s): return s.vu), a.etats.map(func(s): return [s.ech, s.etat, int(s.t / 4.0)])])
 	var h := e.histoire.sauver()
@@ -436,7 +437,11 @@ func _appliquer(d: Dictionary) -> void:
 			"casses":
 				e.casses = d[k]
 				e.rochers_changes = true
-			"modules", "garage", "achetes", "rendus":
+			"jeux", "records", "elans":
+				e.set(k, d[k])
+				if jeu.salle.ouverte:
+					jeu.salle.actualiser()
+			"modules", "garage", "achetes", "rendus", "salle":
 				e.set(k, d[k])
 				grandir = true
 			"arche":

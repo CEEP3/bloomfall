@@ -1,6 +1,9 @@
 # Journal des versions
 
 ## Lot 1 (en cours)
+- **La salle d'arcade**, au sud de la place : le tir de graines est offert avec la salle ; l'air hockey, la course de galets et la
+  borne « Pousse 1980 » s'installent avec des pièces détachées. On joue contre les colons, ou contre ses équipiers (hockey et
+  course), et un tableau garde les meilleurs scores.
 - **Commandes refaites** : ZQSD pour marcher, la souris pour tourner la vue, le clic (ou Espace) seulement pour arroser. Aller à
   gauche ou à droite fait tourner la caméra avec Pousse. Échap rend la souris, un clic la reprend. Vitesse de souris réglable.
 - **Vue à la première personne** : touche V, ou molette à fond vers l'avant. Au volant, la vue passe derrière le véhicule.

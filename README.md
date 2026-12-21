@@ -27,3 +27,5 @@ docker run --rm -v "$PWD":/projet -w /projet ceep3/godot:4.8 godot --headless -s
 `serveur/equipage.js` (Node, une seule dépendance : `ws`) relie les joueurs par code et passe leurs messages ; il ne garde rien.
 Dans le conteneur, Caddy lui confie `/equipage`. La planète vit chez l'hôte (`scripts/equipage.gd`) ; les invités en ont une copie
 que l'hôte corrige en continu. Essai automatique avec trois copies du jeu : `tests/equipe.gd`.
+
+Essais sans écran : `tests/robot.gd` (une partie complète), `tests/commandes.gd` (les commandes), `tests/arcade.gd` (les quatre jeux).

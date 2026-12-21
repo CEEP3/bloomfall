@@ -47,6 +47,7 @@ func animer(dt: float, p: Array, jeu, piece: Interieur) -> void:
 		lieu = ou
 		_couche(self, Interieur.COUCHE if ou in [Equipage.QG, Equipage.GARAGE, Equipage.PONT, Equipage.SALLE] else 1)
 	var chez_moi: int = jeu.lieu()
+	change = change or not visible           # il réapparaît : on repart de sa vraie place
 	visible = ou == chez_moi and ou != Equipage.ABSENT
 	if not visible:
 		return

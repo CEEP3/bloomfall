@@ -32,6 +32,7 @@ const AMELIORATIONS := {
 ## assise : hauteur où Pousse s'assoit ; bec : d'où sort l'eau (devant, hauteur). Le suivant se dévoile après l'achat.
 const PRIX_GARAGE := 60.0
 const PORTEE_GARAGE := 7.0
+const PRIX_SALLE := 25000.0
 const VEHICULES := [
 	{"nom": "Trottinette",        "cout": 120.0,      "vitesse": 1.35, "eau": 1.0,  "zone": 1.0,  "assise": 0.28, "bec": Vector2(1.0, 1.35),  "aide": "file un peu plus vite"},
 	{"nom": "Triporteur citerne", "cout": 500.0,      "vitesse": 1.25, "eau": 2.0,  "zone": 1.0,  "assise": 0.75, "bec": Vector2(1.5, 1.2),  "aide": "deux fois plus d'eau à bord"},
@@ -121,6 +122,10 @@ var vehicule := -1                       # celui que Pousse conduit, -1 = à pie
 var gare := -1                           # celui qui attend dehors, -1 = aucun
 var lieu_gare := Vector3.ZERO            # où il attend
 var cap_gare := Vector3.ZERO             # et vers où il regarde
+var salle := false                       # la salle d'arcade est-elle construite ?
+var jeux: Array = []                     # jeux installés, en plus du tir
+var records := {}                        # jeu -> [[nom, score]…], les cinq meilleurs
+var elans := {}                          # voir _elan
 var suit := false                         # invité d'un équipage : l'hôte décide, cette planète-ci suit
 var quand_verse := Callable()            # prévenu de l'eau que verse Pousse (jeu à plusieurs)
 var _eau_due := 0.0                      # temps d'arrosage pas encore versé (grandes zones)
@@ -157,12 +162,13 @@ func _init() -> void:
 	histoire.preparer(self)
 
 func rayon_arrosoir() -> float: return (2.2 + 0.7 * niveaux.rayon) * _atout("zone")
-func debit() -> float: return 0.7 * pow(1.25, niveaux.debit)       # part d'eau donnée à une case par seconde
+func debit() -> float: return 0.7 * pow(1.25, niveaux.debit) * _elan("jet")       # part d'eau donnée à une case par seconde
 func capacite() -> float: return 30.0 * pow(1.3, niveaux.reservoir) * _atout("eau") * (1.3 if arche.libre(4) else 1.0)
-func vitesse() -> float: return 3.0 * pow(1.12, niveaux.vitesse) * _atout("vitesse")
+func vitesse() -> float: return 3.0 * pow(1.12, niveaux.vitesse) * _atout("vitesse") * _elan("pas")
 func rendement() -> float: return pow(1.2, niveaux.rendement)
 func portee_arroseur() -> float: return 7.0 * pow(1.3, niveaux.portee)
-func production() -> float: return (_somme_prod * PROD_HERBE * (1.1 if arche.libre(0) else 1.0) + _prod_plantes * (1.25 if arche.libre(1) else 1.0)) * rendement() * (1.0 + 0.08 * colonies.size() + 0.005 * population() + 0.03 * ecoles()) * (1.2 if modules >= 1 else 1.0) * (1.5 if modules >= 5 else 1.0) * (1.5 if histoire.fini else 1.0)
+func production() -> float: return (_somme_prod * PROD_HERBE * (1.1 if arche.libre(0) else 1.0) + _prod_plantes * (1.25 if arche.libre(1) else 1.0)) * rendement() * (1.0 + 0.08 * colonies.size() + 0.005 * population() + 0.03 * ecoles()) * (1.2 if modules >= 1 else 1.0) * (1.5 if modules >= 5 else 1.0) * (1.5 if histoire.fini else 1.0) * _elan("seve")
+func _elan(quoi: String) -> float: return 1.0 + elans[quoi][0] if elans.has(quoi) else 1.0
 func elan_machines() -> float: return 1.3 if modules >= 2 else 1.0
 func rayon_drone() -> float: return 4.0 * pow(1.16, niveaux.drone_zone)
 func temps_drone() -> float: return 11.0 / pow(1.2, niveaux.drone_jet)   # pour bien mouiller une zone
@@ -185,6 +191,7 @@ func _degager_le_centre() -> void:
 	nettoyer(place(), 6.0)
 	nettoyer(lieu_garage(), 5.0)
 	nettoyer(Arche.lieu(), 5.6)
+	nettoyer(lieu_salle(), 5.2)
 
 ## Les parties commencées quand les bâtiments étaient éparpillés : on libère la place.
 func _faire_le_centre() -> void:
@@ -638,6 +645,11 @@ func avancer(dt: float) -> void:
 
 func _tic(dt: float) -> void:
 	_part = (_part + 1) % PARTS
+	if _part == 0:
+		for k in elans.keys():
+			elans[k][1] -= dt * PARTS
+			if elans[k][1] <= 0.0:
+				elans.erase(k)
 	for k in range(_part, _zones.size(), PARTS):
 		_arroser_zone(k, dt * PARTS)
 	for k in range(_part, drones.size(), PARTS):
@@ -1007,7 +1019,7 @@ func sauver(ici: Vector3) -> Dictionary:
 		"casses": casses, "balises": balises.duplicate(), "colonies": colonies.duplicate(), "decouvertes": decouvertes.duplicate(),
 		"villages": villages.map(func(v): return v.sauver()), "nourriture": nourriture, "bois": bois, "pierre": pierre,
 		"arche": arche.sauver(), "histoire": histoire.sauver(),
-		"modules": modules, "garage": garage, "achetes": achetes, "vehicule": vehicule, "gare": gare, "lieu_gare": lieu_gare, "cap_gare": cap_gare,
+		"modules": modules, "garage": garage, "salle": salle, "jeux": jeux.duplicate(), "records": records.duplicate(true), "elans": elans.duplicate(true), "achetes": achetes, "vehicule": vehicule, "gare": gare, "lieu_gare": lieu_gare, "cap_gare": cap_gare,
 		"forestiers": forestiers.filter(func(v): return not v.has("rend")).map(func(v): return v.poses),
 		"pieces": pieces + _en_route(), "rendus": rendus.duplicate(),
 		"heure": Time.get_unix_time_from_system()}
@@ -1047,6 +1059,10 @@ func charger(d: Dictionary) -> float:
 	pieces = d.get("pieces", 0)
 	rendus = d.get("rendus", {"drone": 0, "forestier": 0})
 	garage = d.get("garage", false)
+	salle = d.get("salle", false)
+	jeux = d.get("jeux", [])
+	records = d.get("records", {})
+	elans = d.get("elans", {})
 	achetes = mini(d.get("achetes", 0), VEHICULES.size())
 	vehicule = mini(d.get("vehicule", -1), achetes - 1)
 	gare = mini(d.get("gare", -1), achetes - 1) if vehicule < 0 else -1
@@ -1174,6 +1190,19 @@ func faire(action: String, a: Array):
 				villages[a[0]].metier = a[1]
 			return true
 		"garage": return construire_garage()
+		"salle":
+			if salle or seve < PRIX_SALLE:
+				return false
+			seve -= PRIX_SALLE
+			salle = true
+			return true
+		"jeu":
+			if not Salle.JEUX.has(a[0]) or jeux.has(a[0]) or pieces < Salle.JEUX[a[0]][1]:
+				return false
+			pieces -= Salle.JEUX[a[0]][1]
+			jeux.append(a[0])
+			return true
+		"score": return _noter_score(a[0], a[1], clampf(a[2], 0.0, 1.0), str(a[3]).left(14), a[4])
 		"vehicule": return acheter_vehicule(false)
 		"module": return ameliorer_qg()
 		"arche": return arche.construire()
@@ -1190,6 +1219,28 @@ func faire(action: String, a: Array):
 		"batir": return histoire.batir()
 		"ecouter": return histoire.ecouter(a[0])
 	return false
+
+func est_record(id: String, x: float, petit: bool) -> bool:
+	var r: Array = records.get(id, [])
+	return r.is_empty() or (x < r[0][1] if petit else x > r[0][1])
+
+func _noter_score(id: String, x: float, valeur: float, nom: String, petit: bool) -> bool:
+	if not Salle.JEUX.has(id):
+		return false
+	if valeur > 0.0:
+		var r: Array = records.get(id, [])
+		r.append([nom, x])
+		r.sort_custom(func(p, q): return p[1] < q[1] if petit else p[1] > q[1])
+		records[id] = r.slice(0, 5)
+	if valeur < 0.12:
+		return true
+	if id == "borne":
+		gagner((60.0 + production() * 150.0) * valeur)
+		return true
+	var f: Array = {"tir": ["seve", 0.6], "hockey": ["jet", 0.6], "course": ["pas", 0.3]}[id]
+	var avant: Array = elans.get(f[0], [0.0, 0.0])
+	elans[f[0]] = [maxf(avant[0], f[1] * valeur), maxf(avant[1], 180.0 + 240.0 * valeur)]
+	return true
 
 func gagner(x: float) -> void:
 	seve += x

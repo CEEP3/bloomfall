@@ -59,7 +59,9 @@ var pont_ui: Control
 var lbl_code: Label
 var lbl_gens: RichTextLabel
 var lbl_pont: Label
-var salle = null                      # la salle d'arcade
+var salle := Salle.new()              # la salle d'arcade
+var batiment_salle := MeshInstance3D.new()
+var btn_salle: Button
 var copain: HBoxContainer             # en haut : l'équipier le plus proche
 var aiguille_copain: Polygon2D
 var lbl_copain: Label
@@ -235,6 +237,7 @@ func _ready() -> void:
 	add_child(monture)
 	_monter()
 	_poser(vitrine, Economie.lieu_garage(), PI)
+	_poser(batiment_salle, Economie.lieu_salle(), PI / 2.0)
 	_grandir()
 	add_child(interieur)
 	interieur.preparer(planete)
@@ -242,6 +245,10 @@ func _ready() -> void:
 	hangar.preparer(planete)
 	add_child(pont)
 	pont.preparer(planete)
+	salle.jeu = self
+	add_child(salle)
+	salle.preparer(planete)
+	salle.faire_ui(ui)
 	_peindre()
 	equipage.nouveau.connect(_equipage_change)
 	equipage.refuse.connect(func(t: String): accueil.dire(t))
@@ -415,7 +422,7 @@ func _peindre() -> void:
 		_lance_vue.visible = false
 		camera.add_child(_lance_vue)
 	Pousse.repeindre(_lance_vue, Equipage.COULEURS[equipage.couleur])
-	for p in [pousse, interieur.pousse, hangar.pousse, pont.pousse]:
+	for p in [pousse, interieur.pousse, hangar.pousse, pont.pousse, salle.pousse]:
 		p.peindre(Equipage.COULEURS[equipage.couleur])
 
 func _afficher_pont() -> void:
@@ -461,7 +468,7 @@ func place_de_depart() -> Vector3:
 func lieu() -> int:
 	if espace or (recit.actif and equipiers_caches) or accueil.visible:
 		return Equipage.ABSENT
-	return Equipage.PONT if pont.ouverte else (Equipage.QG if qg.visible else (Equipage.GARAGE if garage.visible else (Equipage.SALLE if salle and salle.ouverte else Equipage.DEHORS)))
+	return Equipage.PONT if pont.ouverte else (Equipage.QG if qg.visible else (Equipage.GARAGE if garage.visible else (Equipage.SALLE if salle.ouverte else Equipage.DEHORS)))
 
 ## Ce que les autres voient de moi : lieu, position, regard, vitesse, jet, véhicule, eau.
 func ma_place() -> Array:
@@ -556,7 +563,7 @@ func montrer_changements(action: String) -> void:
 		planete.montrer_rochers()
 	if action in ["tout", "ramasser", "arche", "espece"]:
 		_montrer_echantillons()
-	if action in ["tout", "module", "garage", "vehicule", "arche", "espece"]:
+	if action in ["tout", "salle", "module", "garage", "vehicule", "arche", "espece"]:
 		_grandir()
 		if garage.visible:
 			hangar.meubler(_palier_garage())
@@ -731,6 +738,7 @@ func _capturer() -> void:
 			eco.garage = true
 			eco.achetes = 9
 			eco.arche.construite = true
+			eco.salle = true
 			for k in 5:
 				eco.arche.etats[k].etat = Arche.LIBRE
 			eco.plantes = eco.plantes.filter(func(p): return not Economie.au_centre(p.d, 0.5))
@@ -738,6 +746,10 @@ func _capturer() -> void:
 			_grandir()
 			ici = Globe.avancer(Economie.BASE, Vector3.BACK, 16.0)
 			inclinaison = float(args[3].substr(6)) if args[3].length() > 6 else 50.0
+			if args[3] == "centre64":            # la façade de la salle d'arcade
+				ici = Globe.avancer(Economie.BASE, Vector3.BACK, 14.0)
+				avant = Vector3.BACK
+				eco.plantes.clear()
 		elif args[3] == "essai":             # le parcours complet : garage, dix véhicules, QG, retour
 			ici = Globe.avancer(Economie.lieu_garage(), Vector3(0.3, 0, 1), 5.0)
 			eco.garage = false
@@ -1093,6 +1105,23 @@ func _capturer() -> void:
 			for n in 30:
 				accueil.animer(0.1)
 				recit.animer(0.1)
+		elif args[3].begins_with("salle"):       # salle : la pièce ; salletir, sallehockey… : en pleine partie
+			eco.salle = true
+			eco.jeux = ["hockey", "course", "borne"]
+			eco.records = {"tir": [["Nina", 96.0], ["Tom", 71.0]], "hockey": [["Tom", 5.0]], "course": [["Nina", 41.3]]}
+			salle.entrer(0, 0.0, [])
+			var id := args[3].substr(5)
+			if id != "":
+				salle.utiliser(id)
+				for n in 260:
+					if id == "course" and n % 3 == 0:
+						salle.actuel._mene = false
+					salle.animer(0.04, Vector2.ZERO)
+					if id == "borne":
+						salle.actuel._ecran.appuie = true
+						salle.actuel._ecran.avancer(0.02)
+			for n in 30:
+				salle.placer_camera(camera, 0.1)
 		elif args[3].begins_with("pont"):
 			equipage.moi = int(args[3].substr(4)) if args[3].length() > 4 else 0
 			if equipage.moi:
@@ -1345,6 +1374,7 @@ func _grandir() -> void:
 	batisse_qg.mesh = Nature.construction("qg%d" % clampi(eco.modules, 0, 5), 0)
 	labo.mesh = Nature.construction("arche%d" % eco.arche.palier(), 0)
 	batiment.mesh = Nature.construction("garage%d" % garage_, 0)
+	batiment_salle.mesh = Nature.construction("salle%d" % (1 if eco.salle else 0), 0)
 	place.mesh = Nature.construction("place%d" % (1 if eco.garage and eco.arche.construite else 0), 0)
 	for n in vitrine.get_children():
 		n.queue_free()
@@ -1477,6 +1507,8 @@ func _rencontres() -> void:
 		_decouvrir("glace", "Le sol est gelé, l'eau n'y fait rien. Une balise chaude (tablette) ferait fondre la glace.")
 	if not eco.arche.construite and eco.total_seve > 500.0:
 		_decouvrir("arche", "Le Semeur : « J'ai gardé la mémoire des espèces d'autrefois. Ouvre l'Arche, près de la capsule : faisons revenir les animaux. »")
+	if _pres_de_la_salle() and not eco.salle and eco.garage:
+		_decouvrir("salle", "Une dernière dalle, avec une étoile peinte dessus. Le Semeur : « Un jardinier qui ne joue jamais finit par rouiller. »")
 	if _pres_du_garage() and not eco.garage:
 		_decouvrir("garage", "Une dalle toute prête… Le Semeur voulait un garage ici. De quoi construire des véhicules, un par un !")
 	if ou_village >= 0 and eco.villages[ou_village].metier < 0:
@@ -1685,6 +1717,7 @@ func _interface() -> void:
 	btn_jardin = _bouton(coin, "Le grand jardin (E)", _basculer_jardin)
 	btn_arche = _bouton(coin, "", _basculer_arche)
 	btn_garage = _bouton(coin, "Garage (E)", _basculer_garage)
+	btn_salle = _bouton(coin, "", _basculer_salle)
 	btn_qg = _bouton(coin, "Entrer au QG (E)", _basculer_qg)
 	btn_tablette = _bouton(coin, "Tablette (Tab)", _basculer_tablette)
 	btn_retour = _bouton(ui, "Revenir au QG (Échap)", _quitter_espace)
@@ -2048,7 +2081,7 @@ func _quitter_garage() -> void:
 
 ## La pièce où l'on se trouve : le QG, le garage, ou aucune (null) quand on est dehors.
 func _dedans() -> Interieur:
-	return pont if pont.ouverte else (interieur if qg.visible else (hangar if garage.visible else null))
+	return pont if pont.ouverte else salle if salle.ouverte else (interieur if qg.visible else (hangar if garage.visible else null))
 
 ## Parler aux colons : leur donner un métier et voir comment va le village.
 func _faire_village() -> void:
@@ -2327,6 +2360,27 @@ func _pister() -> void:
 	if h[0] != Vector3.ZERO and (but_piste == Vector3.ZERO or not cherche or ici.dot(h[0]) > ici.dot(but_piste)):
 		but_piste = h[0]
 		nom_piste = h[1]
+
+func _pres_de_la_salle() -> bool:
+	return Globe.distance(ici, Economie.lieu_salle()) < Economie.PORTEE_GARAGE
+
+func _basculer_salle() -> void:
+	if espace or coin_ecran or not (salle.ouverte or _pres_de_la_salle()):
+		return
+	get_tree().call_group("message", "queue_free")
+	if not eco.salle:
+		_faire("salle", [], func(ok):
+			if ok:
+				_grandir()
+				sons.jouer("decouverte")
+				_basculer_salle()
+			else:
+				_message("Il faut %s de sève pour construire la salle d'arcade." % _nombre(Economie.PRIX_SALLE), 5.0))
+		return
+	tablette.visible = false
+	clic = false
+	salle.entrer(0, 0.0, [])
+	temps_ui = 1.0
 
 func _pres_du_garage() -> bool:
 	return Globe.distance(ici, Economie.lieu_garage()) < Economie.PORTEE_GARAGE
@@ -2746,7 +2800,7 @@ func _rafraichir_ui() -> void:
 	btn_vue.text = "Vue : %s  (V)" % ("par les yeux de Pousse" if premiere else "derrière Pousse")
 	btn_souris.text = "Souris : %s" % ["douce", "normale", "vive"][sensibilite]
 	btn_sons.text = "Sons : oui" if sons.actifs else "Sons : non"
-	var libre: bool = not (tablette.visible or qg.visible or garage.visible or village.visible or arche.visible or registre.visible or jardin.visible or espace or coin_ecran or recit.actif or pont.ouverte)
+	var libre: bool = not (tablette.visible or qg.visible or garage.visible or village.visible or arche.visible or registre.visible or jardin.visible or espace or coin_ecran or recit.actif or pont.ouverte or salle.ouverte)
 	ui.visible = not recit.actif
 	bloc_eau.visible = libre and part < 0.995
 	jauge_eau.value = part
@@ -2790,6 +2844,8 @@ func _rafraichir_ui() -> void:
 		else:
 			village.visible = false
 	btn_garage.visible = libre and _pres_du_garage()
+	btn_salle.visible = libre and _pres_de_la_salle()
+	btn_salle.text = "Salle d'arcade (E)" if eco.salle else "Construire la salle d'arcade : %s de sève (E)" % _nombre(Economie.PRIX_SALLE)
 	btn_garage.text = "Garage (E)" if eco.garage else "Construire le garage : %s de sève (E)" % _nombre(Economie.PRIX_GARAGE)
 	if garage.visible:
 		if _pres_du_garage():
@@ -2882,6 +2938,21 @@ func _unhandled_key_input(e: InputEvent) -> void:
 				KEY_E, KEY_ENTER: _utiliser_pont(pont.proche)
 				KEY_G: saluer()
 			return
+		if salle.ouverte:
+			match e.physical_keycode:
+				KEY_E, KEY_ENTER:
+					if salle.actuel == null:
+						if salle.proche != "":
+							salle.utiliser(salle.proche)
+					elif salle.actuel.fini:
+						salle.utiliser(salle.actuel.id)
+				KEY_ESCAPE:
+					if salle.actuel:
+						salle.arreter()
+					else:
+						salle.quitter()
+				KEY_G: saluer()
+			return
 		match e.physical_keycode:
 			KEY_G: saluer()
 			KEY_TAB: _basculer_tablette()
@@ -2909,6 +2980,8 @@ func _unhandled_key_input(e: InputEvent) -> void:
 					_casser_rocher()
 				elif garage.visible or _pres_du_garage():
 					_basculer_garage()
+				elif _pres_de_la_salle():
+					_basculer_salle()
 				elif arche.visible or _pres_de_l_arche():
 					_basculer_arche()
 				elif village.visible or (ou_village >= 0 and not _pres_du_qg()):
@@ -2951,7 +3024,10 @@ func _unhandled_input(e: InputEvent) -> void:
 				if e.pressed and not tactile and not souris_prise and _jouable():
 					souris_prise = true          # le premier clic donne la vue à la souris, sans arroser
 					clic = false
-				if _dedans() and e.pressed:
+				if salle.actuel:
+					clic = false
+					salle.appui(e.pressed)
+				elif _dedans() and e.pressed:
 					clic = false
 					if _dedans().ouvert != "":
 						_fermer_meuble()
@@ -2982,6 +3058,8 @@ func _input(e: InputEvent) -> void:
 	if e is InputEventMouseButton and not e.pressed:
 		if e.button_index == MOUSE_BUTTON_LEFT:
 			clic = false
+			if salle.ouverte:
+				salle.appui(false)
 		elif e.button_index != MOUSE_BUTTON_WHEEL_UP and e.button_index != MOUSE_BUTTON_WHEEL_DOWN:
 			tourne = false
 
@@ -3078,6 +3156,10 @@ func _process(dt: float) -> void:
 		if pont.ouverte:
 			_utiliser_pont(pont.animer(dt, sens))
 			lbl_pont.text = "Largage dans %d…" % pont.compte() if pont.compte() > 0 else ("%s  (E)" % pont.meubles[pont.proche][0] if pont.proche != "" else "")
+		elif salle.ouverte:
+			var id := salle.animer(dt, sens)
+			if id != "":
+				salle.utiliser(id)
 		elif qg.visible:
 			_ouvrir_meuble(interieur.animer(dt, sens))
 		else:
@@ -3112,7 +3194,7 @@ func _process(dt: float) -> void:
 			neuf = Globe.avancer(Economie.BASE, neuf - Economie.BASE * neuf.dot(Economie.BASE), 2.9)
 		if rocher >= 0 and Globe.distance(neuf, eco.rochers[rocher]) < 3.4:
 			neuf = Globe.avancer(eco.rochers[rocher], neuf - eco.rochers[rocher] * neuf.dot(eco.rochers[rocher]), 3.4)
-		for o in [[Economie.place(), 1.7, true], [Economie.lieu_garage(), 4.4, eco.garage], [Arche.lieu(), 4.6, eco.arche.construite]]:
+		for o in [[Economie.place(), 1.7, true], [Economie.lieu_garage(), 4.4, eco.garage], [Arche.lieu(), 4.6, eco.arche.construite], [Economie.lieu_salle(), 4.3, eco.salle]]:
 			if o[2] and neuf.dot(o[0]) > 0.9998 and Globe.distance(neuf, o[0]) < o[1]:
 				neuf = Globe.avancer(o[0], neuf - o[0] * neuf.dot(o[0]), o[1])
 		var mur := anciens.obstacle(neuf)
@@ -3230,6 +3312,9 @@ func _placer_camera(dt: float) -> void:
 	interieur.visible = qg.visible
 	hangar.visible = garage.visible
 	pont.visible = pont.ouverte
+	salle.visible = salle.ouverte
+	if not salle.ouverte:
+		salle.ui.visible = false
 	if _dedans():
 		_dedans().placer_camera(camera, dt)
 		return
