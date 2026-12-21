@@ -5,7 +5,7 @@ extends Node3D
 # nombre, vitesse, hauteur de vol, taille, pause au sol (secondes), bond
 const MOEURS := [
 	[16, 1.6, 1.3, 1.5, 0.0, 0.0], [14, 2.6, 1.1, 1.6, 0.0, 0.0], [10, 6.0, 5.5, 1.7, 0.0, 0.0], [9, 3.2, 0.0, 1.5, 3.5, 0.35],
-	[6, 0.9, 0.0, 1.5, 3.0, 0.03], [5, 1.8, 0.0, 1.35, 6.0, 0.05], [3, 2.6, 0.0, 1.5, 4.0, 0.06], [3, 5.0, 19.0, 1.9, 0.0, 0.0]]
+	[6, 0.9, 0.0, 1.5, 3.0, 0.03], [5, 1.8, 0.0, 1.05, 6.0, 0.0], [3, 2.6, 0.0, 1.15, 4.0, 0.0], [3, 5.0, 19.0, 1.6, 0.0, 0.0]]
 const PORTEE := 62.0
 
 var eco: Economie
@@ -16,7 +16,7 @@ var _alea := RandomNumberGenerator.new()
 func preparer(e: Economie, planete: Planete) -> void:
 	eco = e
 	for k in MOEURS.size():
-		_groupes.append(planete._groupe(Formes.animal(k), MOEURS[k][0], k >= 2))
+		_groupes.append(planete._groupe(Nature.bete(["cerf", "renard", "raie"][k - 5], 1.35) if k >= 5 else Formes.animal(k), MOEURS[k][0], k >= 2, k >= 5))
 		_betes.append([])
 
 func animer(ici: Vector3, pres: bool, dt: float) -> void:
@@ -44,9 +44,11 @@ func animer(ici: Vector3, pres: bool, dt: float) -> void:
 			elif b.pause <= 0.0:
 				haut = absf(sin(temps * (7.0 if k == 3 else 9.0) + b.n)) * mo[5]
 			var base := Basis(cap.cross(d), d, -cap)
-			if haut <= 0.0 and b.pause > 0.8 and (k == 3 or k == 5):
+			if haut <= 0.0 and b.pause > 0.8 and k == 3:
 				base = base.rotated(base.x, -0.22)         # il broute
 			_groupes[k].set_instance_transform(vus, Transform3D(base.scaled_local(Vector3.ONE * mo[3]), Globe.point(d) + d * haut))
+			if k >= 5:
+				_groupes[k].set_instance_custom_data(vus, Color(1.0 if b.pause > 0.0 else 0.0, b.n, [0.9, 1.3, 0.35][k - 5] if b.pause <= 0.0 else 0.25, 0.0))
 			vus += 1
 		_groupes[k].visible_instance_count = vus
 

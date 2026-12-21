@@ -1,6 +1,12 @@
 # Journal des versions
 
 ## Lot 1 (en cours)
+- **Grande refonte graphique** (demande du patron humain) : vrais arbres à feuillage (bouleau, pommier, chêne), buissons,
+  fleurs, fougères, champignons, rochers sculptés qui se couvrent de mousse, arbres morts dans la cendre ; sol peint en
+  relief ; herbe en vagues sous le vent, de la couleur exacte du sol ; maisons à colombages et tuiles, moulin, école,
+  puits et marché ; cerfs, renards, raies et colons animés, chaque colon avec son visage, ses cheveux et sa veste.
+  Lumière plus chaude, ciel plus bleu, halo et ombres de contact (en qualité « belle »).
+- Modèles de départ libres de droits (CC0), retravaillés par les scripts de `outils/` : voir `CREDITS.md`.
 - **Les villages grandissent** : campement, hameau (6 habitants), village (12), bourg (20). Les habitants construisent un
   puits, un moulin, une école et un marché, qui ont chacun un effet, puis agrandissent leurs cabanes en maisons à étage.
 - Tous les métiers avancent un peu dans chaque village ; celui que l'on choisit avance trois fois plus vite.

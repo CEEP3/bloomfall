@@ -375,6 +375,25 @@ func _capturer() -> void:
 					for n in faune._betes[k].size():
 						faune._betes[k][n].d = Globe.avancer(ici, Vector3(cos(k * 0.8 + n * 1.9), 0, sin(k * 0.8 + n * 1.9)), 4.0 + n * 1.5 + k * 0.3)
 						faune._betes[k][n].but = faune._betes[k][n].d
+		elif args[3].begins_with("vitrine"):   # un pré vivant avec toutes les plantes, au bord de la cendre
+			eco.plantes.clear()
+			ici = Globe.avancer(Economie.BASE, Vector3(-0.6, 0, -1).normalized(), 70.0)
+			for d in Globe.autour(Globe.avancer(ici, avant, 14.0), 34.0):
+				eco.vie[d] = 1.0
+				eco.octets[d * 2] = 255
+			eco.change.fill(true)
+			var t := Globe.tangente(ici)
+			for k in 260:
+				var d := Globe.avancer(ici, t.rotated(ici, k * 2.39996), 3.0 + 2.9 * sqrt(k * 1.0))
+				var e: int = [0, 1, 2, 3, 4, 0, 2, 1, 3, 0][k % 10]
+				if eco.refus_plante(e, d) == "":
+					eco.plantes.append({"e": e, "d": d, "age": 9999.0})
+			eco.plantes_changees = true
+			vie_montree = 1.0
+			inclinaison = 70.0 if args[3] == "vitrine" else 45.0
+			if args[3] == "vitrine3":
+				inclinaison = 72.0
+				ici = Globe.avancer(ici, avant, -26.0)
 		elif args[3].begins_with("village") or args[3] == "chemin":
 			eco.plantes = eco.plantes.filter(func(p): return p.e < 4)
 			eco.colonies.append(Globe.avancer(Economie.BASE, Vector3(0.1, 0, 1).normalized(), 42.0))
@@ -510,6 +529,19 @@ func _ciel() -> void:
 	env.fog_enabled = true
 	env.fog_sky_affect = 0.0
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 1.12
+	env.tonemap_white = 1.6
+	env.glow_enabled = true              # un léger halo autour de ce qui brille : ciel, eau, fenêtres le soir
+	env.glow_intensity = 0.55
+	env.glow_bloom = 0.04
+	env.glow_hdr_threshold = 0.95
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+	env.adjustment_enabled = true
+	env.adjustment_saturation = 1.08
+	env.adjustment_contrast = 1.03
+	env.ssao_enabled = true              # les creux et les pieds des objets sont un peu plus sombres
+	env.ssao_radius = 1.6
+	env.ssao_intensity = 2.2
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -1505,6 +1537,8 @@ func _appliquer_qualite() -> void:
 	var points := float(maxi(taille.x * taille.y, 1))
 	vp.scaling_3d_scale = clampf(sqrt([480000.0, 950000.0, 2100000.0][qualite] / points), 0.3, 1.0)
 	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_2X][qualite]
+	env.ssao_enabled = qualite == 2      # les effets les plus chers
+	env.glow_enabled = qualite > 0
 	planete.regler_herbe([22.0, 32.0, 42.0][qualite], [0.45, 0.75, 1.0][qualite])
 	soleil.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	RenderingServer.directional_shadow_atlas_set_size([1024, 1024, 2048][qualite], true)
@@ -1899,6 +1933,7 @@ func _placer_camera(dt: float) -> void:
 	var soir := _soir(0.0 if demo else dt)
 	var crepuscule := 4.0 * soir * (1.0 - soir)
 	Formes.matiere_maison().set_shader_parameter("nuit", soir)
+	Nature.batisse().set_shader_parameter("nuit", soir)
 	zoom = lerpf(zoom, zoom_voulu, minf(1.0, dt * 6.0))
 	var recul := smoothstep(60.0, 600.0, zoom)          # 0 = près du sol, 1 = depuis l'espace
 	var penche := lerpf(deg_to_rad(inclinaison), 0.0, recul)
@@ -1930,12 +1965,12 @@ func _placer_camera(dt: float) -> void:
 	soleil.directional_shadow_max_distance = clampf(zoom * 2.2, 40.0, 110.0)
 	soleil.shadow_enabled = zoom < 220.0 and qualite > 0
 	# Sans ombres, le moteur additionne la lumière autrement et l'image serait plus sombre : on compense.
-	soleil.light_energy = 0.74 * (1.0 if soleil.shadow_enabled else (1.5 if zoom > 220.0 else soleil_sans_ombre)) * lerpf(1.0, 0.30, soir)
-	soleil.light_color = Color(1.0, 0.93, 0.8).lerp(Color(1.0, 0.62, 0.40), crepuscule * 0.6).lerp(Color(0.62, 0.74, 1.0), soir * soir)
+	soleil.light_energy = 0.95 * (1.0 if soleil.shadow_enabled else (1.5 if zoom > 220.0 else soleil_sans_ombre)) * lerpf(1.0, 0.30, soir)
+	soleil.light_color = Color(1.0, 0.90, 0.72).lerp(Color(1.0, 0.62, 0.40), crepuscule * 0.6).lerp(Color(0.62, 0.74, 1.0), soir * soir)
 	env.ambient_light_color = Color(0.62, 0.68, 0.82).lerp(Color(0.46, 0.54, 0.82), soir)
-	env.ambient_light_energy = lerpf(0.42, 0.40, soir)
+	env.ambient_light_energy = lerpf(0.52, 0.42, soir)
 	var v := vie_montree if vie_montree >= 0.0 else clampf(eco.planete_vivante() * 3.0, 0.0, 1.0)
-	var ciel := Color(0.62, 0.55, 0.50).lerp(Color(0.66, 0.82, 0.93), v).lerp(Color(0.13, 0.17, 0.29), soir).lerp(Color(0.95, 0.55, 0.35), crepuscule * 0.55)
+	var ciel := Color(0.62, 0.55, 0.50).lerp(Color(0.70, 0.86, 0.95), v).lerp(Color(0.13, 0.17, 0.29), soir).lerp(Color(0.95, 0.55, 0.35), crepuscule * 0.55)
 	voute.visible = zoom < 95.0
 	poussiere.visible = zoom < 60.0 and qualite > 0
 	if voute.visible:
@@ -1944,7 +1979,7 @@ func _placer_camera(dt: float) -> void:
 		voute.transform = Transform3D(fixe, camera.position)
 		mat_ciel.set_shader_parameter("soleil", fixe.inverse() * lumiere)
 		mat_ciel.set_shader_parameter("horizon", ciel)
-		mat_ciel.set_shader_parameter("zenith", Color(0.36, 0.33, 0.34).lerp(Color(0.22, 0.48, 0.82), v).lerp(Color(0.03, 0.05, 0.14), soir))
+		mat_ciel.set_shader_parameter("zenith", Color(0.36, 0.33, 0.34).lerp(Color(0.13, 0.42, 0.86), v).lerp(Color(0.03, 0.05, 0.14), soir))
 		mat_ciel.set_shader_parameter("nuage", Color(0.50, 0.45, 0.43).lerp(Color(1.0, 0.99, 0.97), v).lerp(Color(0.20, 0.25, 0.42), soir).lerp(Color(1.0, 0.62, 0.45), crepuscule * 0.5))
 		mat_ciel.set_shader_parameter("nuit", soir)
 		mat_ciel.set_shader_parameter("vivant", v)
@@ -1954,7 +1989,7 @@ func _placer_camera(dt: float) -> void:
 		mat_poussiere.set_shader_parameter("vivant", v)
 	env.background_color = ciel.lerp(Color(0.015, 0.02, 0.045), smoothstep(90.0, 420.0, zoom))
 	env.fog_light_color = ciel
-	env.fog_density = lerpf(0.0075, 0.0025, v) * (1.0 - smoothstep(50.0, 260.0, zoom))
+	env.fog_density = lerpf(0.0065, 0.0018, v) * (1.0 - smoothstep(50.0, 260.0, zoom))
 	etoiles.visible = zoom > 200.0
 	halo.visible = zoom > 200.0
 	camera.far = 5000.0 if zoom > 60.0 else 420.0

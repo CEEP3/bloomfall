@@ -1,6 +1,9 @@
 // Le sol d'une face du globe. `vie` : une image de 256 x 256, une case = un point (rouge : vie, vert : eau).
 shader_type spatial;
 render_mode specular_disabled, diffuse_lambert;
+#include "res://shaders/pre.gdshaderinc"
+uniform sampler2D detail : filter_linear_mipmap, repeat_enable;     // r : terre, v : roche, b : pinceau
+uniform sampler2D relief : filter_linear_mipmap, repeat_enable;     // rv : terre, ba : roche
 uniform sampler2D vie : filter_linear, repeat_disable;
 uniform sampler2D terrain : filter_linear, repeat_disable;        // 64 x 64 (rouge : cendre épaisse, vert : glace)
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;     // bruit précalculé : bien moins cher
@@ -12,8 +15,6 @@ varying vec3 lieu;
 uniform vec3 cendre : source_color = vec3(0.44, 0.40, 0.37);
 uniform vec3 cendre2 : source_color = vec3(0.31, 0.30, 0.31);
 uniform vec3 terre : source_color = vec3(0.33, 0.23, 0.15);
-uniform vec3 herbe : source_color = vec3(0.20, 0.37, 0.14);
-uniform vec3 herbe2 : source_color = vec3(0.31, 0.47, 0.18);
 
 void vertex() { lieu = VERTEX; }
 
@@ -34,8 +35,15 @@ void fragment() {
 	// La cendre épaisse : des dunes sombres et ridées.
 	float rides = 0.5 + 0.5 * sin((UV.x * 1.3 + UV.y) * 330.0 + moyen * 14.0);
 	c = mix(c, mix(vec3(0.115, 0.10, 0.125), vec3(0.20, 0.175, 0.20), rides * 0.7 + fin * 0.3), epais);
-	c = mix(c, terre * (0.8 + 0.4 * fin), smoothstep(0.02, 0.35, vb));
-	c = mix(c, mix(herbe, herbe2, moyen) * (0.85 + 0.25 * fin), smoothstep(0.4, 0.8, vb));
+	// Le grain peint de la roche et de la terre, à deux échelles pour ne pas voir la répétition.
+	vec3 de = texture(detail, UV * 97.0).rgb;
+	vec3 de2 = texture(detail, UV.yx * 31.0).rgb;
+	float roche = de.g * 1.3 + de2.g * 1.7;
+	c *= 0.22 + 0.62 * roche;
+	float nue = smoothstep(0.02, 0.35, vb);
+	c = mix(c, terre * (0.35 + 1.7 * de.r) * (0.8 + 0.5 * de2.b), nue);
+	float pre = smoothstep(0.4, 0.8, vb + (de.r - 0.4) * 0.5 * (1.0 - smoothstep(0.7, 0.95, v)));
+	c = mix(c, couleur_pre(grand, moyen) * (0.80 + 0.35 * de2.b), pre);
 	float fissure = 1.0 - smoothstep(0.0, 0.05, abs(moyen - 0.5));
 	c = mix(c, mix(vec3(0.34, 0.55, 0.70), vec3(0.55, 0.74, 0.84), grand * 0.6 + fin * 0.4) * (1.0 - 0.28 * fissure), glace);
 	// La terre mouillée fonce tout de suite, bien avant que l'herbe sorte.
@@ -47,5 +55,16 @@ void fragment() {
 		c = mix(c, couleur_cercle, clamp(trait * force_cercle * 1.6 + dedans * force_cercle * 0.14, 0.0, 1.0));
 	}
 	ALBEDO = c;
+	// Le relief : la lumière accroche les cailloux et les plis de la cendre.
+	vec4 re = texture(relief, UV * 97.0) * 2.0 - 1.0;
+	vec4 re2 = texture(relief, UV.yx * 31.0) * 2.0 - 1.0;
+	vec2 bosse = mix(re.ba * 0.9 + re2.ab * 1.1, re.rg * 1.2, nue) * (1.0 - pre * 0.85) * (1.0 - glace * 0.7);
+	bosse *= 1.0 - smoothstep(60.0, 160.0, -VERTEX.z);
+	vec3 px = dFdx(VERTEX), py = dFdy(VERTEX);
+	vec2 ux = dFdx(UV), uy = dFdy(UV);
+	float de_t = ux.x * uy.y - ux.y * uy.x;
+	vec3 tu = normalize((px * uy.y - py * ux.y) * sign(de_t));
+	vec3 tv = normalize((py * ux.x - px * uy.x) * sign(de_t));
+	NORMAL = normalize(NORMAL + (tu * bosse.x + tv * bosse.y) * 0.75);
 	ROUGHNESS = 1.0;
 }

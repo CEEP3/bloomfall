@@ -8,8 +8,7 @@ const CARRE := 8                     # l'herbe est posée par carrés de 8 x 8 c
 const BRINS := 9
 const COLONS_VUS := 12               # au plus par village : les autres sont chez eux
 const FLEURS_PAR_CARRE := 9
-const VENTS := [0.06, 0.03, 0.10, 0.07, 0.09]        # par espèce : balancement dans le vent
-const SOMMETS := [0.8, 1.4, 5.0, 4.0, 7.5]
+const DECORS := ["fougere", "touffe", "champignon"]
 const MEMOIRE := 140                 # carrés gardés au plus
 const VERTS := [Color(0.27, 0.50, 0.19), Color(0.35, 0.58, 0.21), Color(0.47, 0.65, 0.26)]
 const FLEURS := [Color(0.98, 0.85, 0.35), Color(0.95, 0.55, 0.62), Color(0.93, 0.93, 0.98), Color(0.66, 0.56, 0.95)]
@@ -29,7 +28,7 @@ var colons_vus: Array = []           # [village, numéro, direction] des colons 
 var _champs := MultiMesh.new()
 var _cultures: Array[MultiMesh] = []
 var _cabanes: Array[MultiMesh] = []
-var _maisons := MultiMesh.new()
+var _maisons: Array[MultiMesh] = []   # [niveau de détail]
 var _batiments: Array[MultiMesh] = []
 var _voiles := MultiMesh.new()
 var _moulins: Array[Transform3D] = []
@@ -40,10 +39,12 @@ var _brin: Mesh
 var _fleur: Mesh
 var _mats_herbe: Array[ShaderMaterial] = []
 var _mats_fleur: Array[ShaderMaterial] = []
+var _mats_decor: Array = []
 var _carres := {}                    # numéro du carré : ses deux nœuds
 var _voulus: Array = []              # carrés visibles, du plus proche au plus lointain
-var _especes: Array[MultiMesh] = []  # plantes proches, détaillées
-var _lointaines: Array[MultiMesh] = [] # les mêmes, simplifiées et sans ombre
+var _ombres_plantes: Array = []
+var _ombres_murs: Array[MultiMesh] = []      # cabanes a, b, c, maison, puits, moulin, école, marché
+var _plantes: Array = []             # [niveau de détail][espèce] : de près, à mi-distance, de loin (sans ombre)
 var _forestiers := MultiMesh.new()
 var _roules: Array[Vector3] = []
 var _attente_plantes := 0.0
@@ -71,25 +72,31 @@ func preparer(e: Economie) -> void:
 		_faire_face(f)
 	_faire_herbe()
 	_faire_rochers()
-	for espece in Economie.PLANTES.size():
-		_especes.append(_groupe(Formes.plante(espece), 64, true))
-		_especes[espece].mesh.surface_set_material(0, Formes.facettes(VENTS[espece], SOMMETS[espece], true))
-	for espece in Economie.PLANTES.size():
-		_lointaines.append(_groupe(Formes.plante_loin(espece), 64, false))
-		_lointaines[espece].mesh.surface_set_material(0, Formes.facettes(0.0, SOMMETS[espece]))
+	for niveau in 3:
+		_plantes.append([])
+		for nom in Nature.ESPECES:
+			var gp := _groupe(Nature.maille(nom, niveau), 64, false)
+			gp.mesh.surface_set_material(0, Nature.matiere(nom, niveau == 0))
+			_plantes[niveau].append(gp)
+	for nom in Nature.ESPECES:           # les ombres : le modèle le plus simple suffit
+		_ombres_plantes.append(_ombre(Nature.maille(nom, 2), Nature.matiere(nom)))
 	_forestiers = _groupe(Formes.forestier(), 12, true)
 	_faire_drones()
-	_gros = _groupe(Formes.rocher(), Economie.NB_ROCHERS, true)
-	_gros.mesh.surface_set_material(0, Formes.facettes(0.0, 3.2))
-	_colons = _groupe(Formes.colon(), Economie.MAX_COLONIES * COLONS_VUS, true)
-	_maisons = _groupe(Formes.maison(), Economie.MAX_COLONIES * Village.CABANES_MAX, true)
-	for k in Village.BATIMENTS.size():
-		_batiments.append(_groupe(Formes.batiment(k), Economie.MAX_COLONIES, true))
+	_gros = _groupe(Nature.maille("gros_rocher", 0), Economie.NB_ROCHERS, true)
+	_gros.mesh.surface_set_material(0, Nature.matiere("gros_rocher"))
+	_colons = _groupe(Nature.bete("colon", 1.0, Color.WHITE), Economie.MAX_COLONIES * COLONS_VUS, true, true)
+	for niveau in 2:                     # de près, puis de loin
+		_maisons.append(_groupe(Nature.construction("maison", niveau), Economie.MAX_COLONIES * Village.CABANES_MAX, false))
+		for nom in ["cabane_a", "cabane_b", "cabane_c"]:
+			_cabanes.append(_groupe(Nature.construction(nom, niveau), Economie.MAX_COLONIES * Village.CABANES_MAX, false))
+		for nom in ["puits", "moulin", "ecole", "marche"]:
+			_batiments.append(_groupe(Nature.construction(nom, niveau), Economie.MAX_COLONIES, false))
+	for nom in ["cabane_a", "cabane_b", "cabane_c", "maison", "puits", "moulin", "ecole", "marche"]:
+		_ombres_murs.append(_ombre(Nature.maille(nom, 1), Nature.batisse()))
 	_voiles = _groupe(Formes.voiles(), Economie.MAX_COLONIES, false)
 	_champs = _groupe(Formes.champ(), Economie.MAX_COLONIES * Village.CHAMPS_MAX, false)
 	for k in 3:
 		_cultures.append(_groupe(Formes.culture(k), Economie.MAX_COLONIES * 2, false))
-		_cabanes.append(_groupe(Formes.cabane(k), Economie.MAX_COLONIES * Village.CABANES_MAX, true))
 
 func _image(f: int) -> Image:
 	var k := Globe.N * Globe.N * 2
@@ -143,12 +150,10 @@ func _animer_colons() -> void:
 			var cap := q - p if pas > 0.02 else t.rotated(p, k * 1.9 + floorf(temps / 15.0))
 			cap = (cap - p * cap.dot(p)).normalized()
 			var b := Basis(cap.cross(p), p, -cap)
-			var saut := absf(sin(temps * 6.0 + k)) * 0.07 if pas > 0.02 else 0.0
-			if pas <= 0.02 and v.metier >= 0:       # au travail : il se penche et se relève
-				b = b.rotated(b.x, -0.25 - 0.2 * sin(temps * 3.5 + k))
 			if k % 4 == 3 and v.a_batiment(2):       # les enfants de l'école
 				b = b.scaled_local(Vector3.ONE * 0.66)
-			_colons.set_instance_transform(n, Transform3D(b, Globe.point(p) + p * saut))
+			_colons.set_instance_transform(n, Transform3D(b, Globe.point(p)))
+			_colons.set_instance_custom_data(n, Color(0.0 if pas > 0.02 else 1.0, k * 0.37, 0.95 if pas > 0.02 else 0.45, fposmod((v.numero * 5 + k) * 0.618, 1.0)))
 			colons_vus.append([c, k, p])
 			n += 1
 	_colons.visible_instance_count = n
@@ -180,10 +185,11 @@ func _montrer_villages(dt: float) -> void:
 	eco.villages_changes = false
 	var nc := 0
 	var np := [0, 0, 0]
-	var nm := [0, 0, 0]
-	var ng := 0
-	var nb := [0, 0, 0, 0]
+	var nm := [0, 0, 0, 0, 0, 0]
+	var ng := [0, 0]
+	var nb := [0, 0, 0, 0, 0, 0, 0, 0]
 	_moulins.clear()
+	var portent := [[], [], [], [], [], [], [], []]
 	for v in eco.villages:
 		if _centre != Vector3.ZERO and v.centre.dot(_centre) < 0.86:
 			continue
@@ -201,29 +207,38 @@ func _montrer_villages(dt: float) -> void:
 			var vers := v.centre - d * v.centre.dot(d)      # la porte regarde le dôme
 			var z := vers.normalized()
 			var b := Basis(d.cross(z), d, z).scaled_local(Vector3(1, maxf(0.06, m.fait), 1))
+			var loin := 0 if _centre != Vector3.ZERO and Globe.distance(d, _centre) < 19.0 else 1
 			if m.get("grande", false):
-				_maisons.set_instance_transform(ng, Transform3D(b, Globe.point(d)))
-				ng += 1
+				_maisons[loin].set_instance_transform(ng[loin], Transform3D(b, Globe.point(d)))
+				ng[loin] += 1
+				portent[3].append(Transform3D(b, Globe.point(d)))
 				continue
-			var sorte := (k + v.numero) % 3
+			var sorte := (k + v.numero) % 3 + 3 * loin
+			portent[sorte % 3].append(Transform3D(b, Globe.point(d)))
 			_cabanes[sorte].set_instance_transform(nm[sorte], Transform3D(b, Globe.point(d)))
 			nm[sorte] += 1
 		for m in v.batiments:
 			var d := v.lieu(m)
 			var z := (v.centre - d * v.centre.dot(d)).normalized()
 			var b := Basis(d.cross(z), d, z)
-			_batiments[m.k].set_instance_transform(nb[m.k], Transform3D(b.scaled_local(Vector3(1, maxf(0.05, m.fait), 1)), Globe.point(d)))
-			nb[m.k] += 1
+			var lequel: int = m.k + (0 if _centre != Vector3.ZERO and Globe.distance(d, _centre) < 19.0 else 4)
+			_batiments[lequel].set_instance_transform(nb[lequel], Transform3D(b.scaled_local(Vector3(1, maxf(0.05, m.fait), 1)), Globe.point(d)))
+			nb[lequel] += 1
+			portent[4 + m.k].append(Transform3D(b.scaled_local(Vector3(1, maxf(0.05, m.fait), 1)), Globe.point(d)))
 			if m.k == 1 and m.fait >= 1.0:
-				_moulins.append(Transform3D(b, Globe.point(d) + d * 5.3 + z * 2.25))
-	_maisons.visible_instance_count = ng
+				_moulins.append(Transform3D(b, Globe.point(d) + d * 5.27 + z * 2.4))
+	for k in 2:
+		_maisons[k].visible_instance_count = ng[k]
+	for k in 6:
+		_cabanes[k].visible_instance_count = nm[k]
 	_voiles.visible_instance_count = _moulins.size()
+	for k in 8:
+		_remplir(_ombres_murs[k], portent[k])
 	for k in nb.size():
 		_batiments[k].visible_instance_count = nb[k]
 	_champs.visible_instance_count = nc
 	for k in 3:
 		_cultures[k].visible_instance_count = np[k]
-		_cabanes[k].visible_instance_count = nm[k]
 
 func _faire_face(f: int) -> void:
 	var pts := PackedVector3Array()
@@ -248,6 +263,8 @@ func _faire_face(f: int) -> void:
 	m.shader = preload("res://shaders/sol.gdshader")
 	m.set_shader_parameter("vie", _vies[f])
 	m.set_shader_parameter("grain", _grain)
+	m.set_shader_parameter("detail", load(Nature.IMAGES % "sol_grain"))
+	m.set_shader_parameter("relief", load(Nature.IMAGES % "sol_relief"))
 	m.set_shader_parameter("terrain", _terrains[f])
 	_sols.append(m)
 	@warning_ignore("integer_division")
@@ -286,62 +303,94 @@ func _faire_face(f: int) -> void:
 func _faire_herbe() -> void:
 	var s := SurfaceTool.new()
 	s.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for k in 4:                      # une touffe : quatre lames fines qui s'écartent
-		var a := k * 1.7
-		var cote := Vector3(cos(a + 1.57), 0, sin(a + 1.57)) * 0.055
-		var pied := Vector3(cos(a), 0, sin(a)) * 0.10
-		var pointe := Vector3(cos(a), 0, sin(a)) * (0.24 + 0.05 * k) + Vector3(0, 0.80 - 0.11 * k, 0)
+	for k in 6:                      # une touffe : six lames fines qui s'écartent
+		var a := k * 2.4
+		var cote := Vector3(cos(a + 1.57), 0, sin(a + 1.57)) * 0.075
+		var pied := Vector3(cos(a * 1.7), 0, sin(a * 1.7)) * (0.12 + 0.07 * k)
+		var pointe := pied + Vector3(cos(a), 0, sin(a)) * (0.14 + 0.03 * k) + Vector3(0, 0.80 - 0.07 * k, 0)
 		for v in [pied - cote, pointe, pied + cote]:
 			s.set_normal(Vector3.UP)
 			s.add_vertex(v)
 	_brin = s.commit()
 	var f := SurfaceTool.new()
 	f.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for k in 5:                      # cinq pétales en étoile, posés sur l'herbe
-		var a := TAU * k / 5.0
-		for v in [Vector3(0, 0.72, 0), Vector3(cos(a - 0.5) * 0.2, 0.8, sin(a - 0.5) * 0.2), Vector3(cos(a + 0.5) * 0.2, 0.8, sin(a + 0.5) * 0.2)]:
-			f.set_normal(Vector3.UP)
-			f.add_vertex(v)
+	for v in [Vector3(-0.02, 0, 0), Vector3(0, 0.72, 0), Vector3(0.02, 0, 0)]:
+		f.set_color(Color.WHITE)
+		f.set_uv(Vector2.ZERO)
+		f.add_vertex(v)
+	var b := Basis(Vector3.RIGHT, 0.8)      # la corolle, un peu penchée
+	for q in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 0), Vector2(1, 1), Vector2(0, 1)]:
+		f.set_color(Color.BLACK)
+		f.set_uv(q)
+		f.add_vertex(Vector3(0, 0.72, 0) + b * Vector3(q.x - 0.5, 0, q.y - 0.5) * 0.42)
 	_fleur = f.commit()
 	for f_ in _vies.size():
 		_mats_herbe.append(_matiere(f_, 0.45))
-		_mats_fleur.append(_matiere(f_, 0.97))
+		var m := ShaderMaterial.new()
+		m.shader = preload("res://shaders/fleur.gdshader")
+		m.set_shader_parameter("vie", _vies[f_])
+		m.set_shader_parameter("image", load(Nature.IMAGES % "flowers"))
+		_mats_fleur.append(m)
+		_mats_decor.append(DECORS.map(func(n): return Nature.matiere(n, false, _vies[f_])))
 
 func _matiere(face: int, seuil: float) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://shaders/herbe.gdshader")
 	m.set_shader_parameter("vie", _vies[face])
 	m.set_shader_parameter("seuil", seuil)
+	m.set_shader_parameter("grain", _grain)
 	return m
 
-## Les rochers sont groupés par région : seules les régions en vue sont dessinées.
+## Rochers et arbres morts, groupés par région : seules les régions en vue sont dessinées. Les arbres morts
+## s'effacent quand la vie revient ; les pierres se couvrent de mousse.
 func _faire_rochers() -> void:
-	var r := Formes.fondre([[Formes.boule(1.0, 1.5, 6, 2), Color(0.40, 0.38, 0.39), Vector3.ZERO, Vector3.ZERO, 0.18]])
-	r.surface_set_material(0, Formes.facettes(0.0, 0.7))
-	var regions := {}
 	var alea := RandomNumberGenerator.new()
 	alea.seed = 77
+	var regions := {}
 	for i in 2600:
+		var t := pow(alea.randf(), 3.0) * 1.25 + 0.14
 		var d := Vector3(alea.randfn(), alea.randfn(), alea.randfn()).normalized()
-		var t := pow(alea.randf(), 3.0) * 2.2 + 0.25
 		if Globe.distance(d, Economie.BASE) < 12.0:
-			t = 0.2
-		var b := repere(d, alea.randf() * TAU).scaled_local(Vector3(t, t * alea.randf_range(0.6, 1.2), t * alea.randf_range(0.7, 1.1)))
-		var k := Globe.case_de(d)
-		@warning_ignore("integer_division")
-		var region := Vector3i(k / (Globe.N * Globe.N), (k % Globe.N) * TUILES / Globe.N, (k / Globe.N % Globe.N) * TUILES / Globe.N)
-		if not regions.has(region):
-			regions[region] = []
-		regions[region].append(Transform3D(b, Globe.point(d)))
+			t = 0.12
+		_ranger(regions, d, repere(d, alea.randf() * TAU).scaled_local(Vector3(t, t * alea.randf_range(0.6, 1.1), t * alea.randf_range(0.8, 1.2))), 0.08 * t)
+	_semer_regions(regions, ["rocher_a", "rocher_b", "rocher_c"], "rocher", 2)
+	regions = {}
+	for i in 700:
+		var d := Vector3(alea.randfn(), alea.randfn(), alea.randfn()).normalized()
+		if Globe.distance(d, Economie.BASE) > 15.0 and Globe.distance(d, Economie.lieu_garage()) > 9.0 and Globe.distance(d, Arche.lieu()) > 9.0:
+			var t := alea.randf_range(0.45, 1.05)
+			_ranger(regions, d, repere(d, alea.randf() * TAU).rotated(Globe.tangente(d), alea.randf_range(-0.12, 0.12)).scaled_local(Vector3.ONE * t), 0.1)
+	_semer_regions(regions, ["mort_a", "mort_b"], "", 2)
+
+func _ranger(regions: Dictionary, d: Vector3, b: Basis, enfonce: float) -> void:
+	var k := Globe.case_de(d)
+	@warning_ignore("integer_division")
+	var region := Vector3i(k / (Globe.N * Globe.N), (k % Globe.N) * TUILES / Globe.N, (k / Globe.N % Globe.N) * TUILES / Globe.N)
+	if not regions.has(region):
+		regions[region] = []
+	@warning_ignore("integer_division")
+	regions[region].append([Transform3D(b, Globe.point(d) - d * enfonce), Color(k % Globe.N, k / Globe.N % Globe.N, 0, 0)])
+
+func _semer_regions(regions: Dictionary, noms: Array, matiere: String, niveau: int) -> void:
+	var mats := {}
 	for v in regions:
+		var nom: String = noms[(v.x + v.y * 2 + v.z) % noms.size()]
+		var cle := "%s%d" % [matiere if matiere != "" else nom, v.x]
+		if not mats.has(cle):
+			mats[cle] = Nature.matiere(matiere if matiere != "" else nom, false, _vies[v.x])
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = r
+		mm.use_colors = true
+		mm.use_custom_data = true
+		mm.mesh = Nature.maille(nom, niveau)
 		mm.instance_count = regions[v].size()
 		for i in mm.instance_count:
-			mm.set_instance_transform(i, regions[v][i])
+			mm.set_instance_transform(i, regions[v][i][0])
+			mm.set_instance_color(i, Color.WHITE)
+			mm.set_instance_custom_data(i, regions[v][i][1])
 		var n := MultiMeshInstance3D.new()
 		n.multimesh = mm
+		n.material_override = mats[cle]
 		add_child(n)
 		_tuiles.append([Globe.direction(v.x, (v.y + 0.5) / TUILES * 2.0 - 1.0, (v.z + 0.5) / TUILES * 2.0 - 1.0), n])
 
@@ -350,11 +399,15 @@ static func repere(d: Vector3, angle := 0.0) -> Basis:
 	var t := Globe.tangente(d).rotated(d, angle)
 	return Basis(t, d, t.cross(d))
 
-func _groupe(maille: Mesh, nombre: int, ombre: bool) -> MultiMesh:
+func _groupe(maille: Mesh, nombre: int, ombre: bool, gestes := false) -> MultiMesh:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = gestes               # sans elle, les couleurs de la maille seraient lues noires
+	mm.use_custom_data = gestes
 	mm.mesh = maille
 	mm.instance_count = nombre
+	for k in (nombre if gestes else 0):
+		mm.set_instance_color(k, Color.WHITE)
 	mm.visible_instance_count = 0
 	var n := MultiMeshInstance3D.new()
 	n.multimesh = mm
@@ -363,6 +416,21 @@ func _groupe(maille: Mesh, nombre: int, ombre: bool) -> MultiMesh:
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(n)
 	return mm
+
+## Un groupe invisible qui ne fait que porter une ombre.
+func _ombre(maille_: Mesh, matiere: Material) -> MultiMesh:
+	var mm := _groupe(maille_, 64, true)
+	var n: MultiMeshInstance3D = get_child(get_child_count() - 1)
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+	n.material_override = matiere
+	return mm
+
+func _remplir(mm: MultiMesh, poses: Array) -> void:
+	if poses.size() > mm.instance_count:
+		mm.instance_count = poses.size() * 2
+	mm.visible_instance_count = poses.size()
+	for k in poses.size():
+		mm.set_instance_transform(k, poses[k])
 
 func _faire_drones() -> void:
 	_drones = _groupe(Formes.drone(), 40, true)
@@ -437,39 +505,40 @@ func _montrer_plantes(dt: float) -> void:
 		return
 	_attente_plantes = 0.0
 	eco.plantes_changees = false
-	var nb := [0, 0, 0, 0, 0]
-	var nl := [0, 0, 0, 0, 0]
-	var vues: Array[int] = []            # seulement celles des environs (toutes, vu de l'espace)
+	var nb := [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
+	var vues: Array[Vector2i] = []       # seulement celles des environs (toutes, vu de l'espace)
 	for k in eco.plantes.size():
 		if _centre == Vector3.ZERO or eco.plantes[k].d.dot(_centre) > 0.90:
-			vues.append(k)
-			if _pres(k):
-				nb[eco.plantes[k].e] += 1
-			else:
-				nl[eco.plantes[k].e] += 1
-	for e in nb.size():
-		if nb[e] > _especes[e].instance_count:
-			_especes[e].instance_count = nb[e] * 2
-		_especes[e].visible_instance_count = nb[e]
-		if nl[e] > _lointaines[e].instance_count:
-			_lointaines[e].instance_count = nl[e] * 2
-		_lointaines[e].visible_instance_count = nl[e]
-	nb.fill(0)
-	nl.fill(0)
-	for k in vues:
+			var niveau := _niveau(eco.plantes[k].d)
+			vues.append(Vector2i(k, niveau))
+			nb[niveau][eco.plantes[k].e] += 1
+	for niveau in 3:
+		for e in 5:
+			var g: MultiMesh = _plantes[niveau][e]
+			if nb[niveau][e] > g.instance_count:
+				g.instance_count = nb[niveau][e] * 2
+			g.visible_instance_count = nb[niveau][e]
+			nb[niveau][e] = 0
+	var portent := [[], [], [], [], []]
+	for q in vues:
+		var k := q.x
 		var p := eco.plantes[k]
 		var t := 0.12 + 0.88 * smoothstep(0.0, 1.0, eco.taille_plante(p))
-		t *= 0.85 + 0.3 * fposmod(k * 0.618, 1.0)
-		var pose := Transform3D(repere(p.d, k * 1.7).scaled_local(Vector3.ONE * t), Globe.point(p.d) - p.d * 0.05)
-		if _pres(k):
-			_especes[p.e].set_instance_transform(nb[p.e], pose)
-			nb[p.e] += 1
-		else:
-			_lointaines[p.e].set_instance_transform(nl[p.e], pose)
-			nl[p.e] += 1
+		t *= 0.82 + 0.36 * fposmod(k * 0.618, 1.0)
+		var large := 0.92 + 0.2 * fposmod(k * 0.377, 1.0)
+		var pose := Transform3D(repere(p.d, k * 1.7).scaled_local(Vector3(t * large, t, t * large)), Globe.point(p.d) - p.d * 0.05)
+		_plantes[q.y][p.e].set_instance_transform(nb[q.y][p.e], pose)
+		if q.y < 2 and p.e > 0:
+			portent[p.e].append(pose)
+		nb[q.y][p.e] += 1
+	for e in 5:
+		_remplir(_ombres_plantes[e], portent[e])
 
-func _pres(k: int) -> bool:
-	return _centre != Vector3.ZERO and eco.plantes[k].d.dot(_centre) > 0.9918   # à moins de 38 m
+func _niveau(d: Vector3) -> int:
+	if _centre == Vector3.ZERO:
+		return 2
+	var c := d.dot(_centre)
+	return 0 if c > 0.99875 else (1 if c > 0.9900 else 2)      # 15 m, 42 m
 
 ## Appelé à chaque image : au plus un carré d'herbe préparé à la fois, pour ne jamais bloquer le jeu.
 func actualiser(ici: Vector3, pres: bool, dt: float) -> void:
@@ -513,6 +582,7 @@ func actualiser(ici: Vector3, pres: bool, dt: float) -> void:
 			var c := _planter(k)
 			_carres[k] = c
 			add_child(c)
+			_eclaircir(c, Globe.distance(ici, Globe.centre(k)) - 5.0)
 			break
 
 ## Le cercle au sol : la zone que Pousse arrose, ou celle d'un arroseur avant de le poser.
@@ -541,6 +611,8 @@ func _choisir_carres() -> void:
 	_voulus.sort_custom(func(x, y): return vus[x] < vus[y])
 	for k in _carres:
 		_carres[k].visible = vus.has(k)
+		if vus.has(k):                       # l'herbe s'éclaircit au loin, là où on ne compte plus les brins
+			_eclaircir(_carres[k], vus[k])
 	if _carres.size() > MEMOIRE:
 		for k in _carres.keys():
 			if not vus.has(k):
@@ -548,6 +620,10 @@ func _choisir_carres() -> void:
 				_carres.erase(k)
 				if _carres.size() <= MEMOIRE:
 					break
+
+func _eclaircir(carre: Node3D, loin: float) -> void:
+	var part := densite * (1.0 if loin < 14.0 else (0.56 if loin < 26.0 else 0.34))
+	carre.get_child(0).multimesh.visible_instance_count = int(CARRE * CARRE * BRINS * part)
 
 ## Le numéro de la première case du carré qui contient la case i.
 func _carre_de(i: int) -> int:
@@ -582,7 +658,7 @@ func _planter(k: int) -> Node3D:
 				_ecrire(brins, q * CARRE * CARRE + n, ax * (0.8 + a * 0.6), d * (0.6 + 0.8 * c), az, o, _teintes[q % 3], u, c)
 				if q == 0 and c > 0.86 and nf < FLEURS_PAR_CARRE:
 					var g := 1.0 + a * 0.5
-					_ecrire(fleurs, nf, ax * g, d * g, az * g, o, _teintes[3 + int(a * 3.99)], u, c)
+					_ecrire(fleurs, nf, ax * g, d * g, az * g, o, _teintes[0], u, a, floorf(fposmod(a * 5.0 + c * 40.0, 5.0)))
 					nf += 1
 			n += 1
 	var carre := Node3D.new()
@@ -595,20 +671,49 @@ func _planter(k: int) -> Node3D:
 	if nf > 0:
 		fleurs.resize(nf * 20)
 		carre.add_child(_multi(_fleur, _mats_fleur[face] if face < _mats_fleur.size() else null, fleurs, nf))
+	_decorer(carre, k, origine, face)
 	return carre
+
+## Fougères, grandes feuilles et champignons : quelques-uns par carré, une seule sorte à la fois.
+func _decorer(carre: Node3D, k: int, origine: Vector3, face: int) -> void:
+	var h := fposmod(sin(k * 0.0137) * 43758.5453, 1.0)
+	if h > 0.7 or face >= _mats_decor.size():
+		return
+	var sorte := int(h * 1000.0) % 3
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.use_custom_data = true
+	mm.mesh = Nature.maille(DECORS[sorte], 1)
+	mm.instance_count = 2 + int(h * 100.0) % 3
+	for n in mm.instance_count:
+		var x := int(fposmod(h * 137.0 * (n + 1), 8.0))
+		var y := int(fposmod(h * 311.0 * (n + 1), 8.0))
+		var i := k + y * Globe.N + x
+		var d := Globe.centre(i)
+		var t := 0.75 + 0.6 * fposmod(h * 71.0 * (n + 1), 1.0)
+		mm.set_instance_transform(n, Transform3D(repere(d, h * 50.0 + n).scaled_local(Vector3.ONE * t), Globe.point(d) - origine))
+		mm.set_instance_color(n, Color.WHITE)
+		@warning_ignore("integer_division")
+		mm.set_instance_custom_data(n, Color(i % Globe.N, i / Globe.N % Globe.N, 0, 0))
+	var n := MultiMeshInstance3D.new()
+	n.multimesh = mm
+	n.material_override = _mats_decor[face][sorte]
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	carre.add_child(n)
 
 static var _teintes := _lineaires()
 static func _lineaires() -> Array:
 	return (VERTS + FLEURS).map(func(c): return c.srgb_to_linear())
 
 ## Une instance = 20 nombres : la matrice par lignes (12), la couleur (4), les données du shader (4).
-func _ecrire(t: PackedFloat32Array, n: int, x: Vector3, y: Vector3, z: Vector3, o: Vector3, c: Color, u: Vector2, vent: float) -> void:
+func _ecrire(t: PackedFloat32Array, n: int, x: Vector3, y: Vector3, z: Vector3, o: Vector3, c: Color, u: Vector2, vent: float, sorte := 0.0) -> void:
 	var k := n * 20
 	t[k] = x.x; t[k + 1] = y.x; t[k + 2] = z.x; t[k + 3] = o.x
 	t[k + 4] = x.y; t[k + 5] = y.y; t[k + 6] = z.y; t[k + 7] = o.y
 	t[k + 8] = x.z; t[k + 9] = y.z; t[k + 10] = z.z; t[k + 11] = o.z
 	t[k + 12] = c.r; t[k + 13] = c.g; t[k + 14] = c.b; t[k + 15] = 1.0
-	t[k + 16] = u.x; t[k + 17] = u.y; t[k + 18] = vent; t[k + 19] = 0.0
+	t[k + 16] = u.x; t[k + 17] = u.y; t[k + 18] = vent; t[k + 19] = sorte
 
 func _multi(maille: Mesh, m: Material, donnees: PackedFloat32Array, nombre: int) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
