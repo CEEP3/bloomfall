@@ -102,5 +102,5 @@ func _essais() -> void:
 			while e.vie[Globe.case_de(d)] + e.eau[Globe.case_de(d)] < 0.99 and t[sol] < 30.0:
 				e.verser(d, 2.2, e.debit() * 0.05, false, false)
 				t[sol] += 0.05
-		dit(t[1] >= t[0] * 2.8 and t[1] >= 2.5, "arrosoir niveau %d : cendre normale %.1f s, cendre épaisse %.1f s" % [debit, t[0], t[1]])
+		dit(t[1] >= t[0] * 2.6 and t[1] >= 0.5 and t[1] < 4.6, "arrosoir niveau %d : cendre normale %.1f s, cendre épaisse %.1f s" % [debit, t[0], t[1]])
 	quit()

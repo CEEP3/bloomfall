@@ -1,14 +1,18 @@
 # Journal des versions
 
 ## Lot 1 (en cours)
+- **Voix off** : le conteur, le Semeur, les colons et les anciens jardiniers parlent. La musique baisse quand quelqu'un parle, et
+  un réglage « Voix » permet de les couper.
+- **Le Semeur redessiné** : une grande graine ailée, avec des voiles en forme de feuilles, trois jardins sous verre, une passerelle
+  éclairée et un anneau de douze petites maisons. Derrière lui, un vrai ciel étoilé et une nébuleuse.
 - **La salle d'arcade**, au sud de la place : le tir de graines est offert avec la salle ; l'air hockey, la course de galets et la
   borne « Pousse 1980 » s'installent avec des pièces détachées. On joue contre les colons, ou contre ses équipiers (hockey et
   course), et un tableau garde les meilleurs scores.
 - **Commandes refaites** : ZQSD pour marcher, la souris pour tourner la vue, le clic (ou Espace) seulement pour arroser. Aller à
   gauche ou à droite fait tourner la caméra avec Pousse. Échap rend la souris, un clic la reprend. Vitesse de souris réglable.
 - **Vue à la première personne** : touche V, ou molette à fond vers l'avant. Au volant, la vue passe derrière le véhicule.
-- **Cendre épaisse** : elle boit lentement, même sous un gros jet. Il faut rester presque trois secondes au même endroit, et le
-  cercle devient ambre. Avant, on ne sentait plus la différence dès que l'arrosoir était un peu amélioré.
+- **Cendre épaisse** : elle demande vraiment trois fois plus de temps, et le cercle devient ambre. Chaque « Meilleur jet » aide : il
+  faut environ 4 secondes au début, une seconde au milieu du jeu, une demi-seconde avec le meilleur arrosoir.
 - **Jouer ensemble**, jusqu'à six : « Jouer ensemble » sur l'accueil, un nom, une couleur, et un code de quatre lettres à donner
   à ses amis. L'équipage se retrouve à bord du Semeur ; quand le capitaine monte dans la capsule, tout le monde descend sur la
   planète. Tout est partagé : sève, constructions, villages, histoire et fin. On peut rejoindre une partie en cours.

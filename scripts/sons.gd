@@ -162,9 +162,10 @@ func jouer(nom: String, volume := -12.0) -> void:
 	l.play()
 
 ## Appelé à chaque image : l'eau suit le jet, le vent est plus fort sur une planète morte.
+var sourdine := false                    # quelqu'un parle : la musique se fait petite
 func ambiance(jet: float, vivant: float, dt: float) -> void:
 	if _chanson:
-		_suivre(_chanson, -9.0 if _joue and actifs else -60.0, dt * (40.0 if _joue else 12.0))
+		_suivre(_chanson, (-9.0 if not sourdine else -17.0) if _joue and actifs else -60.0, dt * (40.0 if _joue else 12.0))
 	_suivre(_eau, -21.0 if actifs and jet > 0.05 else -60.0, dt * 160.0)
 	_suivre(_vent, lerpf(-24.0, -32.0, vivant) if actifs else -60.0, dt * 40.0)
 

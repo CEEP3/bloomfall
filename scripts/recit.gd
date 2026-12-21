@@ -5,6 +5,8 @@ class_name Recit
 extends CanvasLayer
 
 var actif := false
+var voix: Voix
+var _dite := ""                         # la phrase en train d'être dite
 var zoom := -1.0                         # ce que voit le ciel, -1 = comme en jeu
 var voile := 0.0                         # après une scène, le noir se lève sur le jeu
 var part := 0.0                          # 0 = caméra du jeu, 1 = caméra du plan
@@ -69,6 +71,9 @@ func jouer(plans: Array[Dictionary], fin := Callable()) -> void:
 func _suivant() -> void:
 	_k += 1
 	_t = 0.0
+	_dite = ""
+	if voix:
+		voix.taire()
 	if _k >= _plans.size():
 		_terminer()
 		return
@@ -92,6 +97,8 @@ func suivant() -> void:
 ## La scène s'arrête là, sans rien appeler.
 func finir() -> void:
 	actif = false
+	if voix:
+		voix.taire()
 	part = 0.0
 	zoom = -1.0
 	_fin = Callable()
@@ -100,6 +107,8 @@ func finir() -> void:
 func passer() -> void:
 	if actif and not _plans[_k].get("bloque", false):
 		part = 0.0
+		if voix:
+			voix.taire()
 		_terminer()
 
 func animer(dt: float) -> void:
@@ -127,6 +136,9 @@ func animer(dt: float) -> void:
 			qui = l[2]
 			texte = l[3]
 			force = clampf(minf(_t - l[0], l[1] - _t) * 2.2, 0.0, 1.0)
+	if texte != "" and texte != _dite and voix:
+		_dite = texte
+		voix.dire(texte)
 	for l: Label in [_qui, _texte]:
 		l.modulate.a = force
 	var n: Array = p.get("noir", [0.0, 0.0])

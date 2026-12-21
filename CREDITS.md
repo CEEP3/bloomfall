@@ -19,3 +19,8 @@ Moteur : [Godot Engine](https://godotengine.org) (licence MIT).
 
 ## Police
 - **Fredoka**, de The Fredoka Project Authors, licence SIL Open Font License 1.1 (`polices/OFL-Fredoka.txt`), Google Fonts.
+
+## Voix
+Les phrases sont dites par une voix de synthèse, fabriquées à l'avance par `outils/voix/enregistrer.py` :
+- **Kokoro-82M**, de hexgrad, licence Apache 2.0 ;
+- timbre français tiré du **corpus SIWIS** (Université d'Édimbourg, Idiap), licence CC BY 4.0, mélangé à d'autres timbres de Kokoro.

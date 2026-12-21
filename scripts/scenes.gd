@@ -10,7 +10,7 @@ var _ici_avant := Vector3.ZERO
 var _source := Vector3.UP
 var _cote := Vector3.RIGHT
 
-func _duree(t: String) -> float: return 2.6 + t.length() * 0.062
+func _duree(t: String) -> float: return maxf(2.6 + t.length() * 0.062, Voix.duree(t) + 1.3)
 
 # --- Un vestige se souvient -------------------------------------------------------------------------------------------
 
@@ -210,8 +210,8 @@ func accueil() -> void:
 	jeu.recit.jouer([{"duree": 1e9, "bloque": true, "sans_bandes": true, "noir": [1.4, 0.0],
 		"pendant": func(t: float, _u: float):
 			jeu.pied_force = sol + haut * 0.36 + droite * 0.05
-			var q := sol + fond * 62.0 + haut * (25.0 + sin(t * 0.21) * 0.6) + droite * (4.0 + 9.0 * sin(t * 0.022))
-			_placer_semeur(q, droite * cos(t * 0.022) + fond * 0.35 + haut * 0.10, haut, 0.34),
+			var q := sol + fond * 36.0 + haut * (15.6 + sin(t * 0.21) * 0.35) + droite * (4.6 + 2.6 * sin(t * 0.03))
+			_placer_semeur(q, droite * cos(t * 0.022) + fond * 0.35 + haut * 0.10, haut, 0.27),
 		"camera": func(t: float, _u: float) -> Array:
 			var e := get_window_ratio()
 			var glisse := sin(t * 0.09) * 0.22
@@ -269,7 +269,7 @@ func ouverture() -> void:
 	plans.append({"duree": 13.0, "noir": [2.2, 0.0], "pendant": vole,
 		"camera": func(t: float, u: float) -> Array:
 			var ou := p - d * t * 2.0
-			return [ou + cote * lerpf(44.0, 58.0, u) + haut * lerpf(3.0, 14.0, u) + d * lerpf(-26.0, 8.0, u), ou - d * lerpf(14.0, 2.0, u) + haut * 2.0, haut, 700.0],
+			return [ou + cote * lerpf(30.0, 60.0, smoothstep(0.0, 1.0, u)) + haut * lerpf(7.0, 13.0, u) + d * lerpf(-34.0, 8.0, u), ou - d * lerpf(14.0, 2.0, u) + haut * 2.0, haut, 700.0],
 		"paroles": [[1.6, 6.6, "", "Depuis trois cents ans, le Semeur traverse la nuit."], [7.4, 12.6, "", "À son bord, des milliers de colons endormis, et un tout petit jardinier."]]})
 	plans.append({"duree": 11.0, "pendant": func(t: float, u: float): vole.call(13.0 + t, u),
 		"camera": func(t: float, u: float) -> Array:
@@ -441,7 +441,7 @@ func _generique(partie := true) -> String:
 	var t := "[font_size=54][color=#ffe0a0]Bloomfall[/color][/font_size]\n\n"
 	for l in [["Une idée et une direction de", "CEEP3"], ["Studio", "CEEP3 Studio"], ["Conception, code, sons, planète, robots, animaux et villages", "le studio, avec Claude"],
 			["Arbres, buissons et rochers", "Quaternius, « Stylized Nature MegaKit »"], ["Silhouette et gestes des colons", "Quaternius"], ["Pierre des murs", "Quaternius, « Medieval Village MegaKit »"],
-			["Grain du sol", "ambientCG"], ["Police", "Fredoka"], ["Moteur", "Godot Engine"]]:
+			["Grain du sol", "ambientCG"], ["Police", "Fredoka"], ["Voix", "synthèse Kokoro, voix française SIWIS"], ["Moteur", "Godot Engine"]]:
 		t += "[color=#9fd8c8]%s[/color]\n[font_size=26]%s[/font_size]\n\n" % l
 	if not partie:
 		return t + "\n[font_size=26]Merci de jouer.[/font_size]"

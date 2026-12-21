@@ -47,6 +47,8 @@ var batisse_qg := MeshInstance3D.new()   # le QG, à son palier
 var vitrine := Node3D.new()          # les véhicules rangés au garage
 var interieur := Interieur.new()     # la pièce du QG
 var anciens := Anciens.new()           # les vestiges, le grand jardin, l'Arbre-Monde
+var voix := Voix.new()
+var btn_voix: Button
 var recit := Recit.new()             # la caméra et les sous-titres des scènes
 var scenes := Scenes.new()
 var semeur := Semeur.new()
@@ -122,6 +124,8 @@ var soleil := DirectionalLight3D.new()
 var etoiles: MultiMeshInstance3D
 var air: ShaderMaterial
 var halo := MeshInstance3D.new()
+var cosmos := MeshInstance3D.new()   # les étoiles et la nébuleuse, vues de l'espace
+var mat_cosmos := ShaderMaterial.new()
 var voute := MeshInstance3D.new()    # le ciel, vu du sol
 var mat_ciel := ShaderMaterial.new()
 var poussiere := MultiMeshInstance3D.new()
@@ -214,6 +218,19 @@ func _ready() -> void:
 	add_child(planete)
 	planete.preparer(eco)
 	mat_ciel.set_shader_parameter("grain", planete._grain)
+	mat_cosmos.shader = preload("res://shaders/cosmos.gdshader")
+	mat_cosmos.set_shader_parameter("grain", planete._grain)
+	mat_cosmos.render_priority = -110
+	var globe := SphereMesh.new()
+	globe.radius = 4200.0
+	globe.height = 8400.0
+	globe.radial_segments = 24
+	globe.rings = 12
+	cosmos.mesh = globe
+	cosmos.material_override = mat_cosmos
+	cosmos.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	cosmos.extra_cull_margin = 9999.0
+	add_child(cosmos)
 	atelier = _atelier()
 	_poser(batisse_qg, Economie.BASE, -PI / 2.0)
 	_poser(labo, Arche.lieu(), 0.0)
@@ -221,7 +238,9 @@ func _ready() -> void:
 	add_child(faune)
 	faune.preparer(eco, planete)
 	_faire_echantillons()
+	add_child(voix)
 	add_child(recit)
+	recit.voix = voix
 	scenes.jeu = self
 	semeur.visible = false
 	add_child(semeur)
@@ -294,7 +313,7 @@ func commencer() -> void:
 	if retour != "":
 		_message(retour, 8.0)
 	elif eco.total_seve < 1.0:
-		_message("Le Semeur : « La planète est morte, Pousse. Arrose la cendre : on la réveillera ensemble. Reviens au QG pour voir nos progrès. »\n(ZQSD : marcher. Souris : regarder autour. Clic : arroser. V : voir par les yeux de Pousse.)", 15.0)
+		_message("Le Semeur : « La planète est morte, Pousse. Arrose la cendre : on la réveillera ensemble. Reviens au QG pour voir nos progrès. »\n(ZQSD : marcher. Souris : regarder autour. Clic : arroser. V : voir par les yeux de Pousse.)", 15.0)
 
 # --- Sauvegarde ------------------------------------------------------------------------------
 
@@ -1502,7 +1521,7 @@ func _rencontres() -> void:
 		eco.nouvelles.clear()
 	var sol := eco.terrain_en(_zone_arrosee())
 	if sol == Economie.EPAISSE:
-		_decouvrir("epaisse", "De la cendre épaisse : une vraie croûte. L'eau s'y enfonce lentement, même avec un gros jet : reste au même endroit trois secondes. (Le cercle devient ambre.)")
+		_decouvrir("epaisse", "De la cendre épaisse : une vraie croûte. Il faut trois fois plus d'eau : reste un peu plus longtemps au même endroit. (Le cercle devient ambre.)")
 	elif sol == Economie.GLACE:
 		_decouvrir("glace", "Le sol est gelé, l'eau n'y fait rien. Une balise chaude (tablette) ferait fondre la glace.")
 	if not eco.arche.construite and eco.total_seve > 500.0:
@@ -1863,9 +1882,14 @@ func _faire_qg() -> void:
 	var reglages := ConfigFile.new()
 	if reglages.load("user://reglages.cfg") == OK:
 		sons.actifs = reglages.get_value("jeu", "sons", true)
+		Voix.actives = reglages.get_value("jeu", "voix", true)
 		premiere = reglages.get_value("jeu", "premiere", false)
 		sensibilite = clampi(int(reglages.get_value("jeu", "souris", 1)), 0, 2)
 		soirees = reglages.get_value("jeu", "soirees", true)
+	btn_voix = _bouton(c, "", func():
+		Voix.actives = not Voix.actives
+		voix.taire()
+		_garder_reglages())
 	btn_vue = _bouton(c, "", _changer_vue)
 	btn_souris = _bouton(c, "", func():
 		sensibilite = (sensibilite + 1) % 3
@@ -2633,6 +2657,7 @@ func _garder_reglages() -> void:
 	reglages.set_value("jeu", "sons", sons.actifs)
 	reglages.set_value("jeu", "soirees", soirees)
 	reglages.set_value("jeu", "premiere", premiere)
+	reglages.set_value("jeu", "voix", Voix.actives)
 	reglages.set_value("jeu", "souris", sensibilite)
 	reglages.save("user://reglages.cfg")
 	temps_ui = 1.0
@@ -2756,6 +2781,7 @@ func _acheter(id: String) -> void:
 			temps_ui = 1.0)
 
 func _message(t: String, duree := 6.0) -> void:
+	duree = maxf(duree, voix.dire_message(t) + 1.5)      # le texte reste tant que la voix parle
 	for vieux in get_tree().get_nodes_in_group("message"):
 		vieux.queue_free()
 	var cadre := CenterContainer.new()
@@ -2797,6 +2823,7 @@ func _rafraichir_ui() -> void:
 	btn_qualite.text = "Graphismes : %s%s  ·  %d images/s" % ["auto, " if qualite_auto else "", NOMS_QUALITE[qualite], Engine.get_frames_per_second()]
 	lbl_carte.text = "Image : %.0f ms  ·  3D en %d x %d\nCarte : %s" % [Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
 		int(get_window().size.x * get_viewport().scaling_3d_scale), int(get_window().size.y * get_viewport().scaling_3d_scale), carte]
+	btn_voix.text = "Voix : oui" if Voix.actives else "Voix : non"
 	btn_vue.text = "Vue : %s  (V)" % ("par les yeux de Pousse" if premiere else "derrière Pousse")
 	btn_souris.text = "Souris : %s" % ["douce", "normale", "vive"][sensibilite]
 	btn_sons.text = "Sons : oui" if sons.actifs else "Sons : non"
@@ -3212,6 +3239,7 @@ func _process(dt: float) -> void:
 	_travailler(dt)
 	var zone := _zone_arrosee()
 	var coule := arrose and eco.arroser(zone, dt)
+	sons.sourdine = voix.parle()
 	sons.ambiance(1.0 if coule else 0.0, clampf(eco.planete_vivante() * 3.0, 0.0, 1.0), dt)
 	force_jet = move_toward(force_jet, 1.0 if coule or (demo and not recit.actif) else 0.0, dt * (5.0 if not recit.actif else 60.0))
 	planete.reactif = coule
@@ -3406,6 +3434,10 @@ func _placer_camera(dt: float) -> void:
 	env.fog_density = lerpf(0.0065, 0.0018, v) * (1.0 - smoothstep(50.0, 260.0, zoom))
 	etoiles.visible = zoom > 200.0
 	halo.visible = zoom > 200.0
+	etoiles.visible = false
+	cosmos.visible = zoom > 150.0
+	cosmos.position = camera.position
+	mat_cosmos.set_shader_parameter("force", smoothstep(150.0, 380.0, zoom))
 	camera.far = 5000.0 if zoom > 60.0 else 420.0
 	air.set_shader_parameter("couleur", Color(0.42, 0.4, 0.42).lerp(Color(0.3, 0.6, 1.0), v))
 	air.set_shader_parameter("force", smoothstep(200.0, 500.0, zoom) * 0.8)

@@ -2,6 +2,8 @@
 class_name Semeur
 extends Node3D
 
+const TUYERES := [[Vector3(0, 0, -23.0), 1.0], [Vector3(-7.0, -1.1, -20.7), 0.62], [Vector3(7.0, -1.1, -20.7), 0.62]]
+
 var _anneau := MeshInstance3D.new()
 var _flammes: Array[Node3D] = []
 var _temps := 0.0
@@ -16,11 +18,10 @@ func _init() -> void:
 		add_child(m)
 	var feu := ShaderMaterial.new()
 	feu.shader = preload("res://shaders/flamme.gdshader")
-	for k in 3:
-		var g := deg_to_rad(k * 120.0 + 90.0)
+	for f in TUYERES:
 		var n := MeshInstance3D.new()
 		var c := CylinderMesh.new()
-		c.top_radius = 1.2
+		c.top_radius = 1.25 * f[1]
 		c.bottom_radius = 0.05
 		c.height = 1.0
 		c.cap_top = false
@@ -30,7 +31,7 @@ func _init() -> void:
 		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		n.rotation.x = PI / 2.0
 		var t := Node3D.new()
-		t.position = Vector3(cos(g) * 1.75, -sin(g) * 1.75, -23.0)
+		t.position = f[0]
 		n.position.z = -0.5
 		t.add_child(n)
 		add_child(t)
@@ -42,4 +43,4 @@ func animer(dt: float, pousse: float) -> void:
 	_anneau.rotation.z = _temps * 0.16
 	for k in 3:
 		_flammes[k].visible = pousse > 0.02
-		_flammes[k].scale.z = (9.0 + sin(_temps * 23.0 + k * 2.0)) * pousse
+		_flammes[k].scale.z = TUYERES[k][1] * (10.0 + sin(_temps * 23.0 + k * 2.0)) * pousse
