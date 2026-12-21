@@ -1,10 +1,17 @@
 # Journal des versions
 
 ## Lot 1 (en cours)
+- **Une identité à nous : « le vaisseau et la forêt »** (étape 1 de la proposition du 21/12) : plus de maisons
+  médiévales. Les colons bâtissent avec la coque de leur vaisseau, du bois, de la pierre et des toits plantés : trois
+  maisons de hameau, une maison à étage avec balcon et serre, et une capsule d'arrivée ouverte en campement.
+- Pompe, **éolienne** (à la place du moulin), école sous verrière avec observatoire, marché sous une voile de parachute.
+- **Pousse redessiné** : son ventre est une citerne dont on voit l'eau baisser, un bras porte la lance, l'autre une pince
+  pour planter ; visage-écran expressif, petite serre sur la tête. Il marche, arrose, plante et regarde autour de lui.
+- **Colons** : tenues dessinées (veste, poches, gants, bottes), coiffures variées, chapeau selon le métier.
+- Modèles faits par le studio dans `outils/atelier.gd` ; métal et verre reflètent le ciel.
 - **Grande refonte graphique** (demande du patron humain) : vrais arbres à feuillage (bouleau, pommier, chêne), buissons,
   fleurs, fougères, champignons, rochers sculptés qui se couvrent de mousse, arbres morts dans la cendre ; sol peint en
-  relief ; herbe en vagues sous le vent, de la couleur exacte du sol ; maisons à colombages et tuiles, moulin, école,
-  puits et marché ; cerfs, renards, raies et colons animés, chaque colon avec son visage, ses cheveux et sa veste.
+  relief ; herbe en vagues sous le vent, de la couleur exacte du sol ; cerfs, renards, raies et colons animés, chaque colon avec son visage, ses cheveux et sa veste.
   Lumière plus chaude, ciel plus bleu, halo et ombres de contact (en qualité « belle »).
 - Modèles de départ libres de droits (CC0), retravaillés par les scripts de `outils/` : voir `CREDITS.md`.
 - **Les villages grandissent** : campement, hameau (6 habitants), village (12), bourg (20). Les habitants construisent un

@@ -17,8 +17,8 @@ const CABANES_MAX := 6
 const AIDE := 0.34                       # chacun donne un coup de main aux deux autres métiers
 const RANGS := [{"nom": "Campement", "min": 0}, {"nom": "Hameau", "min": 6}, {"nom": "Village", "min": 12}, {"nom": "Bourg", "min": 20}]
 const BATIMENTS := [
-	{"nom": "puits",  "rang": 1, "bois": 40.0,  "pierre": 30.0,  "effet": "les champs poussent plus vite"},
-	{"nom": "moulin", "rang": 2, "bois": 90.0,  "pierre": 60.0,  "effet": "les récoltes donnent moitié plus"},
+	{"nom": "pompe",  "rang": 1, "bois": 40.0,  "pierre": 30.0,  "effet": "les champs poussent plus vite"},
+	{"nom": "éolienne", "rang": 2, "bois": 90.0,  "pierre": 60.0,  "effet": "arrose les champs : les récoltes donnent moitié plus"},
 	{"nom": "école",  "rang": 2, "bois": 120.0, "pierre": 90.0,  "effet": "+3 % de sève sur toute la planète"},
 	{"nom": "marché", "rang": 3, "bois": 200.0, "pierre": 150.0, "effet": "les habitants arrivent deux fois plus vite"},
 ]
@@ -233,7 +233,7 @@ func parole(k: int) -> String:
 		choix = ["On vient de se réveiller… Par quoi on commence, Pousse ?", "J'ai dormi combien de temps ? Dis-nous quoi faire, on a hâte !", "L'air sent bon ici. On cherche du travail !"]
 	elif _essais % 3 == 0 and (rang() >= 2 or a_batiment(0)):
 		choix = ["%s, un vrai %s… Quand je pense qu'on dormait dans des capsules." % [nom(), RANGS[rang()].nom.to_lower()], "Le soir, quand les fenêtres s'allument, on se croirait sur l'ancienne Terre."]
-		if a_batiment(1): choix.append("Tu entends le moulin tourner ? C'est le bruit du pain.")
+		if a_batiment(1): choix.append("Tu entends l'éolienne tourner ? C'est elle qui arrose les champs.")
 		if a_batiment(2): choix.append("À l'école, les petits ont dessiné un robot avec une pousse sur la tête. C'est toi !")
 		if a_batiment(3): choix.append("Au marché, on échange des tournesols contre des histoires.")
 		if chemin_fini: choix.append("En traçant le chemin, on est tombés sur des pavés. Très, très vieux.")

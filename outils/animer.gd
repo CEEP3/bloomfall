@@ -5,6 +5,7 @@ extends SceneTree
 
 const F := preload("res://outils/fabrique.gd")
 const A := "/src/animaux/"
+const A2 := preload("res://outils/atelier.gd")
 const IMAGES := 20
 const MODELES := {                       # fichier, hauteur voulue, triangles voulus, [marche, repos], couleurs changées
 	"cerf": ["Stag", 2.55, 1900, ["Walk", "Eating"], {}],
@@ -86,7 +87,9 @@ func _graver(nom: String) -> void:
 	var uvs := PackedVector2Array()
 	for x in nb:
 		pts.append(pose * lignes[0][x])
-		uvs.append(Vector2(x, 0))
+	for q in formes:
+		for v in q[1][Mesh.ARRAY_VERTEX].size():
+			uvs.append(Vector2(uvs.size(), q[6] if q.size() > 6 else 0.0))
 	for q in formes:
 		var debut := couleurs.size()
 		for v in q[1][Mesh.ARRAY_VERTEX].size():
@@ -103,6 +106,14 @@ func _graver(nom: String) -> void:
 	var normales := PackedVector3Array()
 	for p in pts:
 		normales.append(somme.get(p.snappedf(0.004), Vector3.UP).normalized())
+	if nom == "colon":                   # la place de chaque point, bras écartés : le shader y dessine la tenue
+		pts = PackedVector3Array()
+		for q in formes:
+			if q[4] != null:
+				pts.append_array(q[1][Mesh.ARRAY_VERTEX])
+			else:
+				for v in q[1][Mesh.ARRAY_VERTEX].size():
+					pts.append(_au_repos(q[7], q[0].skin, q[1], v, q[1][Mesh.ARRAY_VERTEX][v]))
 	var t := []
 	t.resize(Mesh.ARRAY_MAX)
 	t[Mesh.ARRAY_VERTEX] = pts
@@ -123,7 +134,7 @@ func _positions(formes: Array) -> PackedVector3Array:
 	for q in formes:
 		var n: Node3D = q[0]
 		var a: Array = q[1]
-		if q.size() > 4:                    # un morceau accroché à la tête
+		if q.size() > 4 and q[4] != null:   # un morceau accroché à la tête
 			var tete: Transform3D = q[4].global_transform * q[4].get_bone_global_pose(q[5])
 			for v in a[Mesh.ARRAY_VERTEX]:
 				res.append(tete * v)
@@ -200,30 +211,20 @@ func _extraire(a: Array, garde: PackedInt32Array, idx: PackedInt32Array) -> Arra
 	return b
 
 ## Le colon : la combinaison d'un astronaute, sans son arme ni sa tête d'animal, avec une tête humaine.
-## Opacité de la couleur : 1 = telle quelle, 0.7 = couleur de l'équipe, 0.4 = peau, 0.1 = cheveux (voir bete.gdshader).
+## Opacité de la couleur : 1 = telle quelle, 0.7 = la tenue, 0.4 = peau, 0.1 = cheveux (voir bete.gdshader).
 func _habiller(scene: Node, formes: Array) -> Array:
 	var corps: Array = formes.filter(func(q): return q[0].name != "Pistol")[0]
 	var a: Array = corps[1]
 	var n = corps[0]
-	var mat: BaseMaterial3D = n.mesh.get_surface_material(0) if n is ImporterMeshInstance3D else n.mesh.surface_get_material(0)
-	var img := mat.albedo_texture.get_image()
-	if img.is_compressed():
-		img.decompress()
 	var sq: Skeleton3D = scene.find_children("*", "Skeleton3D", true, false)[0]
 	var tete := sq.find_bone("Head")
 	var peau: Skin = n.skin
 	var par: int = a[Mesh.ARRAY_BONES].size() / a[Mesh.ARRAY_VERTEX].size()
 	var sans := PackedInt32Array()
-	var centres := PackedVector3Array()
-	var teintes := []
 	for i in range(0, a[Mesh.ARRAY_INDEX].size(), 3):
 		var dehors := 0
-		var c := Vector3.ZERO
-		var uv := Vector2.ZERO
 		for j in 3:
 			var v: int = a[Mesh.ARRAY_INDEX][i + j]
-			c += a[Mesh.ARRAY_VERTEX][v] / 3.0
-			uv += a[Mesh.ARRAY_TEX_UV][v] / 3.0
 			for k in par:
 				var b: int = a[Mesh.ARRAY_BONES][v * par + k]
 				var o := peau.get_bind_bone(b)
@@ -235,15 +236,6 @@ func _habiller(scene: Node, formes: Array) -> Array:
 			continue
 		for j in 3:
 			sans.append(a[Mesh.ARRAY_INDEX][i + j])
-		var t := img.get_pixelv(Vector2i(uv.posmod(1.0) * Vector2(img.get_size())))
-		var final := Color(0.90, 0.88, 0.84)                        # la combinaison
-		var lieu: Vector3 = _au_repos(sq, peau, a, a[Mesh.ARRAY_INDEX][i], c)
-		if (absf(lieu.x) > 1.2 and t.v < 0.42) or absf(lieu.x) > 1.5 or lieu.y < 0.28:
-			final = Color(0.52, 0.38, 0.28)                         # gants et bottes de cuir
-		elif absf(lieu.x) < 0.66 and lieu.y > 0.98:
-			final = Color(0.9, 0.5, 0.2, 0.7)                       # la veste
-		centres.append(c)
-		teintes.append(final)
 	a[Mesh.ARRAY_INDEX] = sans
 	a = _souder(a)
 	var im := ImporterMesh.new()
@@ -254,29 +246,10 @@ func _habiller(scene: Node, formes: Array) -> Array:
 		var i := im.get_surface_lod_indices(0, k)
 		if absi(i.size() - 4200) < absi(mieux.size() - 4200):
 			mieux = i
-	# Chaque triangle reprend la couleur du morceau d'origine le plus proche ; les sommets sont dédoublés aux bords.
-	var ou := {}
-	var garde := PackedInt32Array()
-	var idx := PackedInt32Array()
-	var couleurs := PackedColorArray()
-	for i in range(0, mieux.size(), 3):
-		var c: Vector3 = (a[Mesh.ARRAY_VERTEX][mieux[i]] + a[Mesh.ARRAY_VERTEX][mieux[i + 1]] + a[Mesh.ARRAY_VERTEX][mieux[i + 2]]) / 3.0
-		var pres := INF
-		var t := Color.WHITE
-		for k in centres.size():
-			var d := centres[k].distance_squared_to(c)
-			if d < pres:
-				pres = d
-				t = teintes[k]
-		for j in 3:
-			var cle := [mieux[i + j], t]
-			if not ou.has(cle):
-				ou[cle] = garde.size()
-				garde.append(mieux[i + j])
-				couleurs.append(t)
-			idx.append(ou[cle])
-	corps[1] = _extraire(a, garde, idx)
-	corps[2] = couleurs
+	a[Mesh.ARRAY_INDEX] = mieux
+	corps[1] = _tasser(a)
+	corps[2] = Color(1, 1, 1, 0.7)
+	corps.append_array([null, null, 0.0, sq])
 	var res := [corps]
 	var repos := (sq.global_transform * sq.get_bone_global_rest(tete)).affine_inverse()
 	var o := Vector3(0, 2.36, 0.02)
@@ -303,7 +276,39 @@ func _habiller(scene: Node, formes: Array) -> Array:
 		for v in b[Mesh.ARRAY_VERTEX]:
 			pts.append(repos * (v * m[0] + m[1]))
 		b[Mesh.ARRAY_VERTEX] = pts
-		res.append([n, b, m[2], "tete", sq, tete])
+		res.append([n, b, m[2], "tete", sq, tete, 0.0])
+	# Accessoires, montrés selon le métier (1 paille, 2 casque de chantier, 3 casquette) ou la coiffure (4 chignon, 5 long).
+	var acc := A2.new()
+	acc.ombre_sol = false
+	for sorte in [1, 2, 3, 4, 5]:
+		acc = A2.new(false)
+		acc.ombre_sol = false
+		var teinte := Color.WHITE
+		match sorte:
+			1:
+				teinte = Color(0.93, 0.76, 0.42)
+				acc.tour([Vector2(0.98, 0.26), Vector2(1.0, 0.30), Vector2(0.80, 0.27), Vector2(0.53, 0.30), Vector2(0.50, 0.42), Vector2(0.44, 0.62), Vector2(0.26, 0.70), Vector2(0, 0.71)], o, 15.0, teinte, 0.0, 34)
+				acc.tour([Vector2(0.545, 0.30), Vector2(0.535, 0.40), Vector2(0.51, 0.40)], o, 15.0, Color(0.80, 0.30, 0.18), 0.0, 34)
+			2:
+				teinte = Color(0.98, 0.74, 0.14)
+				acc.tour([Vector2(0.60, 0.20), Vector2(0.60, 0.25), Vector2(0.53, 0.27), Vector2(0.52, 0.42), Vector2(0.40, 0.63), Vector2(0.20, 0.71), Vector2(0, 0.72)], o, 15.0, teinte, 0.0, 34)
+				acc.rond(Vector3(0.14, 0.12, 0.90), 0.05, o + Vector3(0, 0.67, 0), 15.0, Color(0.95, 0.92, 0.86))
+				acc.rond(Vector3(0.66, 0.05, 0.34), 0.02, o + Vector3(0, 0.23, 0.55), 15.0, teinte)
+			3:
+				teinte = Color(0.34, 0.62, 0.28)
+				acc.tour([Vector2(0.52, 0.20), Vector2(0.52, 0.36), Vector2(0.42, 0.56), Vector2(0.20, 0.65), Vector2(0, 0.66)], o, 15.0, teinte, 0.0, 34)
+				acc.rond(Vector3(0.62, 0.05, 0.42), 0.02, o + Vector3(0, 0.24, 0.62), 15.0, teinte.darkened(0.15))
+				acc.boule(Vector3.ONE * 0.06, o + Vector3(0, 0.67, 0), 15.0, teinte.darkened(0.15))
+			4:
+				acc.boule(Vector3(0.21, 0.20, 0.20), o + Vector3(0, 0.40, -0.42), 15.0, poil, 0.0, 12)
+			5:
+				acc.rond(Vector3(0.84, 0.86, 0.34), 0.17, o + Vector3(0, -0.18, -0.34), 15.0, poil)
+		var sa: Array = acc.maille().surface_get_arrays(0)
+		var pts2 := PackedVector3Array()
+		for v in sa[Mesh.ARRAY_VERTEX]:
+			pts2.append(repos * v)
+		sa[Mesh.ARRAY_VERTEX] = pts2
+		res.append([n, sa, sa[Mesh.ARRAY_COLOR], "accessoire", sq, tete, float(sorte)])
 	return res
 
 func _au_repos(sq: Skeleton3D, peau: Skin, a: Array, v: int, p: Vector3) -> Vector3:

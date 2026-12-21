@@ -11,11 +11,10 @@ const NOMS_QUALITE := ["légère", "moyenne", "belle"]
 
 var eco := Economie.new()
 var planete := Planete.new()
-var pousse: Node3D
+var pousse: Pousse
 var jet := MultiMeshInstance3D.new()  # l'eau qui sort de l'arrosoir
 var mat_jet: ShaderMaterial
 var force_jet := 0.0
-var arrosoir := Node3D.new()
 var atelier: Node3D
 var boutons_plantes: Array[Button] = []
 var btn_foret: Button
@@ -151,7 +150,7 @@ func _ready() -> void:
 	faune.preparer(eco, planete)
 	_faire_echantillons()
 	_poser(batiment, Economie.lieu_garage(), 2.2)
-	pousse.add_child(monture)
+	add_child(monture)
 	_monter()
 	batiment.mesh = Formes.garage(eco.garage)
 	_poser(atelier, Globe.avancer(Economie.BASE, Vector3(-0.9, 0, -0.5).normalized(), 10.0), 0.9)
@@ -656,30 +655,8 @@ func _poser(n: Node3D, d: Vector3, angle := 0.6) -> void:
 	constructions.add_child(n)
 	n.transform = Transform3D(Planete.repere(d, angle), Globe.point(d))
 
-func _robot() -> Node3D:
-	var r := Node3D.new()
-	var creme := _matiere(Color(0.95, 0.91, 0.82), 0.5)
-	var sombre := _matiere(Color(0.13, 0.17, 0.2), 0.3)
-	var vert := _matiere(Color(0.36, 0.72, 0.35), 0.6)
-	_piece(r, _cyl(0.42, 0.5, 0.75), creme, Vector3(0, 0.75, 0))
-	_piece(r, _boule(0.5, 0.8), creme, Vector3(0, 1.42, 0))
-	_piece(r, _boite(0.62, 0.34, 0.2), sombre, Vector3(0, 1.42, -0.4))
-	for x in [-0.15, 0.15]:
-		_piece(r, _boule(0.07), _matiere(Color(0.5, 1.0, 0.75), 0.3, 1.6), Vector3(x, 1.44, -0.51))
-	for x in [-0.28, 0.28]:
-		_piece(r, _cyl(0.12, 0.17, 0.45, 10), sombre, Vector3(x, 0.2, 0)).name = "Pied" + ("G" if x < 0 else "D")
-	_piece(r, _cyl(0.03, 0.03, 0.3, 6), vert, Vector3(0, 1.95, 0))       # la jeune pousse sur sa tête
-	_piece(r, _boule(0.17, 0.1), vert, Vector3(-0.15, 2.12, 0), Vector3(0, 0, -28))
-	_piece(r, _boule(0.17, 0.1), vert, Vector3(0.15, 2.12, 0), Vector3(0, 0, 28))
-	var cuivre := _matiere(Color(0.75, 0.42, 0.22), 0.35)
-	arrosoir.position = Vector3(0.5, 1.0, -0.45)          # tenu devant lui, le bec vers l'avant
-	r.add_child(arrosoir)
-	_piece(arrosoir, _cyl(0.2, 0.24, 0.42), cuivre, Vector3.ZERO)
-	_piece(arrosoir, _cyl(0.035, 0.05, 0.6, 8), cuivre, Vector3(0, 0.08, -0.42), Vector3(-62, 0, 0))
-	_piece(arrosoir, _cyl(0.13, 0.05, 0.1, 10), cuivre, Vector3(0, 0.24, -0.7), Vector3(-62, 0, 0))
-	_piece(arrosoir, _cyl(0.025, 0.025, 0.42, 6), sombre, Vector3(0, 0.3, 0.06), Vector3(90, 0, 0))
-	_piece(r, _cyl(0.06, 0.08, 0.5, 8), sombre, Vector3(0.5, 1.02, -0.1), Vector3(-80, 0, 0))   # le bras
-	_piece(r, _cyl(0.06, 0.08, 0.45, 8), sombre, Vector3(-0.52, 0.85, 0))
+func _robot() -> Pousse:
+	var r := Pousse.new()
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
@@ -699,7 +676,7 @@ func _robot() -> Node3D:
 	jet.material_override = mat_jet
 	jet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	jet.custom_aabb = AABB(Vector3(-12, -3, -24), Vector3(24, 10, 26))
-	r.add_child(jet)
+	add_child(jet)                       # à l'échelle du monde, lui : Pousse est un peu réduit
 	return r
 
 ## La capsule du Semeur, plantée dans la cendre : réservoir, établi et antenne.
@@ -773,7 +750,7 @@ func _balise() -> Node3D:
 
 func _colonie() -> Node3D:
 	var n := MeshInstance3D.new()
-	n.mesh = Formes.colonie()
+	n.mesh = Nature.construction("colonie", 0)
 	return n
 
 ## Une capsule du Semeur descend, ralentie par ses moteurs ; les colons sortent une fois posée.
@@ -1371,13 +1348,10 @@ func _monter() -> void:
 	monture.visible = k >= 0
 	if k >= 0:
 		monture.mesh = Formes.vehicule(k)
-		monture.position.y = -Economie.VEHICULES[k].assise
-	for pied in ["PiedG", "PiedD"]:
-		pousse.get_node(pied).visible = k <= 0
-	arrosoir.visible = k <= 0            # ensuite, l'eau sort du véhicule
+	pousse.assis = k > 0                 # ensuite, l'eau sort du véhicule
 	var assise := 0.0 if k < 0 else float(Economie.VEHICULES[k].assise)
 	mat_jet.set_shader_parameter("sol", assise)
-	mat_jet.set_shader_parameter("bec", Vector3(0.45, 1.15, -1.0) if k <= 0 else Vector3(0, Economie.VEHICULES[k].bec.y - assise, -Economie.VEHICULES[k].bec.x))
+	mat_jet.set_shader_parameter("bec", Vector3(0.44, 0.96, -0.86) if k <= 0 else Vector3(0, Economie.VEHICULES[k].bec.y - assise, -Economie.VEHICULES[k].bec.x))
 	jet.custom_aabb = AABB(Vector3(-30, -12, -60), Vector3(60, 24, 64))
 
 func _afficher_garage() -> void:
@@ -1539,6 +1513,7 @@ func _appliquer_qualite() -> void:
 	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_2X][qualite]
 	env.ssao_enabled = qualite == 2      # les effets les plus chers
 	env.glow_enabled = qualite > 0
+	planete.proche = [6.0, 11.0, 15.0][qualite]
 	planete.regler_herbe([22.0, 32.0, 42.0][qualite], [0.45, 0.75, 1.0][qualite])
 	soleil.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	RenderingServer.directional_shadow_atlas_set_size([1024, 1024, 2048][qualite], true)
@@ -1576,8 +1551,10 @@ func _planter(e: int) -> void:
 	if foret:
 		if eco.planter_foret(e, _centre_foret(e)) > 0:
 			sons.jouer("foret")
+			pousse.planter()
 	elif eco.planter(e, _ou_planter()):
 		sons.jouer("plante")
+		pousse.planter()
 	temps_ui = 1.0
 
 func _changer_foret() -> void:
@@ -1885,7 +1862,7 @@ func _process(dt: float) -> void:
 	if colonies_vues < eco.colonies.size():
 		_atterrir(colonies_vues)
 		colonies_vues += 1
-	_placer_pousse(marche)
+	_placer_pousse(marche, dt)
 	_placer_camera(dt)
 	var vers_qg := Economie.BASE - ici * Economie.BASE.dot(ici)
 	aiguille.rotation = atan2(vers_qg.dot(avant.cross(ici)), vers_qg.dot(avant))
@@ -1911,16 +1888,19 @@ func _process(dt: float) -> void:
 func _assise() -> float:
 	return 0.0 if eco.vehicule < 0 else float(Economie.VEHICULES[eco.vehicule].assise)
 
-func _placer_pousse(marche: bool) -> void:
+func _placer_pousse(marche: bool, dt: float) -> void:
 	var r := eco.rayon_arrosoir()
 	mat_jet.set_shader_parameter("rayon", r)
 	mat_jet.set_shader_parameter("devant", eco.devant())
 	mat_jet.set_shader_parameter("force", force_jet * clampf(0.3 + r * 0.1, 0.0, 1.0))
 	jet.visible = force_jet > 0.01
-	arrosoir.rotation.x = -0.5 * force_jet
-	pousse.transform = Transform3D(Basis(regard.cross(ici), ici, -regard), Globe.point(ici) + ici * (_assise() + (absf(sin(pas_de_pousse)) * (0.1 if eco.vehicule < 0 else 0.035) if marche else 0.0)))
-	pousse.get_node("PiedG").position.z = sin(pas_de_pousse) * 0.2 if marche else 0.0
-	pousse.get_node("PiedD").position.z = -sin(pas_de_pousse) * 0.2 if marche else 0.0
+	var b := Basis(regard.cross(ici), ici, -regard)
+	var sol := Globe.point(ici)
+	var cahot := absf(sin(pas_de_pousse)) * 0.035 if marche and eco.vehicule >= 0 else 0.0
+	jet.transform = Transform3D(b, sol + ici * _assise())
+	monture.transform = Transform3D(b, sol + ici * cahot)
+	pousse.transform = Transform3D(b.scaled_local(Vector3.ONE * Pousse.TAILLE), sol + ici * (_assise() + cahot))
+	pousse.animer(dt, eco.vitesse() if marche and eco.vehicule < 0 else 0.0, force_jet if eco.vehicule <= 0 else 0.0, eco.reserve / maxf(1.0, eco.capacite()))
 
 ## 0 = plein jour, 1 = le soir. Vu de haut ou de l'espace, il fait toujours jour.
 func _soir(dt: float) -> float:
@@ -1933,7 +1913,7 @@ func _placer_camera(dt: float) -> void:
 	var soir := _soir(0.0 if demo else dt)
 	var crepuscule := 4.0 * soir * (1.0 - soir)
 	Formes.matiere_maison().set_shader_parameter("nuit", soir)
-	Nature.batisse().set_shader_parameter("nuit", soir)
+	Nature.soir(soir)
 	zoom = lerpf(zoom, zoom_voulu, minf(1.0, dt * 6.0))
 	var recul := smoothstep(60.0, 600.0, zoom)          # 0 = près du sol, 1 = depuis l'espace
 	var penche := lerpf(deg_to_rad(inclinaison), 0.0, recul)

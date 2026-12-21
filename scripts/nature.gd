@@ -21,11 +21,11 @@ const MATIERES := {
 }
 
 static var _batisse: ShaderMaterial
-## Une seule matière pour tout ce que les colons construisent : une pile de 12 images peintes.
+## Une seule matière pour tout ce que les colons construisent : une pile de 8 images peintes.
 static func batisse() -> ShaderMaterial:
 	if _batisse == null:
 		var images: Array[Image] = []
-		for k in 12:
+		for k in 8:
 			var im: Image = load(IMAGES % ("pile_%02d" % k)).get_image()
 			if im.is_compressed():
 				im.decompress()
@@ -40,19 +40,48 @@ static func batisse() -> ShaderMaterial:
 		_batisse.set_shader_parameter("pile", pile)
 	return _batisse
 
+static var _verre: ShaderMaterial
+static func verre() -> ShaderMaterial:
+	if _verre == null:
+		_verre = ShaderMaterial.new()
+		_verre.shader = preload("res://shaders/verre.gdshader")
+	return _verre
+
+## Les mêmes, sans l'effacement devant la caméra : pour Pousse.
+static var _batisse_proche: ShaderMaterial
+static func batisse_proche() -> ShaderMaterial:
+	if _batisse_proche == null:
+		_batisse_proche = batisse().duplicate()
+		_batisse_proche.set_shader_parameter("efface", 0.0)
+	return _batisse_proche
+
+static var _verre_proche: ShaderMaterial
+static func verre_proche() -> ShaderMaterial:
+	if _verre_proche == null:
+		_verre_proche = verre().duplicate()
+		_verre_proche.set_shader_parameter("efface", 0.0)
+	return _verre_proche
+
+## 0 = jour, 1 = soir : fenêtres, lampes et reflets.
+static func soir(n: float) -> void:
+	for m in [batisse(), batisse_proche(), verre(), verre_proche()]:
+		m.set_shader_parameter("nuit", n)
+
 static func construction(nom: String, niveau: int) -> ArrayMesh:
 	var m: ArrayMesh = maille(nom, niveau)
 	m.surface_set_material(0, batisse())
+	if m.get_surface_count() > 1:
+		m.surface_set_material(1, verre())
 	return m
 
 ## Un animal ou un colon, avec ses gestes gravés.
-static func bete(nom: String, clair := 1.0, habit := Color.BLACK) -> ArrayMesh:
+static func bete(nom: String, clair := 1.0, colon := false) -> ArrayMesh:
 	var m: ArrayMesh = load("res://modeles/%s.res" % nom)
 	var mat := ShaderMaterial.new()
 	mat.shader = preload("res://shaders/bete.gdshader")
 	mat.set_shader_parameter("gestes", load("res://modeles/%s_gestes.res" % nom))
 	mat.set_shader_parameter("clair", clair)
-	mat.set_shader_parameter("habit", habit)
+	mat.set_shader_parameter("colon", colon)
 	m.surface_set_material(0, mat)
 	return m
 

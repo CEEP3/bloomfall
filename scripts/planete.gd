@@ -17,6 +17,7 @@ var eco: Economie
 var vue_herbe := 42.0
 var reactif := false                 # Pousse arrose : le sol mouillé doit se voir aussitôt
 var _tuiles: Array = []               # [direction, nœud] : morceaux de sol et groupes de rochers
+var proche := 15.0                   # en deçà, les bâtiments sont dessinés en détail
 var densite := 1.0                   # part des brins d'herbe affichés
 var _sols: Array[ShaderMaterial] = []
 var _vies: Array[ImageTexture] = []  # une par face
@@ -24,6 +25,7 @@ var _terrains: Array[ImageTexture] = []
 var _gros := MultiMesh.new()         # gros rochers à casser
 var _debout: Array[int] = []
 var _colons := MultiMesh.new()
+var _ombres_colons: MultiMesh          # une silhouette toute simple suffit pour l'ombre
 var colons_vus: Array = []           # [village, numéro, direction] des colons affichés
 var _champs := MultiMesh.new()
 var _cultures: Array[MultiMesh] = []
@@ -43,7 +45,7 @@ var _mats_decor: Array = []
 var _carres := {}                    # numéro du carré : ses deux nœuds
 var _voulus: Array = []              # carrés visibles, du plus proche au plus lointain
 var _ombres_plantes: Array = []
-var _ombres_murs: Array[MultiMesh] = []      # cabanes a, b, c, maison, puits, moulin, école, marché
+var _ombres_murs: Array[MultiMesh] = []      # cabanes a, b, c, maison, pompe, éolienne, école, marché
 var _plantes: Array = []             # [niveau de détail][espèce] : de près, à mi-distance, de loin (sans ombre)
 var _forestiers := MultiMesh.new()
 var _roules: Array[Vector3] = []
@@ -84,16 +86,17 @@ func preparer(e: Economie) -> void:
 	_faire_drones()
 	_gros = _groupe(Nature.maille("gros_rocher", 0), Economie.NB_ROCHERS, true)
 	_gros.mesh.surface_set_material(0, Nature.matiere("gros_rocher"))
-	_colons = _groupe(Nature.bete("colon", 1.0, Color.WHITE), Economie.MAX_COLONIES * COLONS_VUS, true, true)
+	_colons = _groupe(Nature.bete("colon", 1.0, true), Economie.MAX_COLONIES * COLONS_VUS, false, true)
+	_ombres_colons = _ombre(Formes.fondre([[Formes.boule(0.34, 1.35, 8, 4), Color.WHITE, Vector3(0, 0.62, 0)], [Formes.boule(0.33, 0.66, 8, 4), Color.WHITE, Vector3(0, 1.5, 0)]]), null)
 	for niveau in 2:                     # de près, puis de loin
 		_maisons.append(_groupe(Nature.construction("maison", niveau), Economie.MAX_COLONIES * Village.CABANES_MAX, false))
 		for nom in ["cabane_a", "cabane_b", "cabane_c"]:
 			_cabanes.append(_groupe(Nature.construction(nom, niveau), Economie.MAX_COLONIES * Village.CABANES_MAX, false))
-		for nom in ["puits", "moulin", "ecole", "marche"]:
+		for nom in ["pompe", "eolienne", "ecole", "marche"]:
 			_batiments.append(_groupe(Nature.construction(nom, niveau), Economie.MAX_COLONIES, false))
-	for nom in ["cabane_a", "cabane_b", "cabane_c", "maison", "puits", "moulin", "ecole", "marche"]:
+	for nom in ["cabane_a", "cabane_b", "cabane_c", "maison", "pompe", "eolienne", "ecole", "marche"]:
 		_ombres_murs.append(_ombre(Nature.maille(nom, 1), Nature.batisse()))
-	_voiles = _groupe(Formes.voiles(), Economie.MAX_COLONIES, false)
+	_voiles = _groupe(Nature.construction("pales", 0), Economie.MAX_COLONIES, false)
 	_champs = _groupe(Formes.champ(), Economie.MAX_COLONIES * Village.CHAMPS_MAX, false)
 	for k in 3:
 		_cultures.append(_groupe(Formes.culture(k), Economie.MAX_COLONIES * 2, false))
@@ -136,6 +139,7 @@ func _animer_colons() -> void:
 	var temps := Time.get_ticks_msec() / 1000.0
 	var n := 0
 	colons_vus.clear()
+	var ombres := []
 	for c in mini(colonies_posees, eco.villages.size()):
 		var v := eco.villages[c]
 		if _centre == Vector3.ZERO or v.centre.dot(_centre) < 0.908:
@@ -153,12 +157,14 @@ func _animer_colons() -> void:
 			if k % 4 == 3 and v.a_batiment(2):       # les enfants de l'école
 				b = b.scaled_local(Vector3.ONE * 0.66)
 			_colons.set_instance_transform(n, Transform3D(b, Globe.point(p)))
-			_colons.set_instance_custom_data(n, Color(0.0 if pas > 0.02 else 1.0, k * 0.37, 0.95 if pas > 0.02 else 0.45, fposmod((v.numero * 5 + k) * 0.618, 1.0)))
+			_colons.set_instance_custom_data(n, Color(0.0 if pas > 0.02 else 1.0, k * 0.37, 0.95 if pas > 0.02 else 0.45, fposmod((v.numero * 5 + k) * 0.618, 1.0) * 0.99 + v.metier + 1))
 			colons_vus.append([c, k, p])
+			ombres.append(Transform3D(b, Globe.point(p)))
 			n += 1
 	_colons.visible_instance_count = n
+	_remplir(_ombres_colons, ombres)
 	for k in _moulins.size():
-		_voiles.set_instance_transform(k, _moulins[k].rotated_local(Vector3.BACK, temps * 0.7 + k))
+		_voiles.set_instance_transform(k, _moulins[k].rotated_local(Vector3.BACK, temps * 1.1 + k))
 
 ## Où se trouve le colon k à l'instant t : (angle, distance) autour du dôme.
 func place_colon(v: Village, k: int, t: float) -> Vector2:
@@ -207,7 +213,7 @@ func _montrer_villages(dt: float) -> void:
 			var vers := v.centre - d * v.centre.dot(d)      # la porte regarde le dôme
 			var z := vers.normalized()
 			var b := Basis(d.cross(z), d, z).scaled_local(Vector3(1, maxf(0.06, m.fait), 1))
-			var loin := 0 if _centre != Vector3.ZERO and Globe.distance(d, _centre) < 19.0 else 1
+			var loin := 0 if _centre != Vector3.ZERO and Globe.distance(d, _centre) < proche else 1
 			if m.get("grande", false):
 				_maisons[loin].set_instance_transform(ng[loin], Transform3D(b, Globe.point(d)))
 				ng[loin] += 1
@@ -221,12 +227,12 @@ func _montrer_villages(dt: float) -> void:
 			var d := v.lieu(m)
 			var z := (v.centre - d * v.centre.dot(d)).normalized()
 			var b := Basis(d.cross(z), d, z)
-			var lequel: int = m.k + (0 if _centre != Vector3.ZERO and Globe.distance(d, _centre) < 19.0 else 4)
+			var lequel: int = m.k + (0 if _centre != Vector3.ZERO and Globe.distance(d, _centre) < proche else 4)
 			_batiments[lequel].set_instance_transform(nb[lequel], Transform3D(b.scaled_local(Vector3(1, maxf(0.05, m.fait), 1)), Globe.point(d)))
 			nb[lequel] += 1
 			portent[4 + m.k].append(Transform3D(b.scaled_local(Vector3(1, maxf(0.05, m.fait), 1)), Globe.point(d)))
 			if m.k == 1 and m.fait >= 1.0:
-				_moulins.append(Transform3D(b, Globe.point(d) + d * 5.27 + z * 2.4))
+				_moulins.append(Transform3D(b, Globe.point(d) + d * 7.6 + z * 1.15))
 	for k in 2:
 		_maisons[k].visible_instance_count = ng[k]
 	for k in 6:

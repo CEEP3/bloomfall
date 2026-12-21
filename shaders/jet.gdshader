@@ -2,7 +2,7 @@
 // INSTANCE_CUSTOM : xy = point de chute dans un disque de rayon 1, z = décalage dans le temps, w = ordre d'apparition.
 shader_type spatial;
 render_mode unshaded, shadows_disabled;
-uniform vec3 bec = vec3(0.45, 1.15, -1.0);
+uniform vec3 bec = vec3(0.44, 0.96, -0.86);
 uniform float rayon = 2.2;
 uniform float devant = 3.0;             // distance entre Pousse et le centre de la zone
 uniform float sol = 0.0;                // hauteur de Pousse au-dessus du sol, sur un véhicule

@@ -1,32 +1,52 @@
-// Maisons, bâtiments et objets des villages. UV2.x : numéro d'image dans la pile (15 = couleur unie), UV2.y : vitre.
+// Tout ce que le vaisseau, les colons et Pousse ont fabriqué. UV2.x : numéro d'image dans la pile (15 = couleur unie).
+// UV2.y : 0 mat, 1 fenêtre qui s'allume le soir, 2 toujours allumé, 3 brillant (coque, métal). Voir outils/atelier.gd.
 shader_type spatial;
-render_mode cull_disabled, specular_disabled;
+render_mode cull_disabled;
 uniform sampler2DArray pile : source_color, filter_linear_mipmap, repeat_enable;
 uniform float nuit = 0.0;
+uniform float efface = 1.0;              // 1 : s'efface tout près de la caméra
+uniform vec3 ciel : source_color = vec3(0.62, 0.74, 0.86);
 varying flat vec2 sorte;
 varying vec3 teinte;
+varying vec3 haut;
 void vertex() {
 	sorte = UV2;
 	teinte = mix(COLOR.rgb / 12.92, pow((COLOR.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, COLOR.rgb));
+	haut = normalize((MODELVIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 }
 void fragment() {
 	// Trop près de la caméra : le bâtiment s'efface, pour toujours voir Pousse.
-	float grille = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
-	if (smoothstep(8.5, 11.0, -VERTEX.z) < grille) { discard; }
-	vec3 c = teinte;
-	if (sorte.x < 14.5) {
-		vec4 t = texture(pile, vec3(UV, sorte.x));
-		if (t.a < 0.4) { discard; }
-		c *= mix(vec3(dot(t.rgb, vec3(0.3, 0.6, 0.1))), t.rgb, 0.82) * 1.02;
+	if (efface > 0.5) {
+		float grille = fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))));
+		if (smoothstep(8.5, 11.0, -VERTEX.z) < grille) { discard; }
 	}
-	if (sorte.y > 0.5) {                     // une vitre : reflet du ciel le jour, lampe allumée le soir
-		c = mix(vec3(0.16, 0.24, 0.30), teinte, 0.25);
-		EMISSION = teinte * nuit * 2.2;
+	vec3 c = teinte;
+	if (sorte.x < 14.5) { c *= texture(pile, vec3(UV, sorte.x)).rgb; }
+	if (!FRONT_FACING) { NORMAL = -NORMAL; }
+	float rase = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
+	float vers_ciel = clamp(dot(reflect(-VIEW, NORMAL), haut) * 0.7 + 0.35, 0.0, 1.0);
+	float brille = 0.0;
+	if (sorte.y > 0.5 && sorte.y < 1.5) {    // une vitre : le ciel s'y reflète le jour, la lampe brûle le soir
+		c = mix(vec3(0.12, 0.30, 0.38), teinte * 0.4, 0.12);
+		EMISSION = teinte * vec3(1.0, 0.85, 0.7) * nuit * 1.5 + ciel * (0.22 + 0.55 * rase) * vers_ciel * (1.0 - nuit * 0.85);
+		brille = 1.0;
+	} else if (sorte.y > 1.5 && sorte.y < 2.5) {
+		EMISSION = teinte * 1.3;
+	} else if (sorte.y > 2.5) {
+		EMISSION = ciel * (0.025 + 0.30 * rase) * vers_ciel * (1.0 - nuit * 0.8);
+		brille = 0.6;
 	}
 	ALBEDO = c;
-	ROUGHNESS = 1.0;
+	ROUGHNESS = mix(1.0, 0.35, brille);
+	SPECULAR = 0.0;
+	METALLIC = 0.0;
 }
 void light() {
 	float l = clamp((dot(NORMAL, LIGHT) + 0.12) / 1.12, 0.0, 1.0);
 	DIFFUSE_LIGHT += l * ATTENUATION * LIGHT_COLOR / PI;
+	float r = 1.0 - ROUGHNESS;
+	if (r > 0.1) {
+		float e = pow(max(dot(NORMAL, normalize(LIGHT + VIEW)), 0.0), mix(20.0, 110.0, r));
+		SPECULAR_LIGHT += e * r * ATTENUATION * LIGHT_COLOR * 0.35;
+	}
 }
