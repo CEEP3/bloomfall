@@ -11,7 +11,6 @@ sans obligation de citer l'auteur). Nous les citons quand même, avec nos remerc
 | Auteur | Pack ou modèle | Dans le jeu | Licence |
 | --- | --- | --- | --- |
 | [Quaternius](https://quaternius.com) | Stylized Nature MegaKit | arbres, buissons, fleurs, fougères, rochers | CC0 |
-| [Quaternius](https://quaternius.com) | Animaux animés (cerf, renard, raie) | cerf, renard, raie des nuages | CC0 |
 | [Quaternius](https://quaternius.com) | Medieval Village MegaKit | l'image de la pierre des murs | CC0 |
 | [Quaternius](https://quaternius.com) | Astronaute animé | silhouette et gestes des colons | CC0 |
 | [ambientCG](https://ambientcg.com) | Ground067, Rock030 | grain et relief du sol | CC0 |

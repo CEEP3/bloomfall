@@ -288,7 +288,7 @@ func _montrer_villages(dt: float) -> void:
 				_equipes[e].set_instance_transform(ne[e], Transform3D(b, Globe.point(d)))
 				ne[e] += 1
 				if m.k == 0 and m.fait >= 1.0:
-					_halos.set_instance_transform(nh, Transform3D(b, Globe.point(d) + d * 0.45))
+					_halos.set_instance_transform(nh, Transform3D(b, Globe.point(d) + d * 0.28))
 					nh += 1
 				elif m.k == 2 and m.fait >= 1.0:
 					_tours.append(d)

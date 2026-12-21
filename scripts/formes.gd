@@ -86,19 +86,6 @@ static func fondre(morceaux: Array) -> ArrayMesh:
 	maille.surface_set_material(0, mat)
 	return maille
 
-static func drone() -> ArrayMesh:
-	var creme := Color(0.95, 0.91, 0.82)
-	var sombre := Color(0.16, 0.2, 0.24)
-	var orange := Color(0.92, 0.48, 0.2)
-	var m := [[boule(0.42, 0.5, 12, 6), creme, Vector3.ZERO], [boule(0.2, 0.24, 8, 4), Color(0.45, 0.95, 0.75), Vector3(0, 0, -0.33)],
-		[cylindre(0.2, 0.3, 0.3, 10), Color(0.4, 0.68, 0.95), Vector3(0, -0.3, 0)]]
-	for k in 4:
-		var a := PI / 4.0 + k * PI / 2.0
-		var p := Vector3(cos(a), 0, sin(a))
-		m.append([cylindre(0.035, 0.035, 0.6, 5), sombre, p * 0.55 + Vector3(0, 0.08, 0), Vector3(0, -rad_to_deg(a), 90)])
-		m.append([cylindre(0.34, 0.34, 0.03, 12), orange if k < 2 else creme, p * 0.85 + Vector3(0, 0.16, 0)])
-	return fondre(m)
-
 ## Les plantes, dans l'ordre de Economie.PLANTES.
 static func plante(e: int) -> ArrayMesh:
 	var tige := Color(0.3, 0.55, 0.22)
@@ -163,8 +150,6 @@ static func rocher() -> ArrayMesh:
 		m.append([cylindre(0.0, 0.24, 1.3, 5), Color(0.35, 0.95, 0.88), Vector3(cos(a) * 2.2, 1.7 + 0.35 * (k % 3), sin(a) * 2.2), Vector3(sin(a) * 50.0, 0, -cos(a) * 50.0)])
 	return fondre(m)
 
-## Un colon : combinaison claire, visière dorée.
-## La maison des colons : leur capsule, un dôme, deux lampes.
 ## Les mêmes plantes vues de loin : quelques facettes suffisent.
 static func plante_loin(e: int) -> ArrayMesh:
 	match e:
@@ -174,21 +159,6 @@ static func plante_loin(e: int) -> ArrayMesh:
 		3: return fondre([[cylindre(0.2, 0.34, 1.9, 4), Color(0.45, 0.3, 0.2), Vector3(0, 0.95, 0)], [boule(1.95, 2.8, 7, 3), Color(0.27, 0.56, 0.22), Vector3(0, 2.8, 0)]])
 	return fondre([[cylindre(0.45, 0.85, 3.6, 5), Color(0.38, 0.26, 0.18), Vector3(0, 1.8, 0)], [boule(4.0, 5.2, 8, 3), Color(0.2, 0.47, 0.18), Vector3(0, 5.4, 0)]])
 
-## Le robot forestier : une petite chenillette verte, des plants sur le dos et une pelle devant.
-static func forestier() -> ArrayMesh:
-	var vert := Color(0.38, 0.62, 0.34)
-	var creme := Color(0.95, 0.91, 0.82)
-	var sombre := Color(0.18, 0.2, 0.24)
-	var m := [[cylindre(0.55, 0.62, 0.7, 10), vert, Vector3(0, 0.85, 0)], [boule(0.42, 0.7, 10, 5), creme, Vector3(0, 1.4, -0.15)],
-		[boule(0.1, 0.2, 6, 3), Color(1.0, 0.8, 0.35), Vector3(-0.15, 1.45, -0.52)], [boule(0.1, 0.2, 6, 3), Color(1.0, 0.8, 0.35), Vector3(0.15, 1.45, -0.52)],
-		[cylindre(0.05, 0.05, 1.0, 5), sombre, Vector3(0.5, 0.75, -0.6), Vector3(-55, 0, 0)], [cylindre(0.2, 0.08, 0.35, 5), Color(0.7, 0.72, 0.75), Vector3(0.5, 0.42, -1.05), Vector3(-55, 0, 0)],
-		[cylindre(0.5, 0.42, 0.35, 8), Color(0.55, 0.36, 0.2), Vector3(0, 1.0, 0.65)]]
-	for x in [-0.55, 0.55]:
-		for z in [-0.4, 0.0, 0.4]:
-			m.append([cylindre(0.26, 0.26, 0.24, 9), sombre, Vector3(x, 0.26, z), Vector3(0, 0, 90)])
-	for k in 3:
-		m.append([cylindre(0.0, 0.2, 0.7, 5), Color(0.35, 0.68, 0.3), Vector3(-0.22 + 0.22 * k, 1.5, 0.65)])
-	return fondre(m)
 
 static func boite(x: float, y: float, z: float) -> BoxMesh:
 	var b := BoxMesh.new()
@@ -213,64 +183,3 @@ static func echantillon() -> ArrayMesh:
 	var ambre := Color(1.0, 0.66, 0.2)
 	return fondre([[cylindre(0.0, 0.38, 1.3, 5), ambre, Vector3(0, 0.55, 0), Vector3(8, 0, 6)], [cylindre(0.0, 0.26, 0.9, 5), Color(1.0, 0.8, 0.4), Vector3(0.35, 0.35, 0.1), Vector3(0, 0, -28)],
 		[cylindre(0.0, 0.24, 0.8, 5), ambre, Vector3(-0.3, 0.3, 0.2), Vector3(20, 0, 26)]])
-
-static func _aile(m: Array, x: float, z: float, long: float, large: float, c: Color, y := 0.0) -> void:
-	for s in [-1.0, 1.0]:
-		m.append([boite(long, 0.015, large), c, Vector3(s * (x + long * 0.5), y, z), Vector3(0, s * 12.0, 0)])
-
-## Les animaux, dans l'ordre de Arche.ESPECES. L'avant est vers -z.
-static func animal(k: int) -> ArrayMesh:
-	var noir := Color(0.16, 0.14, 0.14)
-	var m := []
-	match k:
-		0:
-			m.append([cylindre(0.025, 0.025, 0.3, 4), noir, Vector3.ZERO, Vector3(90, 0, 0)])
-			_aile(m, 0.02, -0.07, 0.30, 0.22, Color(0.98, 0.62, 0.25))
-			_aile(m, 0.02, 0.11, 0.22, 0.17, Color(0.98, 0.78, 0.35))
-		1:
-			m.append_array([[boule(0.09, 0.18, 7, 4), Color(0.98, 0.76, 0.2), Vector3(0, 0, 0.02)], [cylindre(0.092, 0.092, 0.04, 7), noir, Vector3(0, 0, 0.04), Vector3(90, 0, 0)], [boule(0.06, 0.12, 6, 3), noir, Vector3(0, 0, -0.1)]])
-			_aile(m, 0.03, 0.0, 0.16, 0.09, Color(0.9, 0.95, 1.0), 0.07)
-		2:
-			m.append_array([[boule(0.16, 0.28, 8, 5), Color(0.95, 0.82, 0.3), Vector3.ZERO], [boule(0.11, 0.2, 7, 4), Color(0.25, 0.4, 0.65), Vector3(0, 0.09, -0.17)], [cylindre(0.0, 0.03, 0.09, 4), noir, Vector3(0, 0.08, -0.3), Vector3(-90, 0, 0)],
-				[boite(0.1, 0.02, 0.24), Color(0.25, 0.4, 0.65), Vector3(0, 0.02, 0.25)]])
-			_aile(m, 0.08, 0.02, 0.38, 0.17, Color(0.32, 0.5, 0.75), 0.04)
-		3:
-			var gris := Color(0.72, 0.62, 0.52)
-			m.append_array([[boule(0.24, 0.4, 8, 5), gris, Vector3(0, 0.24, 0.08)], [boule(0.15, 0.27, 7, 4), gris, Vector3(0, 0.42, -0.2)], [boule(0.08, 0.16, 5, 3), Color(0.98, 0.97, 0.95), Vector3(0, 0.27, 0.34)]])
-			for x in [-0.06, 0.06]:
-				m.append_array([[cylindre(0.025, 0.045, 0.3, 5), gris, Vector3(x, 0.66, -0.16), Vector3(12, 0, 0)], [boule(0.02, 0.04, 4, 2), noir, Vector3(x * 1.9, 0.46, -0.31)]])
-		4:
-			m.append_array([[boule(0.24, 0.32, 9, 5), Color(0.75, 0.66, 0.55), Vector3(0, 0.25, 0.05)], [cylindre(0.07, 0.09, 0.26, 6), Color(0.2, 0.5, 0.32), Vector3(0, 0.42, -0.16)], [boule(0.12, 0.22, 7, 4), Color(0.2, 0.5, 0.32), Vector3(0, 0.58, -0.18)],
-				[boite(0.1, 0.03, 0.14), Color(0.98, 0.7, 0.2), Vector3(0, 0.55, -0.33)], [boite(0.14, 0.03, 0.18), Color(0.95, 0.93, 0.9), Vector3(0, 0.33, 0.3), Vector3(-20, 0, 0)]])
-			for x in [-0.09, 0.09]:
-				m.append([cylindre(0.02, 0.02, 0.16, 4), Color(0.98, 0.6, 0.2), Vector3(x, 0.07, 0.04)])
-		5:
-			var brun := Color(0.66, 0.44, 0.27)
-			m.append_array([[boule(0.38, 0.7, 9, 5), brun, Vector3(0, 1.05, -0.28)], [boule(0.36, 0.68, 9, 5), brun, Vector3(0, 1.03, 0.3)], [cylindre(0.13, 0.2, 0.7, 7), brun, Vector3(0, 1.5, -0.62), Vector3(-28, 0, 0)],
-				[boule(0.17, 0.3, 7, 4), brun, Vector3(0, 1.88, -0.8)], [cylindre(0.05, 0.1, 0.25, 6), Color(0.85, 0.7, 0.55), Vector3(0, 1.83, -1.0), Vector3(-90, 0, 0)], [boule(0.1, 0.2, 5, 3), Color(0.97, 0.95, 0.9), Vector3(0, 1.15, 0.65)]])
-			for x in [-0.18, 0.18]:
-				for z in [-0.4, 0.42]:
-					m.append([cylindre(0.05, 0.04, 0.85, 5), Color(0.5, 0.33, 0.2), Vector3(x, 0.42, z)])
-				m.append_array([[cylindre(0.02, 0.035, 0.7, 4), Color(0.9, 0.82, 0.66), Vector3(x * 1.5, 2.3, -0.72), Vector3(10, 0, -signf(x) * 28.0)], [cylindre(0.015, 0.03, 0.35, 4), Color(0.9, 0.82, 0.66), Vector3(x * 2.0, 2.35, -0.88), Vector3(-45, 0, 0)]])
-		6:
-			var roux := Color(0.93, 0.48, 0.18)
-			m.append_array([[boule(0.22, 0.38, 8, 5), roux, Vector3(0, 0.42, -0.12)], [boule(0.2, 0.36, 8, 5), roux, Vector3(0, 0.42, 0.2)], [boule(0.16, 0.27, 7, 4), roux, Vector3(0, 0.62, -0.4)], [cylindre(0.02, 0.08, 0.2, 5), Color(0.98, 0.95, 0.9), Vector3(0, 0.58, -0.58), Vector3(-90, 0, 0)],
-				[boule(0.14, 0.6, 7, 4), roux, Vector3(0, 0.55, 0.62), Vector3(60, 0, 0)], [boule(0.09, 0.2, 6, 3), Color(0.98, 0.95, 0.9), Vector3(0, 0.68, 0.86)]])
-			for x in [-0.1, 0.1]:
-				m.append([cylindre(0.0, 0.055, 0.15, 4), noir, Vector3(x, 0.79, -0.38)])
-				for z in [-0.2, 0.26]:
-					m.append([cylindre(0.035, 0.03, 0.34, 4), noir, Vector3(x, 0.17, z)])
-		_:
-			var nuit := Color(0.30, 0.42, 0.68)
-			m.append_array([[boule(0.9, 0.7, 12, 6), nuit, Vector3(0, 0, -0.2)], [boule(0.75, 0.5, 10, 5), Color(0.85, 0.92, 0.98), Vector3(0, -0.14, -0.2)], [cylindre(0.02, 0.16, 3.4, 5), nuit, Vector3(0, 0.02, 2.2), Vector3(90, 0, 0)]])
-			for s in [-1.0, 1.0]:
-				m.append_array([[boite(1.5, 0.1, 1.7), nuit, Vector3(s * 1.4, 0, 0), Vector3(0, s * -16.0, 0)], [boite(1.4, 0.07, 1.0), Color(0.38, 0.55, 0.8), Vector3(s * 2.7, 0, 0.35), Vector3(0, s * -26.0, 0)],
-					[boule(0.1, 0.2, 6, 3), Color(0.5, 1.0, 0.9), Vector3(s * 0.45, 0.2, -0.95)], [boule(0.13, 0.1, 6, 3), Color(0.5, 1.0, 0.9), Vector3(s * 1.5, 0.08, 0.1)], [boule(0.1, 0.1, 6, 3), Color(0.5, 1.0, 0.9), Vector3(s * 2.5, 0.06, 0.4)]])
-	var maille := fondre(m)
-	if k <= 2 or k == 7:
-		var mat := ShaderMaterial.new()
-		mat.shader = preload("res://shaders/ailes.gdshader")
-		mat.set_shader_parameter("rythme", [11.0, 45.0, 13.0, 0.0, 0.0, 0.0, 0.0, 1.3][k])
-		mat.set_shader_parameter("ampleur", [1.3, 0.6, 0.7, 0.0, 0.0, 0.0, 0.0, 0.32][k])
-		maille.surface_set_material(0, mat)
-	return maille

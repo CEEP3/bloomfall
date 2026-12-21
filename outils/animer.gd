@@ -8,9 +8,6 @@ const A := "/src/animaux/"
 const A2 := preload("res://outils/atelier.gd")
 const IMAGES := 20
 const MODELES := {                       # fichier, hauteur voulue, triangles voulus, [marche, repos], couleurs changées
-	"cerf": ["Stag", 2.55, 1900, ["Walk", "Eating"], {}],
-	"renard": ["Fox", 0.95, 1300, ["Walk", "Idle_2_HeadLow"], {}],
-	"raie": ["Manta", 0.62, 700, ["Armature|Swim", "Armature|Swim"], {}],
 	"colon": ["astro_OgeSH89Nmx", 1.85, 1700, ["CharacterArmature|Walk", "CharacterArmature|Idle"], {}],
 }
 

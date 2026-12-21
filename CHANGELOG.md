@@ -1,6 +1,9 @@
 # Journal des versions
 
 ## Lot 1 (en cours)
+- **Les huit espèces de l'Arche resculptées et animées** : les lapins bondissent, grignotent et se dressent pour écouter, les
+  cerfs tachetés broutent, les renards s'assoient, les canards fouillent l'herbe et s'ébrouent, les mésanges battent des ailes
+  puis planent, chaque papillon a ses couleurs, et les raies du vent portent une constellation sur le dos.
 - **Les vieux robots ont une deuxième vie** (étape 7) : à la table des villages, on peut confier un drone ou un robot forestier
   aux colons. Il va au village, ils le démontent et en tirent des pièces. Avec elles, on choisit d'installer dans un village des
   lampes (le soir, elles éclairent les chemins), des panneaux solaires ou une tour à brume qui arrose à la place des drones.

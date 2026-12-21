@@ -7,9 +7,11 @@ uniform sampler2D gestes : filter_nearest, repeat_disable;
 uniform float images = 20.0;
 uniform float clair = 1.0;
 uniform bool colon = false;
+uniform bool taches = false;             // les taches claires sur le dos des cerfs
 varying vec3 teinte;
 varying vec3 lieu;                       // la place du point sur le colon debout, bras écartés
 varying flat float corps;
+varying flat float lueur;
 varying vec3 equipe;
 varying vec3 pantalon;
 vec3 geste(int x, float n, float quoi) { return texelFetch(gestes, ivec2(x, int(mod(n, images) + quoi * images)), 0).xyz; }
@@ -20,7 +22,21 @@ void vertex() {
 	lieu = VERTEX;
 	corps = 0.0;
 	VERTEX = mix(geste(x, floor(t), quoi), geste(x, floor(t) + 1.0, quoi), fract(t));
+	float passage = abs(INSTANCE_CUSTOM.x - quoi);
+	if (passage > 0.01) {                    // entre deux gestes, on glisse de l'un à l'autre
+		VERTEX = mix(VERTEX, mix(geste(x, floor(t), 1.0 - quoi), geste(x, floor(t) + 1.0, 1.0 - quoi), fract(t)), passage);
+	}
+	lueur = 0.0;
 	teinte = mix(COLOR.rgb / 12.92, pow((COLOR.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, COLOR.rgb)) * clair;
+	if (!colon) {
+		lueur = UV2.y;
+		if (COLOR.a < 0.5) {                 // les ailes d'un papillon : à chacun ses couleurs
+			float w = INSTANCE_CUSTOM.w;
+			teinte *= w < 0.2 ? vec3(1.0, 0.36, 0.05) : (w < 0.4 ? vec3(0.13, 0.42, 0.95) : (w < 0.6 ? vec3(1.0, 0.72, 0.12) : (w < 0.8 ? vec3(0.62, 0.22, 0.80) : vec3(0.95, 0.90, 0.80))));
+		} else {
+			teinte *= 0.90 + 0.20 * INSTANCE_CUSTOM.w;
+		}
+	}
 	if (colon) {
 		float w = fract(INSTANCE_CUSTOM.w);
 		float metier = floor(INSTANCE_CUSTOM.w + 0.001);
@@ -68,6 +84,16 @@ void fragment() {
 			if (p.y < 1.09) { c = ax < 0.08 && p.z > 0.0 ? vec3(0.75, 0.52, 0.20) : cuir; }
 		}
 		c *= clair;
+	}
+	if (taches && lieu.y > 1.13 && lieu.y < 1.42 && lieu.z > -0.40 && lieu.z < 0.62 && abs(lieu.x) > 0.055) {
+		vec2 g = vec2(lieu.z, lieu.y + abs(lieu.x) * -0.7) * 9.0;
+		g.x += 0.5 * mod(floor(g.y), 2.0);
+		float r = 0.24 + 0.07 * fract(sin(dot(floor(g), vec2(12.9, 78.2))) * 43758.5);
+		c = mix(c, vec3(0.93, 0.78, 0.60), smoothstep(r, r - 0.07, distance(fract(g), vec2(0.5))));
+	}
+	if (!colon) {                            // un duvet clair au bord, et les étoiles des raies
+		c *= 1.0 + 0.55 * pow(1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0), 2.5);
+		EMISSION = c * lueur * 1.4;
 	}
 	ALBEDO = c;
 	ROUGHNESS = 1.0;

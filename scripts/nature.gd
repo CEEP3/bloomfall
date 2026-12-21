@@ -105,6 +105,7 @@ static func bete(nom: String, clair := 1.0, colon := false) -> ArrayMesh:
 	mat.set_shader_parameter("gestes", load("res://modeles/%s_gestes.res" % nom))
 	mat.set_shader_parameter("clair", clair)
 	mat.set_shader_parameter("colon", colon)
+	mat.set_shader_parameter("taches", nom == "cerf")
 	m.surface_set_material(0, mat)
 	return m
 

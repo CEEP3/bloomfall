@@ -2,10 +2,12 @@
 class_name Faune
 extends Node3D
 
-# nombre, vitesse, hauteur de vol, taille, pause au sol (secondes), bond
+# nombre, vitesse, hauteur de vol, taille, pause au sol (secondes)
 const MOEURS := [
-	[16, 1.6, 1.3, 1.5, 0.0, 0.0], [14, 2.6, 1.1, 1.6, 0.0, 0.0], [10, 6.0, 5.5, 1.7, 0.0, 0.0], [9, 3.2, 0.0, 1.5, 3.5, 0.35],
-	[6, 0.9, 0.0, 1.5, 3.0, 0.03], [5, 1.8, 0.0, 1.05, 6.0, 0.0], [3, 2.6, 0.0, 1.15, 4.0, 0.0], [3, 5.0, 19.0, 1.6, 0.0, 0.0]]
+	[16, 1.6, 1.3, 1.5, 0.0], [14, 2.6, 1.1, 1.6, 0.0], [10, 6.0, 5.5, 1.7, 0.0], [9, 3.2, 0.0, 1.5, 3.5],
+	[6, 0.9, 0.0, 1.5, 3.0], [5, 1.8, 0.0, 1.05, 6.0], [3, 2.6, 0.0, 1.15, 4.0], [3, 5.0, 19.0, 1.6, 0.0]]
+const NOMS := ["papillon", "abeille", "mesange", "lapin", "canard", "cerf", "renard", "raie"]
+const GESTES := [[2.8, 1.0], [3.6, 1.0], [0.95, 1.0], [1.45, 0.16], [1.5, 0.20], [0.95, 0.10], [1.9, 0.16], [0.28, 1.0]]   # tours par seconde : elle bouge, elle se repose
 const PORTEE := 62.0
 
 var eco: Economie
@@ -16,7 +18,7 @@ var _alea := RandomNumberGenerator.new()
 func preparer(e: Economie, planete: Planete) -> void:
 	eco = e
 	for k in MOEURS.size():
-		_groupes.append(planete._groupe(Nature.bete(["cerf", "renard", "raie"][k - 5], 1.35) if k >= 5 else Formes.animal(k), MOEURS[k][0], k >= 2, k >= 5))
+		_groupes.append(planete._groupe(Nature.bete(NOMS[k], 1.25), MOEURS[k][0], k >= 3, true))
 		_betes.append([])
 
 func animer(ici: Vector3, pres: bool, dt: float) -> void:
@@ -29,7 +31,7 @@ func animer(ici: Vector3, pres: bool, dt: float) -> void:
 		if _betes[k].size() < mo[0] and _alea.randf() < 0.3:
 			var d := _pre(ici, 12.0 if _betes[k].is_empty() else 30.0, PORTEE - 6.0, mo[2] > 10.0)
 			if d != Vector3.ZERO:
-				_betes[k].append({"d": d, "but": d, "cap": Globe.tangente(d), "pause": 0.0, "n": _alea.randf() * 9.0})
+				_betes[k].append({"d": d, "but": d, "cap": Globe.tangente(d), "pause": 0.0, "n": _alea.randf() * 9.0, "tour": _alea.randf(), "calme": 0.0, "teinte": _alea.randf()})
 		var vus := 0
 		for b in _betes[k].duplicate():
 			if Globe.distance(b.d, ici) > PORTEE + 12.0:
@@ -41,14 +43,11 @@ func animer(ici: Vector3, pres: bool, dt: float) -> void:
 			var haut: float = mo[2]
 			if haut > 0.0:
 				haut += sin(temps * (0.4 if k == 7 else 1.7) + b.n) * haut * 0.22
-			elif b.pause <= 0.0:
-				haut = absf(sin(temps * (7.0 if k == 3 else 9.0) + b.n)) * mo[5]
 			var base := Basis(cap.cross(d), d, -cap)
-			if haut <= 0.0 and b.pause > 0.8 and k == 3:
-				base = base.rotated(base.x, -0.22)         # il broute
 			_groupes[k].set_instance_transform(vus, Transform3D(base.scaled_local(Vector3.ONE * mo[3]), Globe.point(d) + d * haut))
-			if k >= 5:
-				_groupes[k].set_instance_custom_data(vus, Color(1.0 if b.pause > 0.0 else 0.0, b.n, [0.9, 1.3, 0.35][k - 5] if b.pause <= 0.0 else 0.25, 0.0))
+			b.calme = move_toward(b.calme, 1.0 if b.pause > 0.0 else 0.0, dt * 2.5)
+			b.tour = fposmod(b.tour + dt * GESTES[k][0 if b.pause <= 0.0 else 1], 1.0)
+			_groupes[k].set_instance_custom_data(vus, Color(b.calme, b.tour, 0.0, b.teinte))
 			vus += 1
 		_groupes[k].visible_instance_count = vus
 
@@ -59,6 +58,8 @@ func _vivre(b: Dictionary, mo: Array, k: int, ici: Vector3, dt: float) -> void:
 	var reste := Globe.distance(b.d, b.but)
 	if reste < 0.4:
 		b.pause = mo[4] * _alea.randf_range(0.4, 1.6)
+		if b.pause > 0.0:
+			b.tour = 0.0
 		var d := _pre(b.d, 3.0, 26.0 if mo[2] > 4.0 else 11.0, mo[2] > 10.0)
 		if d != Vector3.ZERO:
 			b.but = d
@@ -67,6 +68,8 @@ func _vivre(b: Dictionary, mo: Array, k: int, ici: Vector3, dt: float) -> void:
 	if mo[2] <= 0.0 and Globe.distance(b.d, ici) < 4.0:       # Pousse passe : on s'écarte
 		b.but = Globe.avancer(b.d, b.d - ici * ici.dot(b.d), 9.0)
 		vite *= 1.8
+	if k == 3:                                # un lapin avance par bonds
+		vite *= 1.5 if b.tour > 0.16 and b.tour < 0.82 else 0.05
 	var vers: Vector3 = (b.but - b.d * b.d.dot(b.but)).normalized()
 	b.cap = (b.cap.lerp(vers, minf(1.0, dt * (1.0 if k == 7 else 4.0)))).normalized()
 	b.d = Globe.avancer(b.d, b.cap - b.d * b.cap.dot(b.d) if mo[2] > 0.0 else vers, minf(vite * dt, reste))

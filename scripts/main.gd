@@ -467,6 +467,8 @@ func _capturer() -> void:
 					for n in faune._betes[k].size():
 						faune._betes[k][n].d = Globe.avancer(ici, Vector3(cos(k * 0.8 + n * 1.9), 0, sin(k * 0.8 + n * 1.9)), 4.0 + n * 1.5 + k * 0.3)
 						faune._betes[k][n].but = faune._betes[k][n].d
+						faune._betes[k][n].pause = 9.0 if n % 2 and k in [3, 4, 5, 6] else 0.0
+						faune._betes[k][n].calme = 1.0 if n % 2 and k in [3, 4, 5, 6] else 0.0
 		elif args[3].begins_with("vitrine"):   # un pré vivant avec toutes les plantes, au bord de la cendre
 			eco.plantes.clear()
 			ici = Globe.avancer(Economie.BASE, Vector3(-0.6, 0, -1).normalized(), 70.0)
@@ -859,6 +861,7 @@ func _base() -> Node3D:
 	var b := Node3D.new()
 	ecran = Label3D.new()
 	ecran.text = "- - -"
+	ecran.visibility_range_end = 40.0
 	ecran.font_size = 96
 	ecran.pixel_size = 0.0045
 	ecran.modulate = Color(0.55, 1.0, 0.7)
