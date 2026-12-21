@@ -7,7 +7,6 @@ const TUILES := 4                    # … découpé en 4 x 4 tuiles, pour ne de
 const CARRE := 8                     # l'herbe est posée par carrés de 8 x 8 cases, gardés en mémoire
 const BRINS := 9
 const FLEURS_PAR_CARRE := 9
-const COLONS_PAR_COLONIE := 4
 const VENTS := [0.06, 0.03, 0.10, 0.07, 0.09]        # par espèce : balancement dans le vent
 const SOMMETS := [0.8, 1.4, 5.0, 4.0, 7.5]
 const MEMOIRE := 140                 # carrés gardés au plus
@@ -25,6 +24,11 @@ var _terrains: Array[ImageTexture] = []
 var _gros := MultiMesh.new()         # gros rochers à casser
 var _debout: Array[int] = []
 var _colons := MultiMesh.new()
+var colons_vus: Array = []           # [village, numéro, direction] des colons affichés
+var _champs := MultiMesh.new()
+var _cultures: Array[MultiMesh] = []
+var _cabanes: Array[MultiMesh] = []
+var _attente_villages := 0.0
 var colonies_posees := 0             # colonies dont la capsule a fini d'atterrir
 var _grain: ImageTexture
 var _brin: Mesh
@@ -72,7 +76,11 @@ func preparer(e: Economie) -> void:
 	_faire_drones()
 	_gros = _groupe(Formes.rocher(), Economie.NB_ROCHERS, true)
 	_gros.mesh.surface_set_material(0, Formes.facettes(0.0, 3.2))
-	_colons = _groupe(Formes.colon(), Economie.MAX_COLONIES * COLONS_PAR_COLONIE, true)
+	_colons = _groupe(Formes.colon(), Economie.MAX_COLONIES * (4 + 2 * Village.CABANES_MAX), true)
+	_champs = _groupe(Formes.champ(), Economie.MAX_COLONIES * Village.CHAMPS_MAX, false)
+	for k in 3:
+		_cultures.append(_groupe(Formes.culture(k), Economie.MAX_COLONIES * 2, false))
+		_cabanes.append(_groupe(Formes.cabane(k), Economie.MAX_COLONIES * Village.CABANES_MAX, true))
 
 func _image(f: int) -> Image:
 	var k := Globe.N * Globe.N * 2
@@ -107,30 +115,83 @@ func secouer_rocher(k: int, tremble: float) -> void:
 	if n >= 0:
 		_gros.set_instance_transform(n, _pose_rocher(k, tremble))
 
-## Quatre colons par colonie : ils se promènent autour de leur dôme, toujours sur l'herbe.
+## Les colons vont d'un lieu à l'autre de leur village (champs, cabanes, dôme), en contournant le dôme.
 func _animer_colons() -> void:
 	var temps := Time.get_ticks_msec() / 1000.0
 	var n := 0
-	for c in colonies_posees:
-		var d := eco.colonies[c]
-		if _centre == Vector3.ZERO or Globe.distance(d, _centre) > 130.0:
+	colons_vus.clear()
+	for c in mini(colonies_posees, eco.villages.size()):
+		var v := eco.villages[c]
+		if _centre == Vector3.ZERO or v.centre.dot(_centre) < 0.908:
 			continue
-		for k in COLONS_PAR_COLONIE:
-			var o := _promenade(temps, c * 7 + k, k)
-			var o2 := _promenade(temps + 0.2, c * 7 + k, k)
-			var t := Globe.tangente(d)
-			var b := d.cross(t)
-			var p := (d + (t * o.x + b * o.y) / Globe.RAYON).normalized()
-			var cap := (t * (o2.x - o.x) + b * (o2.y - o.y))
+		var t := Globe.tangente(v.centre)
+		for k in v.habitants:
+			var o := place_colon(v, k, temps)
+			var o2 := place_colon(v, k, temps + 0.25)
+			var p := Globe.avancer(v.centre, t.rotated(v.centre, o.x), o.y)
+			var q := Globe.avancer(v.centre, t.rotated(v.centre, o2.x), o2.y)
+			var pas := Globe.distance(p, q)
+			var cap := q - p if pas > 0.02 else t.rotated(p, k * 1.9 + floorf(temps / 15.0))
 			cap = (cap - p * cap.dot(p)).normalized()
-			var saut := absf(sin(temps * 5.0 + k)) * 0.06
-			_colons.set_instance_transform(n, Transform3D(Basis(cap.cross(p), p, -cap), Globe.point(p) + p * saut))
+			var b := Basis(cap.cross(p), p, -cap)
+			var saut := absf(sin(temps * 6.0 + k)) * 0.07 if pas > 0.02 else 0.0
+			if pas <= 0.02 and v.metier >= 0:       # au travail : il se penche et se relève
+				b = b.rotated(b.x, -0.25 - 0.2 * sin(temps * 3.5 + k))
+			_colons.set_instance_transform(n, Transform3D(b, Globe.point(p) + p * saut))
+			colons_vus.append([c, k, p])
 			n += 1
 	_colons.visible_instance_count = n
 
-func _promenade(t: float, graine: int, k: int) -> Vector2:
-	var a := k * TAU / COLONS_PAR_COLONIE + 1.3 * sin(t * 0.09 + graine * 1.7) + 0.04 * t
-	return Vector2.from_angle(a) * (5.4 + 1.5 * sin(t * 0.17 + graine))
+## Où se trouve le colon k à l'instant t : (angle, distance) autour du dôme.
+func place_colon(v: Village, k: int, t: float) -> Vector2:
+	var u := t / 15.0 + k * 0.37 + v.numero * 0.21
+	var i := floori(u)
+	var a := _lieu_colon(v, k, i)
+	var b := _lieu_colon(v, k, i + 1)
+	return Vector2(lerp_angle(a.x, b.x, smoothstep(0.0, 0.75, fposmod(u, 1.0))), lerpf(a.y, b.y, smoothstep(0.0, 0.75, fposmod(u, 1.0))))
+
+func _lieu_colon(v: Village, k: int, i: int) -> Vector2:
+	var s := i * 7 + k * 5
+	var lieux: Array = v.champs if v.metier == 0 else (v.cabanes if v.metier == 1 else [])
+	if s % 3 != 0 and not lieux.is_empty():
+		var p: Dictionary = lieux[(s / 3 + k) % lieux.size()]
+		return Vector2(p.a + (fposmod(s * 0.618, 1.0) - 0.5) * 4.0 / p.r, p.r - (2.7 if v.metier == 1 else 1.5 * sin(s)))
+	return Vector2(fposmod(s * 2.39996, TAU), 5.0 + 6.0 * fposmod(s * 0.618, 1.0) + (14.0 if v.metier == 2 and s % 3 != 0 else 0.0))
+
+## Champs, récoltes et cabanes des villages proches.
+func _montrer_villages(dt: float) -> void:
+	_attente_villages += dt
+	if _attente_villages < (0.05 if eco.villages_changes else 0.6):
+		return
+	_attente_villages = 0.0
+	eco.villages_changes = false
+	var nc := 0
+	var np := [0, 0, 0]
+	var nm := [0, 0, 0]
+	for v in eco.villages:
+		if _centre != Vector3.ZERO and v.centre.dot(_centre) < 0.86:
+			continue
+		for c in v.champs:
+			var d := v.lieu(c)
+			var pose := Transform3D(repere(d, c.a), Globe.point(d))
+			_champs.set_instance_transform(nc, pose)
+			nc += 1
+			var part := clampf(c.age / Village.DUREE_CULTURE[c.c], 0.0, 1.0)
+			_cultures[c.c].set_instance_transform(np[c.c], Transform3D(pose.basis.scaled_local(Vector3(1, 0.08 + 0.92 * part, 1)), pose.origin + d * 0.08))
+			np[c.c] += 1
+		for k in v.cabanes.size():
+			var m: Dictionary = v.cabanes[k]
+			var d := v.lieu(m)
+			var vers := v.centre - d * v.centre.dot(d)      # la porte regarde le dôme
+			var z := vers.normalized()
+			var b := Basis(d.cross(z), d, z).scaled_local(Vector3(1, maxf(0.06, m.fait), 1))
+			var sorte := (k + v.numero) % 3
+			_cabanes[sorte].set_instance_transform(nm[sorte], Transform3D(b, Globe.point(d)))
+			nm[sorte] += 1
+	_champs.visible_instance_count = nc
+	for k in 3:
+		_cultures[k].visible_instance_count = np[k]
+		_cabanes[k].visible_instance_count = nm[k]
 
 func _faire_face(f: int) -> void:
 	var pts := PackedVector3Array()
@@ -384,6 +445,7 @@ func actualiser(ici: Vector3, pres: bool, dt: float) -> void:
 	animer_drones(dt)
 	_animer_forestiers(dt)
 	_animer_colons()
+	_montrer_villages(dt)
 	for f in 6:
 		if eco.terrain_change[f]:
 			eco.terrain_change[f] = false

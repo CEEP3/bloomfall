@@ -87,6 +87,11 @@ var rochers: Array[Vector3] = []
 var casses := PackedByteArray()          # 1 = rocher déjà cassé
 var balises: Array[Vector3] = []
 var colonies: Array[Vector3] = []
+var villages: Array[Village] = []        # un par colonie
+var villages_changes := true
+var nourriture := 0.0
+var bois := 0.0
+var pierre := 0.0
 var decouvertes := {}                    # ce que Pousse a déjà rencontré (messages montrés une seule fois)
 var vie := PackedFloat32Array()          # 0 = cendre, 1 = herbe haute
 var eau := PackedFloat32Array()          # eau bue par la case, pas encore transformée en herbe
@@ -136,7 +141,7 @@ func capacite() -> float: return 30.0 * pow(1.3, niveaux.reservoir) * _atout("ea
 func vitesse() -> float: return 3.0 * pow(1.12, niveaux.vitesse) * _atout("vitesse")
 func rendement() -> float: return pow(1.2, niveaux.rendement)
 func portee_arroseur() -> float: return 7.0 * pow(1.3, niveaux.portee)
-func production() -> float: return (_somme_prod * PROD_HERBE + _prod_plantes) * rendement() * (1.0 + 0.1 * colonies.size()) * (1.2 if modules >= 1 else 1.0) * (1.5 if modules >= 5 else 1.0)
+func production() -> float: return (_somme_prod * PROD_HERBE + _prod_plantes) * rendement() * (1.0 + 0.08 * colonies.size() + 0.005 * population()) * (1.2 if modules >= 1 else 1.0) * (1.5 if modules >= 5 else 1.0)
 func elan_machines() -> float: return 1.3 if modules >= 2 else 1.0
 func rayon_drone() -> float: return 4.0 * pow(1.16, niveaux.drone_zone)
 func temps_drone() -> float: return 11.0 / pow(1.2, niveaux.drone_jet)   # pour bien mouiller une zone
@@ -334,6 +339,53 @@ func _accueillir() -> void:
 		if d == Vector3.ZERO:
 			return
 		colonies.append(d)
+		_fonder()
+
+## Donne un village à chaque colonie qui n'en a pas encore.
+func _fonder() -> void:
+	while villages.size() < colonies.size():
+		var v := Village.new()
+		v.eco = self
+		v.numero = villages.size()
+		v.centre = colonies[v.numero]
+		villages.append(v)
+		nettoyer(v.centre, 3.2)
+	villages_changes = true
+
+func population() -> int:
+	return villages.reduce(func(n, v): return n + v.habitants, 0)
+
+## L'herbe est rasée à l'écran (champs, maisons), sans rien changer à la vie de la case.
+func nettoyer(d: Vector3, rayon: float) -> void:
+	for i in Globe.autour(d, rayon):
+		octets[i * 2] = mini(octets[i * 2], 100)
+		@warning_ignore("integer_division")
+		change[i / (Globe.N * Globe.N)] = true
+
+func sec(d: Vector3) -> bool:
+	var i := Globe.case_de(d)
+	return vie[i] + eau[i] < 0.4 and terrain[bloc_de(i)] < GLACE
+
+func terrain_libre(d: Vector3, large: float) -> bool:
+	if Globe.distance(d, BASE) < 12.0 + large or Globe.distance(d, lieu_garage()) < 6.0 + large:
+		return false
+	for liste in [puits, arroseurs, balises]:
+		for p in liste:
+			if Globe.distance(d, p) < large + 1.5:
+				return false
+	for k in rochers.size():
+		if casses[k] == 0 and Globe.distance(d, rochers[k]) < large + 4.0:
+			return false
+	for v in villages:
+		if v.centre != d and Globe.distance(d, v.centre) < large + 3.5:
+			return false
+	return not plantes.any(func(p): return p.e == 4 and Globe.distance(d, p.d) < large + 1.5)
+
+func couper(d: Vector3, large: float) -> void:
+	for p in _voisines(d, large):
+		bois += 1.0 + 2.0 * p.e
+		plantes.erase(p)
+		plantes_changees = true
 
 ## Un pré bien vert et dégagé, le plus près possible de la capsule.
 func _lieu_colonie() -> Vector3:
@@ -471,6 +523,8 @@ func _tic(dt: float) -> void:
 		_grandir(dt * PARTS)
 		_etendre()
 		_accueillir()
+		for v in villages:
+			v.vivre(dt * PARTS)
 	_recolter(dt)
 
 func _arroser_zone(k: int, dt: float) -> void:
@@ -582,6 +636,11 @@ func refus_plante(e: int, d: Vector3, voisines := plantes) -> String:
 	for c in colonies:
 		if d.dot(c) > 0.999 and Globe.distance(d, c) < 8.0:
 			return "les colons vivent ici"
+	for v in villages:
+		if d.dot(v.centre) > 0.993:
+			for q in v.champs + v.cabanes:
+				if Globe.distance(d, v.lieu(q)) < 5.0:
+					return "le village occupe la place"
 	var limite := cos(0.5 * PLANTES[4].ecart * 2.0 / Globe.RAYON)
 	for p in voisines:
 		if d.dot(p.d) > limite and Globe.distance(d, p.d) < (PLANTES[e].ecart + PLANTES[p.e].ecart) * 0.5:
@@ -724,6 +783,7 @@ func sauver(ici: Vector3) -> Dictionary:
 		"seve": seve, "total": total_seve, "reserve": reserve, "niveaux": niveaux.duplicate(),
 		"releve": releve, "puits": puits.duplicate(), "plantes": plantes.duplicate(true), "arroseurs": arroseurs.duplicate(), "ici": ici,
 		"casses": casses, "balises": balises.duplicate(), "colonies": colonies.duplicate(), "decouvertes": decouvertes.duplicate(),
+		"villages": villages.map(func(v): return v.sauver()), "nourriture": nourriture, "bois": bois, "pierre": pierre,
 		"modules": modules, "garage": garage, "achetes": achetes, "vehicule": vehicule,
 		"forestiers": forestiers.map(func(v): return v.poses),
 		"heure": Time.get_unix_time_from_system()}
@@ -783,6 +843,18 @@ func charger(d: Dictionary) -> float:
 		if vie[i] > 0.0 and terrain[bloc_de(i)] == GLACE:
 			terrain[bloc_de(i)] = 0
 	terrain_change.fill(true)
+	nourriture = d.get("nourriture", 0.0)
+	bois = d.get("bois", 0.0)
+	pierre = d.get("pierre", 0.0)
+	villages.clear()
+	_fonder()
+	var fiches: Array = d.get("villages", [])
+	for k in mini(fiches.size(), villages.size()):
+		villages[k].charger(fiches[k])
+		for q in villages[k].champs:
+			nettoyer(villages[k].lieu(q), 4.2)
+		for q in villages[k].cabanes:
+			nettoyer(villages[k].lieu(q), 3.4)
 	drones.clear()
 	for k in niveaux.drone:
 		_nouveau_drone()
@@ -812,6 +884,11 @@ func rattraper(secondes: float) -> float:
 					drones[k].ici = but
 					for i in Globe.autour(but, rayon_drone()):
 						_mouiller(i, 1.0)
+	if absence > 20.0:
+		var tours := mini(int(absence / 15.0), 160)
+		for n in tours:
+			for v in villages:
+				v.vivre(15.0)
 	# Les forestiers aussi continuent leur travail.
 	if absence > 60.0:
 		for k in forestiers.size():

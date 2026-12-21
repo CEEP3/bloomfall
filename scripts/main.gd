@@ -19,6 +19,14 @@ var arrosoir := Node3D.new()
 var atelier: Node3D
 var boutons_plantes: Array[Button] = []
 var btn_foret: Button
+var village: Control
+var btn_village: Button
+var lbl_village: Array[Label] = []    # titre, parole, état
+var boutons_metiers: Array[Button] = []
+var ou_village := -1                  # village à portée
+var qui := -1                         # le colon tout près, -1 = aucun
+var interlocuteur := 0
+var lbl_peuple: Label
 var hauteur_vue := 0.0
 var btn_module: Button
 var modules := MeshInstance3D.new()   # ce que le QG a gagné
@@ -310,6 +318,31 @@ func _capturer() -> void:
 			var e := Economie.new()
 			e.charger(eco.sauver(ici))
 			print("ESSAI sauvegarde : véhicule %d, %d achetés, %d modules, %d plantes" % [e.vehicule, e.achetes, e.modules, e.plantes.size()])
+		elif args[3].begins_with("village"):
+			eco.plantes = eco.plantes.filter(func(p): return p.e < 4)
+			eco.colonies.append(Globe.avancer(Economie.BASE, Vector3(0.1, 0, 1).normalized(), 42.0))
+			for d in Globe.autour(eco.colonies[0], 45.0):
+				eco._mouiller(d, 1.0)
+			for k in 12:
+				eco._grand_pas(20.0)
+			eco._fonder()
+			var v := eco.villages[0]
+			for m in [0, 1, 0]:
+				v.metier = m
+				for k in 500:
+					v.vivre(1.0)
+			for c in v.champs:
+				c.age = 100.0
+			print("ESSAI village : %d habitants, %d champs, %d cabanes, nourriture %.0f, bois %.0f" % [v.habitants, v.champs.size(), v.cabanes.size(), eco.nourriture, eco.bois])
+			_poser(_colonie(), eco.colonies[0])
+			colonies_vues = 1
+			planete.colonies_posees = 1
+			ici = Globe.avancer(eco.colonies[0], Vector3(0.2, 0, 1), 9.0)
+			if args[3] == "village2":
+				for k in 3:
+					await get_tree().process_frame
+				_chercher_village()
+				_basculer_village()
 		elif args[3] == "garage":
 			eco.garage = true
 			eco.achetes = 3
@@ -333,11 +366,13 @@ func _capturer() -> void:
 			while eco.casses[0] == 0:
 				await get_tree().process_frame
 			eco.colonies.append(eco._lieu_colonie())
+			eco._fonder()
 			ici = Globe.avancer(eco.colonies[0], Vector3(0.6, 0, 1), 9.0)
 			for k in 40:
 				await get_tree().process_frame
 		elif args[3] == "colons":
 			eco.colonies.append(eco._lieu_colonie())
+			eco._fonder()
 			ici = Globe.avancer(eco.colonies[0], Vector3(0.6, 0, 1), 9.0)
 			_poser(_colonie(), eco.colonies[0])
 			colonies_vues = 1
@@ -361,6 +396,7 @@ func _capturer() -> void:
 	for k in 2000:
 		somme += petit.get_pixel((60 + (k * 37) % 800) % petit.get_width(), (250 + (k * 53) % 380) % petit.get_height())
 	print("COULEUR MOYENNE ", somme / 2000.0)
+	print("ESSAI charge : %d triangles, %d dessins" % [Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
 	get_viewport().get_texture().get_image().save_png(args[1] if args.size() > 1 else "user://capture.png")
 	get_tree().quit()
 
@@ -649,7 +685,7 @@ func _atterrir(k: int) -> void:
 	sons.jouer("colons", -9.0)
 	var loin := int(Globe.distance(ici, d))
 	_message("Le Semeur : « L'air est respirable. Je réveille %s. » Une capsule se pose à %d m d'ici.
-(+10 %% de sève grâce à leur aide)" % ["les premiers colons" if k == 0 else "un nouveau groupe de colons", loin], 14.0)
+(Va leur parler : ils cherchent du travail !)" % ["les premiers colons" if k == 0 else "un nouveau groupe de colons", loin], 14.0)
 
 ## Des éclats qui volent quand le rocher cède.
 func _eclats(d: Vector3) -> void:
@@ -718,6 +754,8 @@ func _rencontres() -> void:
 		_decouvrir("glace", "Le sol est gelé, l'eau n'y fait rien. Une balise chaude (tablette) ferait fondre la glace.")
 	if _pres_du_garage() and not eco.garage:
 		_decouvrir("garage", "Une dalle toute prête… Le Semeur voulait un garage ici. De quoi construire des véhicules, un par un !")
+	if ou_village >= 0 and eco.villages[ou_village].metier < 0:
+		_decouvrir("village", "Les colons attendent… Va leur parler (E) et confie-leur un métier !")
 	if rocher >= 0:
 		_decouvrir("rocher", "Ce rocher brille… On dirait que quelque chose est caché dessous.")
 
@@ -864,6 +902,7 @@ func _interface() -> void:
 	aiguille.position = Vector2(13, 12)
 	trou.add_child(aiguille)
 	lbl_distance = _texte(boussole_qg, 17)
+	btn_village = _bouton(coin, "", _basculer_village)
 	btn_garage = _bouton(coin, "Garage (E)", _basculer_garage)
 	btn_qg = _bouton(coin, "Entrer au QG (E)", _basculer_qg)
 	btn_tablette = _bouton(coin, "Tablette (Tab)", _basculer_tablette)
@@ -902,6 +941,7 @@ func _interface() -> void:
 	note.text = "Améliorations, état de la planète et réglages : au QG."
 	a[1].add_theme_constant_override("separation", 7)
 	_faire_garage()
+	_faire_village()
 	# Le QG : l'écran de la planète à gauche, l'établi à droite.
 	var q := _appareil("QG du Semeur", _basculer_qg)
 	qg = q[0]
@@ -918,6 +958,8 @@ func _interface() -> void:
 	jauge_vie = _jauge(gauche, Color(0.45, 0.78, 0.35))
 	lbl_progres = _texte(gauche, 15, Color(1, 1, 1, 0.75))
 	lbl_progres.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl_peuple = _texte(gauche, 14, Color(0.7, 0.9, 1.0))
+	lbl_peuple.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lbl_drones = _texte(gauche, 14, Color(1.0, 0.8, 0.45))
 	lbl_drones.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_bouton(gauche, "Voir la planète depuis l'espace", _ouvrir_espace)
@@ -966,6 +1008,68 @@ func _faire_garage() -> void:
 		_monter()
 		temps_ui = 1.0)
 
+## Parler aux colons : leur donner un métier et voir comment va le village.
+func _faire_village() -> void:
+	var a := _appareil("", _basculer_village)
+	village = a[0]
+	lbl_village.append(a[1].get_child(0).get_child(0))
+	for reglage in [[19, Color(1.0, 0.93, 0.75)], [15, Color(1, 1, 1, 0.8)]]:
+		var l := _texte(a[1], reglage[0], reglage[1])
+		l.custom_minimum_size.x = 560
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lbl_village.append(l)
+	for k in Village.METIERS.size():
+		var b := _bouton(a[1], "", _choisir_metier.bind(k))
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		boutons_metiers.append(b)
+
+func _chercher_village() -> void:
+	ou_village = -1
+	qui = -1
+	for k in planete.colonies_posees:
+		if k < eco.villages.size() and Globe.distance(ici, eco.villages[k].centre) < 24.0:
+			ou_village = k
+	var proche := 3.5 + _assise() * 0.5
+	for c in planete.colons_vus:
+		if c[0] == ou_village and Globe.distance(ici, c[2]) < proche:
+			proche = Globe.distance(ici, c[2])
+			qui = c[1]
+
+func _basculer_village() -> void:
+	if espace or coin_ecran or not (village.visible or ou_village >= 0):
+		return
+	get_tree().call_group("message", "queue_free")
+	tablette.visible = false
+	qg.visible = false
+	garage.visible = false
+	village.visible = not village.visible
+	if village.visible:
+		var v := eco.villages[ou_village]
+		interlocuteur = qui if qui >= 0 else randi() % v.habitants
+		lbl_village[1].text = "%s : « %s »" % [v.prenom(interlocuteur), v.parole(interlocuteur)]
+		eco.decouvertes["village"] = true
+	temps_ui = 1.0
+
+func _choisir_metier(k: int) -> void:
+	if ou_village < 0:
+		return
+	var v := eco.villages[ou_village]
+	v.metier = k
+	lbl_village[1].text = "%s : « %s »" % [v.prenom(interlocuteur), ["Des champs ! On prend les pelles.", "On va te construire un vrai village.", "On s'occupe du vert, compte sur nous."][k]]
+	sons.jouer("foret")
+	temps_ui = 1.0
+
+func _afficher_village() -> void:
+	var v := eco.villages[ou_village]
+	lbl_village[0].text = "Village : %s" % v.nom()
+	var finies := v.cabanes.filter(func(m): return m.fait >= 1.0).size()
+	lbl_village[2].text = "%d habitants (place pour %d)  ·  %d champs  ·  %d cabanes%s\nRéserves de la planète : %s de nourriture, %s de bois, %s de pierre%s" % [v.habitants, v.places(), v.champs.size(), finies,
+		"  ·  une en chantier" if finies < v.cabanes.size() else "", _nombre(eco.nourriture), _nombre(eco.bois), _nombre(eco.pierre),
+		"\nUn nouvel habitant arrive quand il y a une place et 10 de nourriture." if v.habitants < v.places() or v.metier == 1 else ""]
+	for k in boutons_metiers.size():
+		boutons_metiers[k].text = "%s%s\n%s" % [Village.METIERS[k].nom, "  ·  leur métier actuel" if v.metier == k else "", Village.METIERS[k].aide]
+		boutons_metiers[k].disabled = v.metier == k
+
 func _pres_du_garage() -> bool:
 	return Globe.distance(ici, Economie.lieu_garage()) < Economie.PORTEE_GARAGE
 
@@ -982,6 +1086,7 @@ func _basculer_garage() -> void:
 			return
 	tablette.visible = false
 	qg.visible = false
+	village.visible = false
 	garage.visible = not garage.visible
 	temps_ui = 1.0
 
@@ -1039,6 +1144,7 @@ func _basculer_tablette() -> void:
 	if espace or coin_ecran:
 		return
 	garage.visible = false
+	village.visible = false
 	get_tree().call_group("message", "queue_free")
 	qg.visible = false
 	tablette.visible = not tablette.visible
@@ -1121,6 +1227,7 @@ func _basculer_coin() -> void:
 		qg.visible = false
 		tablette.visible = false
 		garage.visible = false
+		village.visible = false
 		mode_avant = f.mode
 		f.mode = Window.MODE_WINDOWED
 		fenetre_avant = Rect2i(f.position, f.size)
@@ -1268,7 +1375,7 @@ func _rafraichir_ui() -> void:
 	lbl_carte.text = "Image : %.0f ms  ·  3D en %d x %d\nCarte : %s" % [Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
 		int(get_window().size.x * get_viewport().scaling_3d_scale), int(get_window().size.y * get_viewport().scaling_3d_scale), carte]
 	btn_sons.text = "Sons : oui" if sons.actifs else "Sons : non"
-	var libre: bool = not (tablette.visible or qg.visible or garage.visible or espace or coin_ecran)
+	var libre: bool = not (tablette.visible or qg.visible or garage.visible or village.visible or espace or coin_ecran)
 	bloc_eau.visible = libre and part < 0.995
 	jauge_eau.value = part
 	var source := eco.eau_proche(ici)
@@ -1278,7 +1385,16 @@ func _rafraichir_ui() -> void:
 	if fleche.visible:
 		var vers := source - ici * source.dot(ici)
 		fleche.rotation = atan2(vers.dot(avant.cross(ici)), vers.dot(avant))
-	btn_qg.visible = libre and _qg_ouvrable() and not _pres_du_garage()
+	btn_qg.visible = libre and _qg_ouvrable() and (ou_village < 0 or _pres_du_qg()) and not _pres_du_garage()
+	_chercher_village()
+	btn_village.visible = libre and ou_village >= 0 and not _pres_du_garage() and rocher < 0
+	if ou_village >= 0:
+		btn_village.text = "Parler à %s (E)" % eco.villages[ou_village].prenom(qui) if qui >= 0 else "Village : %s (E)" % eco.villages[ou_village].nom()
+	if village.visible:
+		if ou_village >= 0:
+			_afficher_village()
+		else:
+			village.visible = false
 	btn_garage.visible = libre and _pres_du_garage()
 	btn_garage.text = "Garage (E)" if eco.garage else "Construire le garage : %s de sève (E)" % _nombre(Economie.PRIX_GARAGE)
 	if garage.visible:
@@ -1322,6 +1438,8 @@ func _rafraichir_ui() -> void:
 			boutons_plantes[e].text = "%s  (%d)  ·  %s de sève\n%s" % [Economie.PLANTES[e].nom, eco.nombre_plantes(e), _nombre(eco.cout_plante(e)), refus.capitalize().left(1) + refus.substr(1) if refus != "" else gain]
 			boutons_plantes[e].disabled = refus != "" or eco.seve < eco.cout_plante(e)
 	if qg.visible:
+		lbl_peuple.visible = not eco.villages.is_empty()
+		lbl_peuple.text = "%d colons, %d villages  ·  nourriture %s, bois %s, pierre %s" % [eco.population(), eco.villages.size(), _nombre(eco.nourriture), _nombre(eco.bois), _nombre(eco.pierre)]
 		var attente := eco.drones_en_attente()
 		lbl_drones.visible = attente > 0
 		lbl_drones.text = "%d drone%s en attente : creuse un puits plus loin pour leur ouvrir la route." % [attente, "s" if attente > 1 else ""]
@@ -1343,6 +1461,8 @@ func _unhandled_key_input(e: InputEvent) -> void:
 					_casser_rocher()
 				elif garage.visible or _pres_du_garage():
 					_basculer_garage()
+				elif village.visible or (ou_village >= 0 and not _pres_du_qg()):
+					_basculer_village()
 				else:
 					_basculer_qg()
 			KEY_ESCAPE:
@@ -1352,6 +1472,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 				tablette.visible = false
 				qg.visible = false
 				garage.visible = false
+				village.visible = false
 				temps_ui = 1.0
 
 func _unhandled_input(e: InputEvent) -> void:

@@ -4,7 +4,7 @@
 ## toutes les 4 minutes environ si une amélioration est à sa portée.
 extends SceneTree
 
-const DUREE := 2.0 * 3600.0
+const DUREE := 2.6 * 3600.0
 const A_L_ETABLI := ["forestier", "drone", "drone_jet", "drone_zone", "portee", "rendement", "rayon", "debit", "reservoir", "vitesse"]
 
 func _init() -> void:
@@ -64,6 +64,7 @@ func _init() -> void:
 			cassees += 1
 		if not eco.colonies.is_empty() and arrivee < 0.0:
 			arrivee = t
+			eco.villages[0].metier = 0
 			print("Premiers colons à %d min" % int(t / 60.0))
 		eco.avancer(pas)
 		if Globe.distance(ici, eco.eau_proche(ici)) > 25.0 and eco.acheter("puits", ici):
@@ -85,6 +86,20 @@ func _init() -> void:
 			print("%3d min : planète %.2f %%, %d cases vertes, %.1f sève/s, %d achats, %d plantes, %d drones (%d en attente) %s" % [int(t / 60.0),
 				eco.planete_vivante() * 100.0, eco.cases_vertes(), eco.production(), achats, eco.plantes.size(), eco.drones.size(), eco.drones_en_attente(), eco.niveaux])
 			releve += 600.0
+	for v in eco.villages:
+		print("OK village %s : %d habitants, %d champs, nourriture %.0f" % [v.nom(), v.habitants, v.champs.size(), eco.nourriture])
+	var copie := Economie.new()
+	copie.charger(eco.sauver(ici))
+	var pareil := copie.villages.size() == eco.villages.size() and copie.population() >= eco.population() and copie.villages[0].champs.size() == eco.villages[0].champs.size() and copie.achetes == eco.achetes
+	print("Sauvegarde des villages : ", "OK" if pareil else "ÉCHEC")
+	var vieille := eco.sauver(ici)          # une partie d'avant les villages et le garage
+	for cle in ["villages", "nourriture", "bois", "pierre", "garage", "achetes", "vehicule", "modules"]:
+		vieille.erase(cle)
+	vieille.heure -= 40000.0
+	var u := Time.get_ticks_msec()
+	copie = Economie.new()
+	copie.charger(vieille)
+	print("Ancienne partie, 11 h d'absence : %s, %d villages, %d ms" % ["OK" if copie.villages.size() >= eco.villages.size() else "ÉCHEC", copie.villages.size(), Time.get_ticks_msec() - u])
 	print("OK fin : %d rochers cassés, %d colonies" % [cassees, eco.colonies.size()])
 	quit(0 if globe_ok else 1)
 

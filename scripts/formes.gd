@@ -352,3 +352,52 @@ static func modules(n: int) -> ArrayMesh:
 		m.append_array([[cylindre(3.6, 3.8, 0.8, 20), blanc, Vector3(0.4, 0.4, -9.4)], [boule(3.4, 6.4, 20, 9), verre, Vector3(0.4, 0.7, -9.4)], [cylindre(0.7, 0.7, 2.4, 10), blanc, Vector3(0.4, 0.9, -5.6), Vector3(90, 0, 0)],
 			[cylindre(0.25, 0.4, 0.9, 6), Color(0.45, 0.3, 0.2), Vector3(0.4, 4.0, -9.4)], [boule(0.9, 1.0, 10, 5), orange, Vector3(0.4, 4.1, -9.4)]])
 	return fondre(m) if n > 0 else null
+
+## Un champ labouré : la terre et ses sillons.
+static func champ() -> ArrayMesh:
+	var m := [[boite(7.0, 0.5, 5.4), Color(0.30, 0.20, 0.13), Vector3(0, -0.12, 0)]]
+	for k in 5:
+		m.append([boite(6.7, 0.16, 0.5), Color(0.40, 0.27, 0.17), Vector3(0, 0.17, -2.1 + 1.05 * k)])
+	for x in [-3.5, 3.5]:
+		for z in [-2.7, 2.7]:
+			m.append([cylindre(0.06, 0.08, 0.9, 4), Color(0.55, 0.4, 0.25), Vector3(x, 0.4, z)])
+	return fondre(m)
+
+## Ce qui pousse dessus, à sa taille adulte (0 : blé, 1 : tournesols, 2 : légumes).
+static func culture(c: int) -> ArrayMesh:
+	var m := []
+	for r in 5:
+		var z := -2.1 + 1.05 * r
+		var n: int = [13, 7, 8][c]
+		for k in n:
+			var x := -3.1 + 6.2 * k / (n - 1.0)
+			var o := 0.12 * sin(k * 2.3 + r * 1.7)
+			match c:
+				0: m.append([cylindre(0.13, 0.03, 1.0, 3), Color(0.80, 0.62, 0.22), Vector3(x, 0.7, z + o), Vector3(o * 40.0, 0, 6)])
+				1:
+					m.append([cylindre(0.03, 0.05, 1.5, 3), Color(0.25, 0.45, 0.16), Vector3(x, 0.9, z + o)])
+					m.append([cylindre(0.30, 0.30, 0.06, 7), Color(0.90, 0.62, 0.10), Vector3(x, 1.65, z + o - 0.05), Vector3(62, 0, 0)])
+					m.append([cylindre(0.13, 0.13, 0.09, 5), Color(0.25, 0.14, 0.08), Vector3(x, 1.67, z + o - 0.05), Vector3(62, 0, 0)])
+				_:
+					if r % 2 == 0:
+						m.append([boule(0.3, 0.42, 6, 2), Color(0.28, 0.55, 0.22), Vector3(x, 0.38, z), Vector3.ZERO, 0.2])
+					else:
+						m.append([boule(0.26, 0.4, 6, 3), Color(0.85, 0.40, 0.10), Vector3(x, 0.36, z)])
+	var maille := fondre(m)
+	maille.surface_set_material(0, facettes(0.05 if c < 2 else 0.0, 1.6 if c < 2 else 0.6))
+	return maille
+
+## Une cabane de colons, en trois couleurs de toit.
+static func cabane(k: int) -> ArrayMesh:
+	var bois := Color(0.62, 0.44, 0.28)
+	var clair := Color(0.80, 0.66, 0.46)
+	var toit: Color = [Color(0.78, 0.36, 0.22), Color(0.28, 0.48, 0.58), Color(0.55, 0.50, 0.22)][k]
+	var m := [[boite(3.6, 0.5, 3.2), Color(0.5, 0.48, 0.46), Vector3(0, 0.0, 0)], [boite(3.2, 1.9, 2.8), clair, Vector3(0, 1.2, 0)],
+		[boite(2.2, 0.16, 3.6), toit, Vector3(-0.92, 2.62, 0), Vector3(0, 0, 38)], [boite(2.2, 0.16, 3.6), toit, Vector3(0.92, 2.62, 0), Vector3(0, 0, -38)],
+		[boite(1.75, 1.75, 2.7), clair, Vector3(0, 1.95, 0), Vector3(0, 0, 45)],
+		[boite(0.8, 1.4, 0.12), bois, Vector3(-0.6, 0.95, 1.42)], [boite(0.75, 0.65, 0.1), Color(1.0, 0.88, 0.5), Vector3(0.75, 1.35, 1.42)],
+		[boite(0.9, 0.08, 0.14), bois, Vector3(0.75, 0.98, 1.45)], [boite(0.4, 1.1, 0.4), Color(0.55, 0.52, 0.5), Vector3(0.95, 3.1, -0.7)]]
+	for x in [-1.6, 1.6]:
+		for z in [-1.4, 1.4]:
+			m.append([boite(0.18, 2.0, 0.18), bois, Vector3(x, 1.2, z)])
+	return fondre(m)

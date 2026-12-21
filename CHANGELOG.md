@@ -1,6 +1,11 @@
 # Journal des versions
 
 ## Lot 1 (en cours)
+- **Le premier village** (étape 1 du plan des colons, validé le 21/12) : on parle aux colons (E), ils ont un prénom et
+  quelque chose à dire. Chaque village reçoit un métier : agriculteurs (champs de blé, tournesols et légumes),
+  bâtisseurs (bois, pierre et cabanes) ou jardiniers (arrosage et arbres).
+- Nouvelles ressources : nourriture, bois, pierre. Une cabane et de la nourriture font venir de nouveaux habitants,
+  jusqu'à 16 par village, et chaque habitant ajoute un peu de sève.
 - **Le garage et dix véhicules** (idée du patron humain) : une dalle attend à 17 m de la capsule (60 de sève). On construit
   les véhicules un par un, le suivant reste secret : trottinette, triporteur, quad, tracteur, buggy, camion-citerne,
   foreuse, fondeur de glace, aéroglisseur, dirigeable à pluie. Chacun change vitesse, réserve d'eau et zone arrosée.
