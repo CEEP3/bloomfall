@@ -7,6 +7,8 @@ const PROD_HERBE := 0.006                # sève par seconde d'une case entière
 const DUREE_POUSSE := 100.0              # secondes entre l'arrosage et l'herbe haute
 const TIC := 0.25                        # la végétation avance 4 fois par seconde
 const PORTEE_RECHARGE := 6.0
+const SUR_PLACE := ["puits", "arroseur"]  # se construisent avec la tablette ; le reste s'achète au QG
+const PORTEE_QG := 9.0
 const BASE := Vector3.UP                 # où la capsule est tombée
 
 const AMELIORATIONS := {
@@ -31,6 +33,8 @@ var niveaux := {}
 var puits: Array[Vector3] = []
 var arroseurs: Array[Vector3] = []
 
+var releve := 0.0                        # dernier pourcentage lu sur l'écran du QG (0..1)
+
 var _actives := {}                       # cases en train de pousser
 var _zones: Array = []                   # par arroseur : les cases encore à arroser
 var _somme_vie := 0.0
@@ -53,6 +57,12 @@ func portee_arroseur() -> float: return 7.0 * pow(1.3, niveaux.portee)
 func production() -> float: return _somme_prod * PROD_HERBE * rendement()
 func planete_vivante() -> float: return _somme_vie / Globe.CASES
 func cases_vertes() -> int: return int(_somme_prod)
+
+## L'écran du QG fait une mesure quand on le consulte ; renvoie le progrès depuis la visite d'avant.
+func mesurer() -> float:
+	var progres := planete_vivante() - releve
+	releve = planete_vivante()
+	return progres
 
 func cout(id: String) -> float:
 	var a: Dictionary = AMELIORATIONS[id]
@@ -158,7 +168,7 @@ func sauver(ici: Vector3) -> Dictionary:
 	return {"version": 2, "vie": vie.to_byte_array().compress(FileAccess.COMPRESSION_ZSTD),
 		"eau": eau.to_byte_array().compress(FileAccess.COMPRESSION_ZSTD),
 		"seve": seve, "total": total_seve, "reserve": reserve, "niveaux": niveaux.duplicate(),
-		"puits": puits.duplicate(), "arroseurs": arroseurs.duplicate(), "ici": ici,
+		"releve": releve, "puits": puits.duplicate(), "arroseurs": arroseurs.duplicate(), "ici": ici,
 		"heure": Time.get_unix_time_from_system()}
 
 ## Recharge une sauvegarde ; renvoie la sève gagnée pendant l'absence (12 h au plus).
@@ -183,6 +193,7 @@ func charger(d: Dictionary) -> float:
 	seve = d.seve
 	total_seve = d.total
 	reserve = d.reserve
+	releve = d.get("releve", 0.0)
 	for k in niveaux:
 		niveaux[k] = int(d.niveaux.get(k, 0))
 	puits.assign(d.puits)

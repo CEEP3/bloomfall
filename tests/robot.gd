@@ -1,9 +1,11 @@
 ## Joueur robot : simule une partie sans écran et affiche le temps de chaque étape.
 ## docker run --rm -v "$PWD":/projet -w /projet ceep3/godot:4.8 godot --headless -s tests/robot.gd
-## Il marche en spirale autour de la base, retourne à l'eau quand il est à sec, et achète dès qu'il peut.
+## Il marche en spirale autour de la base, retourne à l'eau quand il est à sec, et rentre au QG
+## toutes les 4 minutes environ si une amélioration est à sa portée.
 extends SceneTree
 
 const DUREE := 2.0 * 3600.0
+const A_L_ETABLI := ["portee", "rendement", "rayon", "debit", "reservoir", "vitesse"]
 
 func _init() -> void:
 	var globe_ok := _verifier_globe()
@@ -14,16 +16,26 @@ func _init() -> void:
 	var angle := 0.0
 	var ecart := 3.0
 	var retour := false
+	var qg := false
+	var visite := -240.0
 	var releve := 600.0
 	var achats := 0
 	while t < DUREE:
 		var but := _spirale(ecart, angle)
-		if eco.reserve <= 0.01:
+		if eco.reserve <= 0.01 and not retour:
 			retour = true
+			qg = t - visite > 240.0 and A_L_ETABLI.any(func(id): return eco.peut_acheter(id))
 		if retour:
-			but = eco.eau_proche(ici)
+			but = Economie.BASE if qg else eco.eau_proche(ici)
 			eco.remplir(ici, pas)
-			if eco.reserve >= eco.capacite() * 0.99:
+			if qg and Globe.distance(ici, Economie.BASE) < 4.0:
+				visite = t
+				qg = false
+				for tour in 30:
+					for id in A_L_ETABLI:
+						if eco.acheter(id):
+							achats += 1
+			if eco.reserve >= eco.capacite() * 0.99 and not qg:
 				retour = false
 		var reste := Globe.distance(ici, but)
 		var m := minf(eco.vitesse() * pas, reste)
@@ -38,9 +50,6 @@ func _init() -> void:
 				angle -= TAU
 				ecart += eco.rayon_arrosoir() * 1.6
 		eco.avancer(pas)
-		for id in ["portee", "rendement", "rayon", "debit", "reservoir", "vitesse"]:
-			if eco.acheter(id, ici):
-				achats += 1
 		if Globe.distance(ici, eco.eau_proche(ici)) > 25.0 and eco.acheter("puits", ici):
 			achats += 1
 		var libre := true

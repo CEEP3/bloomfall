@@ -27,12 +27,18 @@ var tourne := false
 var pas_de_pousse := 0.0
 
 var ui := CanvasLayer.new()
-var lbl_seve: Label
-var lbl_vie: Label
+var lbl_seves: Array[Label] = []      # la sève, affichée sur la tablette et au QG
 var lbl_eau: Label
-var lbl_puits: Label
-var jauge_eau: ProgressBar
+var lbl_vie: Label
+var lbl_progres: Label
 var jauge_vie: ProgressBar
+var jauge_eau: ProgressBar
+var bloc_eau: Control
+var tablette: Control
+var qg: Control
+var btn_qg: Button
+var btn_tablette: Button
+var ecran: Label3D                   # l'écran posé à côté de la capsule
 var boutons := {}
 var temps_sauve := 0.0
 var temps_ui := 1.0
@@ -47,7 +53,7 @@ func _ready() -> void:
 	add_child(constructions)
 	pousse = _robot()
 	add_child(pousse)
-	_poser(_base(), Economie.BASE, 0.0)
+	_poser(_base(), Economie.BASE, -PI / 2.0)
 	_interface()
 	if demo:
 		_preparer_demo()
@@ -59,11 +65,13 @@ func _ready() -> void:
 		_poser(_puits(), p)
 	for a in eco.arroseurs:
 		_poser(_arroseur(), a)
+	if eco.releve > 0.0:
+		ecran.text = _pourcent(eco.releve)
 	if demo:
 		_capturer.call_deferred()
 	derniere_image = Time.get_ticks_msec()
 	if not demo and eco.total_seve < 1.0:
-		_message("Le Semeur : « La planète est morte, Pousse. Arrose la cendre : on la réveillera ensemble. »", 12.0)
+		_message("Le Semeur : « La planète est morte, Pousse. Arrose la cendre : on la réveillera ensemble. Reviens au QG pour voir où on en est. »\n(Maintiens le clic pour avancer et arroser.)", 15.0)
 
 # --- Sauvegarde ------------------------------------------------------------------------------
 
@@ -125,6 +133,13 @@ func _preparer_demo() -> void:
 
 func _capturer() -> void:
 	var args := OS.get_cmdline_user_args()
+	if args.size() > 3:
+		ici = Globe.avancer(Economie.BASE, Vector3(0.3, 0, 1).normalized(), 7.0)
+		avant = Vector3.FORWARD
+		if args[3] == "qg":
+			_basculer_qg()
+		elif args[3] == "tablette":
+			_basculer_tablette()
 	for k in 12:
 		await get_tree().process_frame
 	get_viewport().get_texture().get_image().save_png(args[1] if args.size() > 1 else "user://capture.png")
@@ -287,6 +302,16 @@ func _base() -> Node3D:
 	for x in [2.65, 4.55]:
 		_piece(b, _boite(0.14, 0.95, 0.85), bois, Vector3(x, 0.47, 1.0))
 	_piece(b, _boite(0.45, 0.3, 0.35), orange, Vector3(3.2, 1.15, 1.0))
+	_piece(b, _boite(0.16, 1.7, 0.16), acier, Vector3(2.6, 0.85, 3.0))
+	_piece(b, _boite(2.1, 1.2, 0.14), _matiere(Color(0.06, 0.1, 0.11), 0.3), Vector3(2.6, 2.1, 3.0))
+	_piece(b, _boite(2.3, 0.1, 0.2), orange, Vector3(2.6, 2.75, 3.0))
+	ecran = Label3D.new()
+	ecran.text = "- - -"
+	ecran.font_size = 96
+	ecran.pixel_size = 0.0045
+	ecran.modulate = Color(0.55, 1.0, 0.7)
+	ecran.position = Vector3(2.6, 2.1, 3.08)
+	b.add_child(ecran)
 	return b
 
 func _puits() -> Node3D:
@@ -342,52 +367,136 @@ func _jauge(parent: Node, c: Color) -> ProgressBar:
 	parent.add_child(j)
 	return j
 
+func _bouton(parent: Node, texte: String, action: Callable) -> Button:
+	var b := Button.new()
+	b.text = texte
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_size_override("font_size", 15)
+	b.add_theme_stylebox_override("normal", _style(Color(0.16, 0.33, 0.2, 0.92)))
+	b.add_theme_stylebox_override("hover", _style(Color(0.22, 0.45, 0.26, 0.95)))
+	b.add_theme_stylebox_override("pressed", _style(Color(0.12, 0.26, 0.16, 0.95)))
+	b.add_theme_stylebox_override("disabled", _style(Color(0.13, 0.16, 0.18, 0.9)))
+	b.pressed.connect(action)
+	parent.add_child(b)
+	return b
+
+func _bouton_achat(parent: Node, id: String) -> void:
+	var b := _bouton(parent, "", _acheter.bind(id))
+	b.custom_minimum_size = Vector2(330, 62)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	boutons[id] = b
+
+## Une fenêtre au look d'appareil : coque claire, écran sombre. Renvoie la boîte à remplir.
+func _appareil(titre: String, fermer: Callable) -> Array:
+	var cadre := CenterContainer.new()
+	cadre.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cadre.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cadre.visible = false
+	ui.add_child(cadre)
+	var coque := PanelContainer.new()
+	coque.add_theme_stylebox_override("panel", _style(Color(0.86, 0.83, 0.76), 22))
+	cadre.add_child(coque)
+	var dalle := PanelContainer.new()
+	var fond := _style(Color(0.06, 0.1, 0.11, 0.98), 14)
+	fond.set_content_margin_all(18)
+	dalle.add_theme_stylebox_override("panel", fond)
+	coque.add_child(dalle)
+	var boite := VBoxContainer.new()
+	boite.add_theme_constant_override("separation", 10)
+	dalle.add_child(boite)
+	var haut := HBoxContainer.new()
+	boite.add_child(haut)
+	var t := _texte(haut, 20, Color(0.62, 0.9, 0.8))
+	t.text = titre
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_bouton(haut, "Fermer", fermer)
+	lbl_seves.append(_texte(boite, 20, Color(0.8, 0.95, 0.55)))
+	return [cadre, boite]
+
 func _interface() -> void:
 	add_child(ui)
-	var panneau := PanelContainer.new()
-	panneau.add_theme_stylebox_override("panel", _style(Color(0.07, 0.1, 0.12, 0.72)))
-	panneau.position = Vector2(14, 14)
-	ui.add_child(panneau)
-	var boite := VBoxContainer.new()
-	panneau.add_child(boite)
-	lbl_seve = _texte(boite, 26, Color(0.8, 0.95, 0.55))
-	lbl_vie = _texte(boite, 16)
-	jauge_vie = _jauge(boite, Color(0.45, 0.78, 0.35))
-	lbl_eau = _texte(boite, 16)
-	jauge_eau = _jauge(boite, Color(0.35, 0.68, 0.98))
-	lbl_puits = _texte(boite, 14, Color(1, 1, 1, 0.75))
+	# En jeu, presque rien : le réservoir (seulement s'il n'est pas plein) et deux boutons.
+	var bas := VBoxContainer.new()
+	bloc_eau = bas
+	bas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bas.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	bas.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	bas.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	bas.offset_bottom = -22
+	ui.add_child(bas)
+	lbl_eau = _texte(bas, 14)
+	lbl_eau.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl_eau.add_theme_constant_override("outline_size", 5)
+	lbl_eau.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.5))
+	jauge_eau = _jauge(bas, Color(0.35, 0.68, 0.98))
 	fleche = Polygon2D.new()             # dessinée : les polices du navigateur n'ont pas toutes les flèches
-	fleche.polygon = PackedVector2Array([Vector2(0, -9), Vector2(7, 7), Vector2(0, 3), Vector2(-7, 7)])
-	fleche.color = Color(0.45, 0.75, 1.0)
-	fleche.position = Vector2(255, 11)
-	lbl_puits.add_child(fleche)
-	var aide := _texte(ui, 14, Color(1, 1, 1, 0.75))
-	aide.text = "Clic maintenu : Pousse avance et arrose  ·  ZQSD : marcher, Espace : arroser\nClic droit : tourner la vue  ·  Molette : s'éloigner jusqu'à voir la planète"
-	aide.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 14)
-	aide.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	aide.add_theme_constant_override("outline_size", 5)
-	aide.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.5))
-	var boutique := VBoxContainer.new()
-	boutique.anchor_left = 1.0
-	boutique.anchor_right = 1.0
-	boutique.offset_left = -284
-	boutique.offset_right = -14
-	boutique.offset_top = 14
-	ui.add_child(boutique)
+	fleche.polygon = PackedVector2Array([Vector2(0, -13), Vector2(10, 10), Vector2(0, 4), Vector2(-10, 10)])
+	fleche.color = Color(0.55, 0.82, 1.0)
+	fleche.position = Vector2(292, 6)
+	jauge_eau.add_child(fleche)
+	var coin := HBoxContainer.new()
+	coin.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	coin.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	coin.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	coin.offset_right = -14
+	coin.offset_bottom = -14
+	ui.add_child(coin)
+	btn_qg = _bouton(coin, "Entrer au QG (E)", _basculer_qg)
+	btn_tablette = _bouton(coin, "Tablette (Tab)", _basculer_tablette)
+	# La tablette : ce qu'on fait sur le terrain.
+	var a := _appareil("Tablette de Pousse", _basculer_tablette)
+	tablette = a[0]
+	for id in Economie.SUR_PLACE:
+		_bouton_achat(a[1], id)
+	var note := _texte(a[1], 14, Color(1, 1, 1, 0.65))
+	note.text = "Les améliorations et l'état de la planète\nse consultent au QG, à la capsule."
+	var aide := _texte(a[1], 13, Color(1, 1, 1, 0.5))
+	aide.text = "Clic maintenu : avancer et arroser\nZQSD : marcher  ·  Espace : arroser\nClic droit : tourner la vue  ·  Molette : s'éloigner"
+	# Le QG : l'écran de la planète à gauche, l'établi à droite.
+	var q := _appareil("QG du Semeur", _basculer_qg)
+	qg = q[0]
+	var cotes := HBoxContainer.new()
+	cotes.add_theme_constant_override("separation", 26)
+	q[1].add_child(cotes)
+	var gauche := VBoxContainer.new()
+	gauche.custom_minimum_size.x = 300
+	gauche.alignment = BoxContainer.ALIGNMENT_CENTER
+	cotes.add_child(gauche)
+	var titre := _texte(gauche, 16, Color(0.62, 0.9, 0.8))
+	titre.text = "Planète vivante"
+	lbl_vie = _texte(gauche, 52)
+	jauge_vie = _jauge(gauche, Color(0.45, 0.78, 0.35))
+	lbl_progres = _texte(gauche, 15, Color(1, 1, 1, 0.75))
+	lbl_progres.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var etabli := VBoxContainer.new()
+	cotes.add_child(etabli)
 	for id in Economie.AMELIORATIONS:
-		var b := Button.new()
-		b.custom_minimum_size = Vector2(270, 56)
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.focus_mode = Control.FOCUS_NONE
-		b.add_theme_font_size_override("font_size", 14)
-		b.add_theme_stylebox_override("normal", _style(Color(0.16, 0.33, 0.2, 0.92)))
-		b.add_theme_stylebox_override("hover", _style(Color(0.22, 0.45, 0.26, 0.95)))
-		b.add_theme_stylebox_override("pressed", _style(Color(0.12, 0.26, 0.16, 0.95)))
-		b.add_theme_stylebox_override("disabled", _style(Color(0.07, 0.1, 0.12, 0.72)))
-		b.tooltip_text = Economie.AMELIORATIONS[id].aide
-		b.pressed.connect(_acheter.bind(id))
-		boutique.add_child(b)
-		boutons[id] = b
+		if not id in Economie.SUR_PLACE:
+			_bouton_achat(etabli, id)
+
+func _basculer_tablette() -> void:
+	qg.visible = false
+	tablette.visible = not tablette.visible
+	temps_ui = 1.0
+
+func _pres_du_qg() -> bool:
+	return Globe.distance(ici, Economie.BASE) < Economie.PORTEE_QG
+
+func _basculer_qg() -> void:
+	tablette.visible = false
+	if not qg.visible and not _pres_du_qg():
+		return
+	qg.visible = not qg.visible
+	temps_ui = 1.0
+	if qg.visible:                       # la mesure est prise maintenant, et ne bouge plus jusqu'à la prochaine visite
+		var progres := eco.mesurer()
+		lbl_vie.text = _pourcent(eco.releve)
+		jauge_vie.value = eco.releve
+		lbl_progres.text = "Rien de neuf depuis ta dernière visite." if progres < 0.00005 else "+ %s depuis ta dernière visite" % _pourcent(progres)
+		ecran.text = _pourcent(eco.releve)
+
+func _pourcent(x: float) -> String:
+	return ("%.2f %%" % (x * 100.0)).replace(".", ",")
 
 func _acheter(id: String) -> void:
 	if (id == "puits" or id == "arroseur") and Globe.distance(ici, Economie.BASE) < 7.0:
@@ -434,28 +543,41 @@ func _nombre(x: float) -> String:
 	return ("%.1f %s" % [x, unites[i]]).replace(".", ",")
 
 func _rafraichir_ui() -> void:
-	lbl_seve.text = "Sève : %s  (+%s/s)" % [_nombre(eco.seve), _nombre(eco.production())]
-	lbl_vie.text = ("Planète vivante : %.2f %%" % (eco.planete_vivante() * 100.0)).replace(".", ",")
-	jauge_vie.value = eco.planete_vivante()
-	lbl_eau.text = "Réservoir : %d / %d" % [int(eco.reserve), int(eco.capacite())]
-	jauge_eau.value = eco.reserve / eco.capacite()
+	var texte := "Sève : %s  (+%s/s)" % [_nombre(eco.seve), _nombre(eco.production())]
+	for l in lbl_seves:
+		l.text = texte
+	var part := eco.reserve / eco.capacite()
+	var libre: bool = not (tablette.visible or qg.visible)
+	bloc_eau.visible = libre and part < 0.995
+	jauge_eau.value = part
 	var source := eco.eau_proche(ici)
 	var m := Globe.distance(ici, source)
-	fleche.visible = m > Economie.PORTEE_RECHARGE
-	if m <= Economie.PORTEE_RECHARGE:
-		lbl_puits.text = "Le réservoir se remplit" if eco.reserve < eco.capacite() else "Réservoir plein"
-	else:
+	fleche.visible = part < 0.35 and m > Economie.PORTEE_RECHARGE
+	lbl_eau.text = "Réservoir vide : eau à %d m" % int(m) if part <= 0.001 else ("Eau à %d m" % int(m) if fleche.visible else "")
+	if fleche.visible:
 		var vers := source - ici * source.dot(ici)
-		var angle := atan2(vers.dot(avant.cross(ici)), vers.dot(avant))
-		lbl_puits.text = "Eau la plus proche : %d m" % int(m)
-		fleche.rotation = angle
+		fleche.rotation = atan2(vers.dot(avant.cross(ici)), vers.dot(avant))
+	btn_qg.visible = libre and _pres_du_qg()
+	btn_tablette.visible = libre
+	if qg.visible and not _pres_du_qg():
+		qg.visible = false
 	for id in boutons:
 		var a: Dictionary = Economie.AMELIORATIONS[id]
 		var fini: bool = eco.niveaux[id] >= a.max
-		boutons[id].text = "%s  (%d)\n%s" % [a.nom, eco.niveaux[id], "Au maximum" if fini else _nombre(eco.cout(id)) + " de sève"]
+		boutons[id].text = "%s  (%d)  ·  %s\n%s" % [a.nom, eco.niveaux[id], "au maximum" if fini else _nombre(eco.cout(id)) + " de sève", a.aide]
 		boutons[id].disabled = not eco.peut_acheter(id)
 
 # --- Jeu -----------------------------------------------------------------------------------------
+
+func _unhandled_key_input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo:
+		match e.physical_keycode:
+			KEY_TAB: _basculer_tablette()
+			KEY_E: _basculer_qg()
+			KEY_ESCAPE:
+				tablette.visible = false
+				qg.visible = false
+				temps_ui = 1.0
 
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton:
