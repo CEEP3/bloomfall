@@ -1,6 +1,13 @@
 # Journal des versions
 
 ## Lot 1 (en cours)
+- **Le garage et dix véhicules** (idée du patron humain) : une dalle attend à 17 m de la capsule (60 de sève). On construit
+  les véhicules un par un, le suivant reste secret : trottinette, triporteur, quad, tracteur, buggy, camion-citerne,
+  foreuse, fondeur de glace, aéroglisseur, dirigeable à pluie. Chacun change vitesse, réserve d'eau et zone arrosée.
+- Drones et robots forestiers plus chers, pour arriver après les premiers véhicules.
+- **Le QG s'agrandit** en 5 niveaux visibles : serre, centrale solaire, antenne-relais (QG ouvert de partout),
+  téléporteur (R), grand dôme.
+- **Flèche vers le QG** en haut de l'écran, avec la distance.
 - **Nouveaux graphismes** : ciel avec nuages qui dérivent (couvert et brun sur la planète morte, bleu quand elle revit),
   herbe en touffes fines, arbres et rochers à facettes qui bougent au vent, couleurs plus naturelles, soleil par-dessus
   l'épaule, cendre qui tombe puis pollen doré.

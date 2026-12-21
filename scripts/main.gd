@@ -19,6 +19,18 @@ var arrosoir := Node3D.new()
 var atelier: Node3D
 var boutons_plantes: Array[Button] = []
 var btn_foret: Button
+var hauteur_vue := 0.0
+var btn_module: Button
+var modules := MeshInstance3D.new()   # ce que le QG a gagné
+var boussole_qg: HBoxContainer       # en haut : la direction et la distance du QG
+var aiguille: Polygon2D
+var lbl_distance: Label
+var garage: Control
+var btn_garage: Button
+var boutons_vehicules: Array[Button] = []
+var btn_pied: Button
+var batiment := MeshInstance3D.new()  # le garage, ou sa dalle en attendant
+var monture := MeshInstance3D.new()   # le véhicule sous Pousse
 var sons := Sons.new()
 var btn_sons: Button
 var btn_coin: Button                  # version à installer seulement
@@ -108,6 +120,12 @@ func _ready() -> void:
 	planete.preparer(eco)
 	mat_ciel.set_shader_parameter("grain", planete._grain)
 	atelier = _atelier()
+	_poser(modules, Economie.BASE, -PI / 2.0)
+	modules.mesh = Formes.modules(eco.modules)
+	_poser(batiment, Economie.lieu_garage(), 2.2)
+	pousse.add_child(monture)
+	_monter()
+	batiment.mesh = Formes.garage(eco.garage)
 	_poser(atelier, Globe.avancer(Economie.BASE, Vector3(-0.9, 0, -0.5).normalized(), 10.0), 0.9)
 	for p in eco.puits:
 		_poser(_puits(), p)
@@ -249,6 +267,58 @@ func _capturer() -> void:
 		elif args[3].begins_with("vue"):      # vue0 = planète morte, vue1 = vivante, à hauteur d'horizon
 			inclinaison = 76.0
 			vie_montree = float(args[3].substr(3))
+		elif args[3].begins_with("vehicule"):
+			eco.garage = true
+			eco.achetes = 10
+			eco.niveaux.rayon = 2
+			eco.conduire(int(args[3].substr(8)))
+			_monter()
+			ici = Globe.avancer(Economie.BASE, Vector3(0.2, 0, 1).normalized(), 26.0)
+			regard = Vector3(0.85, 0, 0.35).normalized()
+			inclinaison = 62.0
+		elif args[3] == "modules":
+			eco.modules = 5
+			modules.mesh = Formes.modules(5)
+			ici = Globe.avancer(Economie.BASE, Vector3(-0.4, 0, 1).normalized(), 18.0)
+			inclinaison = 60.0
+		elif args[3] == "essai":             # le parcours complet : garage, dix véhicules, QG, retour
+			ici = Globe.avancer(Economie.lieu_garage(), Vector3(0.3, 0, 1), 5.0)
+			eco.garage = false
+			eco.seve = 1e12
+			_basculer_garage()
+			for k in 10:
+				_choisir_vehicule(k)
+				clic = k % 2 == 0
+				for n in 3:
+					await get_tree().process_frame
+				print("ESSAI %d : au volant de %d, %s, zone %.1f m, %.1f m/s, %.0f s d'eau" % [k, eco.vehicule, boutons_vehicules[k].text.get_slice("\n", 0), eco.rayon_arrosoir(), eco.vitesse(), eco.capacite()])
+			clic = false
+			garage.visible = false
+			for k in 5:
+				_ameliorer_qg()
+			ici = Globe.avancer(ici, Vector3(1, 0, 0), 700.0)
+			for n in 3:
+				await get_tree().process_frame
+			print("ESSAI loin : ", lbl_distance.text)
+			_basculer_qg()
+			print("ESSAI QG à distance : ", qg.visible)
+			_basculer_qg()
+			_teleporter()
+			print("ESSAI retour : %.0f m du QG" % Globe.distance(ici, Economie.BASE))
+			ici = Globe.avancer(Economie.BASE, Vector3(-0.3, 0, 1).normalized(), 24.0)
+			inclinaison = 60.0
+			var e := Economie.new()
+			e.charger(eco.sauver(ici))
+			print("ESSAI sauvegarde : véhicule %d, %d achetés, %d modules, %d plantes" % [e.vehicule, e.achetes, e.modules, e.plantes.size()])
+		elif args[3] == "garage":
+			eco.garage = true
+			eco.achetes = 3
+			eco.conduire(2)
+			_monter()
+			batiment.mesh = Formes.garage(true)
+			ici = Globe.avancer(Economie.lieu_garage(), Vector3(0.3, 0, 1), 6.0)
+			if zoom > 15.0:
+				_basculer_garage()
 		elif args[3] == "epaisse":
 			for k in eco.terrain.size():
 				var d := Economie._centre_bloc(k)
@@ -621,8 +691,8 @@ func _travailler(dt: float) -> void:
 	if int(effort * 3.0) != int((effort + dt) * 3.0) or effort == 0.0:
 		sons.jouer("coup", -9.0)
 	effort += dt
-	planete.secouer_rocher(k, sin(effort * 38.0) * (0.4 + effort / Economie.DUREE_ROCHER))
-	if effort < Economie.DUREE_ROCHER:
+	planete.secouer_rocher(k, sin(effort * 38.0) * (0.4 + effort / eco.duree_rocher()))
+	if effort < eco.duree_rocher():
 		return
 	var d := eco.rochers[k]
 	var r := eco.casser(k)
@@ -646,6 +716,8 @@ func _rencontres() -> void:
 		_decouvrir("epaisse", "De la cendre épaisse : elle boit trois fois plus d'eau avant de verdir.")
 	elif sol == Economie.GLACE:
 		_decouvrir("glace", "Le sol est gelé, l'eau n'y fait rien. Une balise chaude (tablette) ferait fondre la glace.")
+	if _pres_du_garage() and not eco.garage:
+		_decouvrir("garage", "Une dalle toute prête… Le Semeur voulait un garage ici. De quoi construire des véhicules, un par un !")
 	if rocher >= 0:
 		_decouvrir("rocher", "Ce rocher brille… On dirait que quelque chose est caché dessous.")
 
@@ -771,6 +843,28 @@ func _interface() -> void:
 	coin.offset_bottom = -14
 	ui.add_child(coin)
 	btn_rocher = _bouton(coin, "Casser le rocher (E)", _casser_rocher)
+	var haut := CenterContainer.new()
+	haut.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE, Control.PRESET_MODE_MINSIZE, 14)
+	haut.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(haut)
+	var plaque := PanelContainer.new()
+	plaque.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plaque.add_theme_stylebox_override("panel", _style(Color(0.07, 0.1, 0.12, 0.6), 18))
+	haut.add_child(plaque)
+	boussole_qg = HBoxContainer.new()
+	boussole_qg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plaque.add_child(boussole_qg)
+	var trou := Control.new()
+	trou.custom_minimum_size = Vector2(26, 24)
+	trou.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boussole_qg.add_child(trou)
+	aiguille = Polygon2D.new()
+	aiguille.polygon = fleche.polygon
+	aiguille.color = Color(1.0, 0.62, 0.3)
+	aiguille.position = Vector2(13, 12)
+	trou.add_child(aiguille)
+	lbl_distance = _texte(boussole_qg, 17)
+	btn_garage = _bouton(coin, "Garage (E)", _basculer_garage)
 	btn_qg = _bouton(coin, "Entrer au QG (E)", _basculer_qg)
 	btn_tablette = _bouton(coin, "Tablette (Tab)", _basculer_tablette)
 	btn_retour = _bouton(ui, "Revenir au QG (Échap)", _quitter_espace)
@@ -807,6 +901,7 @@ func _interface() -> void:
 	var note := _texte(a[1], 13, Color(1, 1, 1, 0.6))
 	note.text = "Améliorations, état de la planète et réglages : au QG."
 	a[1].add_theme_constant_override("separation", 7)
+	_faire_garage()
 	# Le QG : l'écran de la planète à gauche, l'établi à droite.
 	var q := _appareil("QG du Semeur", _basculer_qg)
 	qg = q[0]
@@ -826,6 +921,7 @@ func _interface() -> void:
 	lbl_drones = _texte(gauche, 14, Color(1.0, 0.8, 0.45))
 	lbl_drones.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_bouton(gauche, "Voir la planète depuis l'espace", _ouvrir_espace)
+	btn_module = _bouton(gauche, "", _ameliorer_qg)
 	var rangee := HBoxContainer.new()
 	gauche.add_child(rangee)
 	btn_sons = _bouton(rangee, "", _changer_sons)
@@ -853,6 +949,84 @@ func _interface() -> void:
 		if not id in Economie.SUR_PLACE:
 			_bouton_achat(etabli, id)
 
+## Le garage : on y construit le véhicule suivant, ou on reprend un ancien.
+func _faire_garage() -> void:
+	var a := _appareil("Le garage", _basculer_garage)
+	garage = a[0]
+	var grille := GridContainer.new()
+	grille.columns = 2
+	a[1].add_child(grille)
+	for k in Economie.VEHICULES.size():
+		var b := _bouton(grille, "", _choisir_vehicule.bind(k))
+		b.custom_minimum_size = Vector2(440, 0)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		boutons_vehicules.append(b)
+	btn_pied = _bouton(a[1], "Marcher à pied", func():
+		eco.conduire(-1)
+		_monter()
+		temps_ui = 1.0)
+
+func _pres_du_garage() -> bool:
+	return Globe.distance(ici, Economie.lieu_garage()) < Economie.PORTEE_GARAGE
+
+func _basculer_garage() -> void:
+	if espace or coin_ecran or not (garage.visible or _pres_du_garage()):
+		return
+	get_tree().call_group("message", "queue_free")
+	if not eco.garage:
+		if eco.construire_garage():
+			batiment.mesh = Formes.garage(true)
+			sons.jouer("decouverte")
+		else:
+			_message("Il faut %s de sève pour construire le garage." % _nombre(Economie.PRIX_GARAGE), 5.0)
+			return
+	tablette.visible = false
+	qg.visible = false
+	garage.visible = not garage.visible
+	temps_ui = 1.0
+
+func _choisir_vehicule(k: int) -> void:
+	if k == eco.achetes:
+		if not eco.acheter_vehicule():
+			return
+		sons.jouer("colons")
+	else:
+		eco.conduire(k)
+		sons.jouer("achat")
+	_monter()
+	zoom_voulu = _borner(maxf(zoom_voulu, 18.0 + eco.rayon_arrosoir() * (1.6 if k == 9 else 1.0)))
+	temps_ui = 1.0
+
+func _monter() -> void:
+	var k := eco.vehicule
+	monture.visible = k >= 0
+	if k >= 0:
+		monture.mesh = Formes.vehicule(k)
+		monture.position.y = -Economie.VEHICULES[k].assise
+	for pied in ["PiedG", "PiedD"]:
+		pousse.get_node(pied).visible = k <= 0
+	arrosoir.visible = k <= 0            # ensuite, l'eau sort du véhicule
+	var assise := 0.0 if k < 0 else float(Economie.VEHICULES[k].assise)
+	mat_jet.set_shader_parameter("sol", assise)
+	mat_jet.set_shader_parameter("bec", Vector3(0.45, 1.15, -1.0) if k <= 0 else Vector3(0, Economie.VEHICULES[k].bec.y - assise, -Economie.VEHICULES[k].bec.x))
+	jet.custom_aabb = AABB(Vector3(-30, -12, -60), Vector3(60, 24, 64))
+
+func _afficher_garage() -> void:
+	for k in boutons_vehicules.size():
+		var v: Dictionary = Economie.VEHICULES[k]
+		var b := boutons_vehicules[k]
+		if k > eco.achetes:
+			b.text = "? ? ?\nconstruis d'abord le précédent"
+			b.disabled = true
+			continue
+		var fiche := ("vitesse x %.1f  ·  eau x %.0f  ·  zone x %.1f" % [v.vitesse, v.eau, v.zone]).replace(".", ",")
+		var etat: String = "au volant" if k == eco.vehicule else ("conduire" if k < eco.achetes else _nombre(v.cout) + " de sève")
+		b.text = "%s  ·  %s\n%s" % [v.nom, etat, v.aide if k == eco.achetes else fiche]
+		if v.aide.length() > 50 and k == eco.achetes:
+			b.text = b.text.replace(", cendre épaisse arrosée comme la normale", ", perce la cendre épaisse")
+		b.disabled = k == eco.vehicule or (k == eco.achetes and eco.seve < v.cout)
+	btn_pied.visible = eco.vehicule >= 0
+
 ## Moins de marge : la tablette doit tenir dans la hauteur de l'écran.
 func _serrer(b: Button) -> void:
 	b.custom_minimum_size.y = 0
@@ -864,10 +1038,32 @@ func _serrer(b: Button) -> void:
 func _basculer_tablette() -> void:
 	if espace or coin_ecran:
 		return
+	garage.visible = false
 	get_tree().call_group("message", "queue_free")
 	qg.visible = false
 	tablette.visible = not tablette.visible
 	temps_ui = 1.0
+
+func _ameliorer_qg() -> void:
+	if eco.ameliorer_qg():
+		modules.mesh = Formes.modules(eco.modules)
+		sons.jouer("colons")
+		temps_ui = 1.0
+
+## Niveau 4 du QG : un éclair, et Pousse est devant la capsule.
+func _teleporter() -> void:
+	if eco.modules < 4 or espace or coin_ecran:
+		return
+	var d := Globe.avancer(Economie.BASE, Vector3.BACK, 7.0)
+	var q := Quaternion(ici, d) if ici.dot(d) < 0.9999999 and ici.dot(d) > -0.9999 else Quaternion.IDENTITY
+	ici = d
+	avant = q * avant
+	regard = q * regard
+	sons.jouer("decouverte")
+	temps_ui = 1.0
+
+func _qg_ouvrable() -> bool:
+	return _pres_du_qg() or eco.modules >= 3
 
 func _pres_du_qg() -> bool:
 	return Globe.distance(ici, Economie.BASE) < Economie.PORTEE_QG
@@ -880,7 +1076,7 @@ func _basculer_qg() -> void:
 		return
 	get_tree().call_group("message", "queue_free")
 	tablette.visible = false
-	if not qg.visible and not _pres_du_qg():
+	if not qg.visible and not _qg_ouvrable():
 		return
 	qg.visible = not qg.visible
 	temps_ui = 1.0
@@ -924,6 +1120,7 @@ func _basculer_coin() -> void:
 	if coin_ecran:
 		qg.visible = false
 		tablette.visible = false
+		garage.visible = false
 		mode_avant = f.mode
 		f.mode = Window.MODE_WINDOWED
 		fenetre_avant = Rect2i(f.position, f.size)
@@ -1071,7 +1268,7 @@ func _rafraichir_ui() -> void:
 	lbl_carte.text = "Image : %.0f ms  ·  3D en %d x %d\nCarte : %s" % [Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
 		int(get_window().size.x * get_viewport().scaling_3d_scale), int(get_window().size.y * get_viewport().scaling_3d_scale), carte]
 	btn_sons.text = "Sons : oui" if sons.actifs else "Sons : non"
-	var libre: bool = not (tablette.visible or qg.visible or espace or coin_ecran)
+	var libre: bool = not (tablette.visible or qg.visible or garage.visible or espace or coin_ecran)
 	bloc_eau.visible = libre and part < 0.995
 	jauge_eau.value = part
 	var source := eco.eau_proche(ici)
@@ -1081,12 +1278,27 @@ func _rafraichir_ui() -> void:
 	if fleche.visible:
 		var vers := source - ici * source.dot(ici)
 		fleche.rotation = atan2(vers.dot(avant.cross(ici)), vers.dot(avant))
-	btn_qg.visible = libre and _pres_du_qg()
+	btn_qg.visible = libre and _qg_ouvrable() and not _pres_du_garage()
+	btn_garage.visible = libre and _pres_du_garage()
+	btn_garage.text = "Garage (E)" if eco.garage else "Construire le garage : %s de sève (E)" % _nombre(Economie.PRIX_GARAGE)
+	if garage.visible:
+		if _pres_du_garage():
+			_afficher_garage()
+		else:
+			garage.visible = false
 	btn_rocher.visible = libre and rocher >= 0 and effort < 0.0
+	var loin := Globe.distance(ici, Economie.BASE)
+	boussole_qg.get_parent().visible = libre and loin > 14.0
+	lbl_distance.text = "QG  %d m%s" % [int(loin), "  ·  R : rentrer" if eco.modules >= 4 else ""]
+	if qg.visible:
+		var fini := eco.modules >= Economie.MODULES.size()
+		var suite: Dictionary = {} if fini else Economie.MODULES[eco.modules]
+		btn_module.text = "QG au niveau maximum" if fini else "Agrandir le QG : %s  ·  %s\n%s" % [suite.nom, _nombre(suite.cout), suite.aide]
+		btn_module.disabled = fini or eco.seve < suite.cout
 	if libre:
 		_rencontres()
 	btn_tablette.visible = libre
-	if qg.visible and not _pres_du_qg():
+	if qg.visible and not _qg_ouvrable():
 		qg.visible = false
 	atelier.visible = not eco.drones.is_empty()
 	if tablette.visible:
@@ -1125,9 +1337,12 @@ func _unhandled_key_input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo:
 		match e.physical_keycode:
 			KEY_TAB: _basculer_tablette()
+			KEY_R: _teleporter()
 			KEY_E:
 				if rocher >= 0 and not qg.visible and not espace:
 					_casser_rocher()
+				elif garage.visible or _pres_du_garage():
+					_basculer_garage()
 				else:
 					_basculer_qg()
 			KEY_ESCAPE:
@@ -1136,6 +1351,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 					_basculer_coin()
 				tablette.visible = false
 				qg.visible = false
+				garage.visible = false
 				temps_ui = 1.0
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -1260,6 +1476,8 @@ func _process(dt: float) -> void:
 		colonies_vues += 1
 	_placer_pousse(marche)
 	_placer_camera(dt)
+	var vers_qg := Economie.BASE - ici * Economie.BASE.dot(ici)
+	aiguille.rotation = atan2(vers_qg.dot(avant.cross(ici)), vers_qg.dot(avant))
 	planete.actualiser(ici, zoom < 160.0, dt)
 	for c in constructions.get_children():
 		var tete := c.get_node_or_null("Tete")
@@ -1274,6 +1492,9 @@ func _process(dt: float) -> void:
 		temps_sauve = 0.0
 		_sauver()
 
+func _assise() -> float:
+	return 0.0 if eco.vehicule < 0 else float(Economie.VEHICULES[eco.vehicule].assise)
+
 func _placer_pousse(marche: bool) -> void:
 	var r := eco.rayon_arrosoir()
 	mat_jet.set_shader_parameter("rayon", r)
@@ -1281,7 +1502,7 @@ func _placer_pousse(marche: bool) -> void:
 	mat_jet.set_shader_parameter("force", force_jet * clampf(0.3 + r * 0.1, 0.0, 1.0))
 	jet.visible = force_jet > 0.01
 	arrosoir.rotation.x = -0.5 * force_jet
-	pousse.transform = Transform3D(Basis(regard.cross(ici), ici, -regard), Globe.point(ici) + ici * (absf(sin(pas_de_pousse)) * 0.1 if marche else 0.0))
+	pousse.transform = Transform3D(Basis(regard.cross(ici), ici, -regard), Globe.point(ici) + ici * (_assise() + (absf(sin(pas_de_pousse)) * (0.1 if eco.vehicule < 0 else 0.035) if marche else 0.0)))
 	pousse.get_node("PiedG").position.z = sin(pas_de_pousse) * 0.2 if marche else 0.0
 	pousse.get_node("PiedD").position.z = -sin(pas_de_pousse) * 0.2 if marche else 0.0
 
@@ -1290,6 +1511,9 @@ func _placer_camera(dt: float) -> void:
 	var recul := smoothstep(60.0, 600.0, zoom)          # 0 = près du sol, 1 = depuis l'espace
 	var penche := lerpf(deg_to_rad(inclinaison), 0.0, recul)
 	var p := Globe.point(ici)
+	hauteur_vue = lerpf(hauteur_vue, _assise() if _assise() > 3.0 else 0.0, minf(1.0, dt * 3.0))
+	if not espace:
+		p += ici * hauteur_vue           # en dirigeable, la vue monte avec Pousse
 	# Au sol : au-dessus de Pousse. Dans l'espace : en face du point choisi, la planète au centre.
 	var haut := avant
 	if espace or zoom > 100.0:

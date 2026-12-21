@@ -5,11 +5,12 @@ render_mode unshaded, shadows_disabled;
 uniform vec3 bec = vec3(0.45, 1.15, -1.0);
 uniform float rayon = 2.2;
 uniform float devant = 3.0;             // distance entre Pousse et le centre de la zone
+uniform float sol = 0.0;                // hauteur de Pousse au-dessus du sol, sur un véhicule
 uniform float force = 0.0;              // 0 = fermé, 1 = plein jet
 uniform vec3 couleur : source_color = vec3(0.62, 0.86, 1.0);
 vec3 lieu(float t, vec2 chute) {
 	vec3 fin = vec3(chute.x * rayon, 0.0, -devant + chute.y * rayon);
-	fin.y = -dot(fin.xz, fin.xz) / 600.0;
+	fin.y = -sol - dot(fin.xz, fin.xz) / 600.0;
 	vec3 p = mix(bec, fin, t);
 	p.y += (0.5 + 0.16 * (devant + rayon)) * 4.0 * t * (1.0 - t) * 0.55;
 	return p;

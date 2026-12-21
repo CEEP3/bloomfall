@@ -26,13 +26,18 @@ func _init() -> void:
 		var but := _spirale(ecart, angle)
 		if eco.reserve <= 0.01 and not retour:
 			retour = true
-			qg = t - visite > 240.0 and A_L_ETABLI.any(func(id): return eco.peut_acheter(id))
+			qg = t - visite > 240.0 and (A_L_ETABLI.any(func(id): return eco.peut_acheter(id)) or (eco.achetes < 10 and eco.seve >= Economie.VEHICULES[eco.achetes].cout))
 		if retour:
 			but = Economie.BASE if qg else eco.eau_proche(ici)
 			eco.remplir(ici, pas)
 			if qg and Globe.distance(ici, Economie.BASE) < 4.0:
 				visite = t
 				qg = false
+				eco.construire_garage()
+				while eco.ameliorer_qg():
+					print("%d min : QG, %s" % [int(t / 60.0), Economie.MODULES[eco.modules - 1].nom])
+				while eco.acheter_vehicule():
+					print("%d min : %s" % [int(t / 60.0), Economie.VEHICULES[eco.achetes - 1].nom])
 				for tour in 30:
 					for id in A_L_ETABLI:
 						if eco.acheter(id):

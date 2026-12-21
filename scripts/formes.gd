@@ -208,3 +208,147 @@ static func forestier() -> ArrayMesh:
 	for k in 3:
 		m.append([cylindre(0.0, 0.2, 0.7, 5), Color(0.35, 0.68, 0.3), Vector3(-0.22 + 0.22 * k, 1.5, 0.65)])
 	return fondre(m)
+
+static func boite(x: float, y: float, z: float) -> BoxMesh:
+	var b := BoxMesh.new()
+	b.size = Vector3(x, y, z)
+	return b
+
+static func _roues(m: Array, x: float, zs: Array, r: float, large: float) -> void:
+	for z in zs:
+		for c in ([0.0] if x == 0.0 else [-x, x]):
+			m.append([cylindre(r, r, large, 12), Color(0.14, 0.14, 0.16), Vector3(c, r, z), Vector3(0, 0, 90)])
+			m.append([cylindre(r * 0.5, r * 0.5, large + 0.04, 8), Color(0.78, 0.76, 0.7), Vector3(c, r, z), Vector3(0, 0, 90)])
+
+## Les véhicules du garage, dans l'ordre de Economie.VEHICULES. L'avant est vers -z, le sol à y = 0.
+static func vehicule(k: int) -> ArrayMesh:
+	var orange := Color(0.92, 0.48, 0.2)
+	var creme := Color(0.93, 0.9, 0.82)
+	var acier := Color(0.5, 0.53, 0.58)
+	var sombre := Color(0.2, 0.22, 0.26)
+	var bleu := Color(0.32, 0.6, 0.88)
+	var phare := Color(1.0, 0.92, 0.6)
+	var m := []
+	match k:
+		0:
+			_roues(m, 0.0, [-0.75, 0.75], 0.2, 0.12)
+			m.append_array([[boite(0.42, 0.1, 1.3), orange, Vector3(0, 0.24, 0)], [cylindre(0.04, 0.05, 1.5, 6), acier, Vector3(0, 0.95, -0.75), Vector3(8, 0, 0)],
+				[cylindre(0.04, 0.04, 0.8, 6), sombre, Vector3(0, 1.65, -0.65), Vector3(0, 0, 90)], [boule(0.1, 0.2, 6, 4), phare, Vector3(0, 1.4, -0.78)]])
+		1:
+			_roues(m, 0.0, [1.0], 0.42, 0.14)
+			_roues(m, 0.62, [-0.75], 0.42, 0.14)
+			m.append_array([[cylindre(0.5, 0.5, 1.15, 12), bleu, Vector3(0, 0.9, -0.8), Vector3(0, 0, 90)], [cylindre(0.52, 0.52, 0.1, 12), creme, Vector3(0.3, 0.9, -0.8), Vector3(0, 0, 90)],
+				[cylindre(0.52, 0.52, 0.1, 12), creme, Vector3(-0.3, 0.9, -0.8), Vector3(0, 0, 90)], [boite(0.12, 0.12, 1.6), orange, Vector3(0, 0.55, 0.3)],
+				[boite(0.4, 0.12, 0.45), sombre, Vector3(0, 0.75, 0.35)], [cylindre(0.05, 0.05, 0.6, 6), acier, Vector3(0, 0.8, 0.35)]])
+		2:
+			_roues(m, 0.68, [-0.75, 0.75], 0.42, 0.34)
+			m.append_array([[boite(0.6, 0.35, 1.7), orange, Vector3(0, 0.68, 0)], [boite(1.5, 0.08, 0.6), orange, Vector3(0, 0.92, -0.8), Vector3(-8, 0, 0)],
+				[boite(1.5, 0.08, 0.6), orange, Vector3(0, 0.92, 0.8), Vector3(8, 0, 0)], [boite(0.45, 0.16, 0.8), sombre, Vector3(0, 0.9, 0.1)],
+				[cylindre(0.04, 0.04, 0.9, 6), sombre, Vector3(0, 1.25, -0.5), Vector3(0, 0, 90)], [cylindre(0.3, 0.3, 0.9, 10), bleu, Vector3(0, 1.2, 0.85), Vector3(0, 0, 90)],
+				[boule(0.11, 0.22, 6, 4), phare, Vector3(-0.25, 0.8, -1.1)], [boule(0.11, 0.22, 6, 4), phare, Vector3(0.25, 0.8, -1.1)]])
+		3:
+			_roues(m, 0.85, [0.75], 0.8, 0.4)
+			_roues(m, 0.7, [-1.1], 0.45, 0.28)
+			m.append_array([[boite(0.75, 0.75, 1.7), Color(0.4, 0.62, 0.3), Vector3(0, 1.05, -0.75)], [boite(1.0, 0.2, 1.0), sombre, Vector3(0, 1.2, 0.6)],
+				[cylindre(0.06, 0.08, 0.9, 6), sombre, Vector3(0.25, 1.8, -1.1)], [boite(1.5, 0.1, 1.5), creme, Vector3(0, 3.85, 0.4)],
+				[cylindre(0.62, 0.62, 1.5, 12), bleu, Vector3(0, 1.4, 1.75), Vector3(0, 0, 90)], [boite(4.4, 0.1, 0.12), acier, Vector3(0, 1.1, -1.9)],
+				[boule(0.13, 0.26, 6, 4), phare, Vector3(-0.25, 1.15, -1.62)], [boule(0.13, 0.26, 6, 4), phare, Vector3(0.25, 1.15, -1.62)]])
+			for x in [-0.65, 0.65]:
+				m.append([cylindre(0.05, 0.05, 2.7, 5), acier, Vector3(x, 2.5, 1.1)])
+			for n in 7:
+				m.append([cylindre(0.09, 0.03, 0.25, 6), orange, Vector3(-2.1 + 0.7 * n, 0.95, -1.9)])
+		4:
+			_roues(m, 0.95, [-1.15], 0.5, 0.34)
+			_roues(m, 1.0, [1.1], 0.62, 0.5)
+			m.append_array([[boite(1.1, 0.3, 2.6), sombre, Vector3(0, 0.6, 0)], [boite(0.95, 0.35, 0.9), orange, Vector3(0, 0.82, -1.15), Vector3(-14, 0, 0)],
+				[boite(0.6, 0.6, 0.15), creme, Vector3(0, 1.1, 0.5)], [cylindre(0.4, 0.4, 1.0, 10), bleu, Vector3(0, 1.15, 1.1), Vector3(0, 0, 90)],
+				[boite(1.1, 0.08, 0.08), orange, Vector3(0, 3.15, 0.55)], [boite(1.1, 0.08, 0.08), orange, Vector3(0, 3.15, -0.35)], [boite(1.5, 0.08, 0.35), orange, Vector3(0, 1.95, 1.55)]])
+			for x in [-0.55, 0.55]:
+				m.append_array([[cylindre(0.05, 0.05, 2.5, 5), orange, Vector3(x, 1.92, 0.55)], [cylindre(0.05, 0.05, 2.5, 5), orange, Vector3(x, 1.92, -0.55), Vector3(9, 0, 0)],
+					[boite(0.06, 0.06, 0.95), orange, Vector3(x, 3.15, 0.1)], [boule(0.14, 0.28, 6, 4), phare, Vector3(x * 0.6, 1.0, -1.6)]])
+		5:
+			_roues(m, 1.05, [-1.7, 0.7, 1.9], 0.55, 0.36)
+			m.append_array([[boite(1.9, 0.3, 5.0), sombre, Vector3(0, 0.75, 0.2)], [boite(1.9, 1.0, 1.3), orange, Vector3(0, 1.4, -1.8)], [boite(1.7, 0.1, 1.2), creme, Vector3(0, 4.15, -0.4)],
+				[cylindre(1.0, 1.0, 3.2, 16), bleu, Vector3(0, 1.9, 1.1), Vector3(90, 0, 0)], [cylindre(1.03, 1.03, 0.16, 16), creme, Vector3(0, 1.9, 0.1), Vector3(90, 0, 0)],
+				[cylindre(1.03, 1.03, 0.16, 16), creme, Vector3(0, 1.9, 2.1), Vector3(90, 0, 0)], [boite(3.4, 0.14, 0.16), acier, Vector3(0, 1.2, -2.7)]])
+			for x in [-0.75, 0.75]:
+				m.append_array([[cylindre(0.05, 0.05, 2.5, 5), acier, Vector3(x, 2.95, -0.85)], [boule(0.17, 0.34, 6, 4), phare, Vector3(x, 1.25, -2.45)]])
+		6, 7:
+			for x in [-1.05, 1.05]:             # chenilles
+				m.append_array([[boite(0.5, 0.6, 3.0), Color(0.15, 0.15, 0.17), Vector3(x, 0.45, 0.1)], [cylindre(0.42, 0.42, 0.5, 10), Color(0.15, 0.15, 0.17), Vector3(x, 0.45, -1.4), Vector3(0, 0, 90)],
+					[cylindre(0.42, 0.42, 0.5, 10), Color(0.15, 0.15, 0.17), Vector3(x, 0.45, 1.6), Vector3(0, 0, 90)]])
+			m.append_array([[boite(1.7, 0.8, 3.0), Color(0.92, 0.72, 0.2) if k == 6 else creme, Vector3(0, 1.1, 0.1)], [cylindre(0.6, 0.6, 1.6, 12), bleu, Vector3(0, 1.9, 1.1), Vector3(0, 0, 90)],
+				[boite(1.6, 0.1, 1.5), sombre, Vector3(0, 4.15, -0.1)]])
+			for x in [-0.7, 0.7]:
+				m.append([cylindre(0.05, 0.05, 2.7, 5), acier, Vector3(x, 2.8, 0.5)])
+			if k == 6:
+				m.append([cylindre(0.75, 0.0, 1.9, 9), acier, Vector3(0, 1.05, -2.4), Vector3(90, 0, 0)])
+				for n in 3:
+					m.append([cylindre(0.75 - 0.2 * n, 0.68 - 0.2 * n, 0.12, 9), orange, Vector3(0, 1.05, -1.75 - 0.5 * n), Vector3(90, 0, 0)])
+			else:
+				m.append([boite(2.9, 0.9, 0.25), Color(1.0, 0.45, 0.15), Vector3(0, 0.75, -2.1), Vector3(-15, 0, 0)])
+				for n in 4:
+					m.append([boite(2.7, 0.08, 0.32), Color(1.0, 0.85, 0.4), Vector3(0, 0.45 + 0.2 * n, -2.1 + 0.05 * n), Vector3(-15, 0, 0)])
+				m.append([cylindre(0.14, 0.18, 1.1, 8), sombre, Vector3(0.6, 2.0, -0.9)])
+		8:
+			m.append_array([[boule(1.5, 0.9, 16, 6), sombre, Vector3(0, 0.35, 0.9)], [boule(1.5, 0.9, 16, 6), sombre, Vector3(0, 0.35, -0.9)], [boite(2.2, 0.35, 3.4), creme, Vector3(0, 0.85, 0)],
+				[boite(1.4, 0.5, 1.0), orange, Vector3(0, 1.1, -1.4), Vector3(-18, 0, 0)], [cylindre(0.95, 0.95, 0.35, 16), orange, Vector3(0, 2.0, 1.8), Vector3(90, 0, 0)],
+				[cylindre(0.8, 0.8, 0.4, 16), sombre, Vector3(0, 2.0, 1.8), Vector3(90, 0, 0)], [cylindre(0.45, 0.45, 1.5, 10), bleu, Vector3(0, 1.45, 0.95), Vector3(0, 0, 90)]])
+			for x in [-0.8, 0.8]:
+				m.append([boule(0.15, 0.3, 6, 4), phare, Vector3(x, 1.05, -1.75)])
+		_:
+			m.append_array([[boule(2.1, 4.2, 16, 9), creme, Vector3(0, 9.6, 0)], [cylindre(2.1, 1.5, 2.6, 16), orange, Vector3(0, 9.6, 1.6), Vector3(90, 0, 0)], [cylindre(1.5, 2.1, 2.6, 16), orange, Vector3(0, 9.6, -1.6), Vector3(90, 0, 0)],
+				[boule(1.5, 3.0, 12, 7), creme, Vector3(0, 9.6, 2.9)], [boule(1.5, 3.0, 12, 7), creme, Vector3(0, 9.6, -2.9)],
+				[boite(1.6, 0.5, 3.0), Color(0.55, 0.36, 0.2), Vector3(0, 5.9, 0)], [cylindre(0.4, 0.4, 1.2, 10), bleu, Vector3(0, 6.4, 1.0), Vector3(0, 0, 90)],
+				[boite(0.12, 2.4, 1.3), orange, Vector3(0, 9.6, 4.4)], [boite(2.4, 0.12, 1.3), orange, Vector3(0, 9.6, 4.4)]])
+			for x in [-0.7, 0.7]:
+				for z in [-1.3, 1.3]:
+					m.append([cylindre(0.03, 0.03, 2.2, 4), sombre, Vector3(x, 7.1, z)])
+	return fondre(m)
+
+## Le garage : d'abord une dalle et une pancarte, puis le bâtiment.
+static func garage(construit: bool) -> ArrayMesh:
+	var orange := Color(0.92, 0.48, 0.2)
+	var creme := Color(0.9, 0.88, 0.82)
+	var sombre := Color(0.3, 0.32, 0.36)
+	var m := [[boite(8.0, 0.24, 7.0), sombre, Vector3(0, 0.1, 0)], [boite(0.14, 0.02, 5.0), Color(0.95, 0.8, 0.3), Vector3(-1.9, 0.24, 0.8)], [boite(0.14, 0.02, 5.0), Color(0.95, 0.8, 0.3), Vector3(1.9, 0.24, 0.8)]]
+	if not construit:
+		m.append_array([[boite(0.12, 1.6, 0.12), Color(0.5, 0.34, 0.2), Vector3(0, 0.9, 3.2)], [boite(1.6, 0.8, 0.1), creme, Vector3(0, 1.8, 3.2)], [boite(1.0, 0.12, 0.12), orange, Vector3(0, 1.8, 3.27)]])
+		for x in [-3.7, 3.7]:
+			for z in [-3.2, 3.2]:
+				m.append([cylindre(0.02, 0.22, 0.6, 8), orange, Vector3(x, 0.5, z)])
+		return fondre(m)
+	m.append_array([[boite(8.0, 4.0, 0.3), creme, Vector3(0, 2.2, -3.3)], [boite(0.3, 4.0, 5.2), creme, Vector3(-3.85, 2.2, -0.8)], [boite(0.3, 4.0, 5.2), creme, Vector3(3.85, 2.2, -0.8)],
+		[boite(4.5, 0.25, 6.2), orange, Vector3(-2.1, 4.7, -0.6), Vector3(0, 0, 14)], [boite(4.5, 0.25, 6.2), orange, Vector3(2.1, 4.7, -0.6), Vector3(0, 0, -14)],
+		[boite(1.8, 0.9, 0.7), Color(0.5, 0.34, 0.2), Vector3(-2.6, 0.7, -2.7)], [boite(0.8, 1.6, 0.6), Color(0.75, 0.25, 0.2), Vector3(2.9, 1.0, -2.8)],
+		[boite(5.0, 0.7, 0.15), sombre, Vector3(0, 4.1, 2.2)]])
+	for k in 3:
+		m.append([cylindre(0.42, 0.42, 0.28, 12), Color(0.14, 0.14, 0.16), Vector3(1.6, 0.36 + 0.29 * k, -2.7)])
+	return fondre(m)
+
+## Les modules du QG, posés autour de la capsule au fil des améliorations.
+static func modules(n: int) -> ArrayMesh:
+	var blanc := Color(0.86, 0.87, 0.88)
+	var orange := Color(0.92, 0.48, 0.2)
+	var sombre := Color(0.25, 0.28, 0.33)
+	var verre := Color(0.5, 0.78, 0.8)
+	var m := []
+	if n >= 1:                               # la serre
+		m.append_array([[cylindre(1.5, 1.6, 0.5, 14), blanc, Vector3(-5.2, 0.25, -2.4)], [boule(1.45, 2.7, 14, 7), verre, Vector3(-5.2, 0.5, -2.4)],
+			[cylindre(0.45, 0.45, 2.6, 8), blanc, Vector3(-3.2, 0.7, -1.6), Vector3(0, 22, 90)], [boule(0.3, 0.3, 7, 3), orange, Vector3(-5.2, 1.88, -2.4)]])
+	if n >= 2:                               # les panneaux solaires
+		for x in [-1.9, 0.0, 1.9]:
+			m.append_array([[boite(1.7, 0.08, 1.3), Color(0.16, 0.28, 0.55), Vector3(x, 1.3, -4.6), Vector3(28, 0, 0)], [boite(1.8, 0.05, 1.4), blanc, Vector3(x, 1.26, -4.62), Vector3(28, 0, 0)],
+				[cylindre(0.07, 0.1, 1.2, 6), sombre, Vector3(x, 0.6, -4.7)]])
+	if n >= 3:                               # la grande antenne
+		m.append_array([[cylindre(0.12, 0.45, 8.0, 6), blanc, Vector3(4.6, 4.0, -2.6)], [cylindre(1.5, 0.2, 0.6, 14), blanc, Vector3(4.6, 7.6, -2.1), Vector3(50, 0, 0)],
+			[cylindre(0.3, 0.3, 0.15, 8), orange, Vector3(4.6, 3.0, -2.6)], [cylindre(0.24, 0.24, 0.15, 8), orange, Vector3(4.6, 5.4, -2.6)], [boule(0.22, 0.44, 8, 4), Color(1.0, 0.4, 0.3), Vector3(4.6, 8.2, -2.6)]])
+	if n >= 4:                               # le téléporteur
+		m.append_array([[cylindre(1.3, 1.5, 0.25, 16), sombre, Vector3(-5.6, 0.12, 3.6)], [cylindre(1.0, 1.0, 0.1, 16), Color(0.4, 0.95, 0.9), Vector3(-5.6, 0.28, 3.6)]])
+		for k in 3:
+			var a := k * TAU / 3.0
+			m.append([cylindre(0.08, 0.16, 2.6, 6), blanc, Vector3(-5.6 + cos(a) * 1.35, 1.3, 3.6 + sin(a) * 1.35), Vector3(-sin(a) * 14.0, 0, cos(a) * 14.0)])
+	if n >= 5:                               # le grand dôme
+		m.append_array([[cylindre(3.6, 3.8, 0.8, 20), blanc, Vector3(0.4, 0.4, -9.4)], [boule(3.4, 6.4, 20, 9), verre, Vector3(0.4, 0.7, -9.4)], [cylindre(0.7, 0.7, 2.4, 10), blanc, Vector3(0.4, 0.9, -5.6), Vector3(90, 0, 0)],
+			[cylindre(0.25, 0.4, 0.9, 6), Color(0.45, 0.3, 0.2), Vector3(0.4, 4.0, -9.4)], [boule(0.9, 1.0, 10, 5), orange, Vector3(0.4, 4.1, -9.4)]])
+	return fondre(m) if n > 0 else null

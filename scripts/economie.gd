@@ -22,11 +22,37 @@ const AMELIORATIONS := {
 	"arroseur":  {"nom": "Poser un arroseur ici", "aide": "arrose tout seul autour de lui", "base": 90.0,  "facteur": 1.3, "max": 80},
 	"balise":    {"nom": "Poser une balise chaude", "aide": "fait fondre la glace autour",   "base": 2500.0, "facteur": 1.3, "max": 60},
 	"portee":    {"nom": "Arroseurs plus forts",  "aide": "tous les arroseurs vont plus loin", "base": 400.0, "facteur": 2.6, "max": 8},
-	"forestier": {"nom": "Robot forestier",       "aide": "plante des forêts tout seul",    "base": 25000.0, "facteur": 2.1, "max": 12},
-	"drone":     {"nom": "Construire un drone",   "aide": "arrose seul la cendre",          "base": 1500.0, "facteur": 1.36, "max": 40},
-	"drone_jet": {"nom": "Drones plus rapides",   "aide": "arrosent plus vite",             "base": 6000.0, "facteur": 2.3, "max": 10},
-	"drone_zone": {"nom": "Drones plus larges",   "aide": "arrosent une plus grande zone",  "base": 9000.0, "facteur": 2.8, "max": 6},
+	"forestier": {"nom": "Robot forestier",       "aide": "plante des forêts tout seul",    "base": 60000.0, "facteur": 2.1, "max": 12},
+	"drone":     {"nom": "Construire un drone",   "aide": "arrose seul la cendre",          "base": 6000.0, "facteur": 1.36, "max": 40},
+	"drone_jet": {"nom": "Drones plus rapides",   "aide": "arrosent plus vite",             "base": 15000.0, "facteur": 2.3, "max": 10},
+	"drone_zone": {"nom": "Drones plus larges",   "aide": "arrosent une plus grande zone",  "base": 20000.0, "facteur": 2.8, "max": 6},
 }
+
+## Le garage : dix véhicules, du plus modeste au plus fou. Chaque nombre multiplie ce que Pousse sait faire à pied.
+## assise : hauteur où Pousse s'assoit ; bec : d'où sort l'eau (devant, hauteur). Le suivant se dévoile après l'achat.
+const PRIX_GARAGE := 60.0
+const PORTEE_GARAGE := 7.0
+const VEHICULES := [
+	{"nom": "Trottinette",        "cout": 120.0,      "vitesse": 1.35, "eau": 1.0,  "zone": 1.0,  "assise": 0.28, "bec": Vector2(1.0, 1.35),  "aide": "file un peu plus vite"},
+	{"nom": "Triporteur citerne", "cout": 500.0,      "vitesse": 1.25, "eau": 2.0,  "zone": 1.0,  "assise": 0.75, "bec": Vector2(1.5, 1.2),  "aide": "deux fois plus d'eau à bord"},
+	{"nom": "Quad",               "cout": 1800.0,     "vitesse": 1.75, "eau": 1.6,  "zone": 1.1,  "assise": 0.8,  "bec": Vector2(1.5, 1.3),  "aide": "rapide et maniable"},
+	{"nom": "Tracteur arroseur",  "cout": 7000.0,     "vitesse": 1.4,  "eau": 3.0,  "zone": 1.4,  "assise": 1.35, "bec": Vector2(2.0, 1.2),  "aide": "large rampe d'arrosage"},
+	{"nom": "Buggy des dunes",    "cout": 30000.0,    "vitesse": 2.3,  "eau": 2.5,  "zone": 1.3,  "assise": 0.75, "bec": Vector2(1.9, 1.1),  "aide": "le plus rapide sur la cendre"},
+	{"nom": "Camion-citerne",     "cout": 120000.0,   "vitesse": 1.6,  "eau": 8.0,  "zone": 1.7,  "assise": 1.7,  "bec": Vector2(2.9, 1.7),  "aide": "huit fois plus d'eau"},
+	{"nom": "Foreuse",            "cout": 500000.0,   "vitesse": 1.6,  "eau": 5.0,  "zone": 1.6,  "assise": 1.6,  "bec": Vector2(3.4, 1.4),  "aide": "rochers cassés en un éclair, cendre épaisse arrosée comme la normale", "perce": true},
+	{"nom": "Fondeur de glace",   "cout": 2000000.0,  "vitesse": 1.7,  "eau": 6.0,  "zone": 1.7,  "assise": 1.7,  "bec": Vector2(2.9, 1.5),  "aide": "fait fondre la glace en roulant", "perce": true, "fond": true},
+	{"nom": "Aéroglisseur",       "cout": 8000000.0,  "vitesse": 2.5,  "eau": 7.0,  "zone": 1.9,  "assise": 1.2,  "bec": Vector2(3.0, 1.2),  "aide": "glisse partout, très vite", "perce": true, "fond": true},
+	{"nom": "Dirigeable à pluie", "cout": 40000000.0, "vitesse": 2.3,  "eau": 14.0, "zone": 2.4,  "assise": 6.0,  "bec": Vector2(1.6, 5.2),  "aide": "vole et fait tomber la pluie sur une zone immense", "perce": true, "fond": true},
+]
+
+## Le QG grandit : un module descend du Semeur à chaque niveau.
+const MODULES := [
+	{"nom": "Serre",            "cout": 3000.0,      "aide": "+20 % de sève"},
+	{"nom": "Centrale solaire", "cout": 60000.0,     "aide": "drones et robots 30 % plus rapides"},
+	{"nom": "Antenne-relais",   "cout": 1500000.0,   "aide": "le QG s'ouvre de partout (E)"},
+	{"nom": "Téléporteur",      "cout": 12000000.0,  "aide": "rentrer au QG d'un coup (R)"},
+	{"nom": "Grand dôme",       "cout": 100000000.0, "aide": "+50 % de sève"},
+]
 
 ## Ce que Pousse plante lui-même, sur une herbe déjà haute. duree : secondes pour devenir adulte.
 const PLANTES := [
@@ -73,6 +99,11 @@ var niveaux := {}
 var puits: Array[Vector3] = []
 var arroseurs: Array[Vector3] = []
 var drones: Array[Dictionary] = []       # ici, but, travail (secondes déjà passées à arroser), etat
+var modules := 0                         # niveau du QG
+var garage := false                      # le garage est-il construit ?
+var achetes := 0                         # véhicules achetés (toujours dans l'ordre)
+var vehicule := -1                       # celui que Pousse conduit, -1 = à pied
+var _eau_due := 0.0                      # temps d'arrosage pas encore versé (grandes zones)
 var forestiers: Array[Dictionary] = []   # ici, but, travail, poses (plantes déjà posées), clairiere, e, etat
 var plantes: Array[Dictionary] = []      # e (espèce), d (direction), age
 var plantes_changees := true
@@ -99,16 +130,54 @@ func _init() -> void:
 		_actives.append({})
 	_preparer_terrain()
 
-func rayon_arrosoir() -> float: return 2.2 + 0.7 * niveaux.rayon
+func rayon_arrosoir() -> float: return (2.2 + 0.7 * niveaux.rayon) * _atout("zone")
 func debit() -> float: return 0.7 * pow(1.25, niveaux.debit)       # part d'eau donnée à une case par seconde
-func capacite() -> float: return 30.0 * pow(1.3, niveaux.reservoir)
-func vitesse() -> float: return 3.0 * pow(1.12, niveaux.vitesse)
+func capacite() -> float: return 30.0 * pow(1.3, niveaux.reservoir) * _atout("eau")
+func vitesse() -> float: return 3.0 * pow(1.12, niveaux.vitesse) * _atout("vitesse")
 func rendement() -> float: return pow(1.2, niveaux.rendement)
 func portee_arroseur() -> float: return 7.0 * pow(1.3, niveaux.portee)
-func production() -> float: return (_somme_prod * PROD_HERBE + _prod_plantes) * rendement() * (1.0 + 0.1 * colonies.size())
+func production() -> float: return (_somme_prod * PROD_HERBE + _prod_plantes) * rendement() * (1.0 + 0.1 * colonies.size()) * (1.2 if modules >= 1 else 1.0) * (1.5 if modules >= 5 else 1.0)
+func elan_machines() -> float: return 1.3 if modules >= 2 else 1.0
 func rayon_drone() -> float: return 4.0 * pow(1.16, niveaux.drone_zone)
 func temps_drone() -> float: return 11.0 / pow(1.2, niveaux.drone_jet)   # pour bien mouiller une zone
-func devant() -> float: return rayon_arrosoir() + 0.9    # de Pousse au centre de la zone arrosée
+func duree_rocher() -> float: return DUREE_ROCHER * (0.2 if _sait("perce") else 1.0)
+func devant() -> float: return rayon_arrosoir() + (0.9 if vehicule < 0 else VEHICULES[vehicule].bec.x * 0.6)    # de Pousse au centre de la zone arrosée
+func _atout(quoi: String) -> float: return 1.0 if vehicule < 0 else VEHICULES[vehicule][quoi]
+func _sait(quoi: String) -> bool: return vehicule >= 0 and VEHICULES[vehicule].has(quoi)
+
+static func lieu_garage() -> Vector3:
+	return Globe.avancer(BASE, Vector3(0.8, 0, -0.6), 17.0)
+
+func ameliorer_qg() -> bool:
+	if modules >= MODULES.size() or seve < MODULES[modules].cout:
+		return false
+	seve -= MODULES[modules].cout
+	modules += 1
+	return true
+
+func construire_garage() -> bool:
+	if garage or seve < PRIX_GARAGE:
+		return false
+	seve -= PRIX_GARAGE
+	garage = true
+	return true
+
+## Achète le véhicule suivant et monte dedans.
+func acheter_vehicule() -> bool:
+	if not garage or achetes >= VEHICULES.size() or seve < VEHICULES[achetes].cout:
+		return false
+	seve -= VEHICULES[achetes].cout
+	achetes += 1
+	conduire(achetes - 1)
+	return true
+
+func conduire(k: int) -> void:
+	if k >= achetes:
+		return
+	var part := reserve / capacite()
+	vehicule = k
+	reserve = part * capacite()              # le réservoir garde la même part d'eau
+
 func planete_vivante() -> float: return _somme_vie / Globe.CASES
 func cases_vertes() -> int: return int(_somme_prod)
 
@@ -284,6 +353,8 @@ func _pre_libre(d: Vector3) -> bool:
 	for j in 6:
 		if vie[Globe.case_de(Globe.avancer(d, t.rotated(d, j * TAU / 6.0), 8.0))] < 0.9:
 			return false
+	if Globe.distance(d, lieu_garage()) < 14.0:
+		return false
 	for c in colonies:
 		if Globe.distance(d, c) < 55.0:
 			return false
@@ -347,9 +418,23 @@ func arroser(d: Vector3, dt: float) -> bool:
 		return false
 	reserve -= t
 	var r := rayon_arrosoir()
+	_eau_due += t
+	if _eau_due < r * 0.006 and reserve > 0.0:       # très grande zone : on verse quelques fois par seconde
+		return true
+	t = _eau_due
+	_eau_due = 0.0
+	var perce := _sait("perce")
+	var fond := _sait("fond")
 	var cases := Globe.autour(d, r)
 	for i in cases:
-		_mouiller(i, debit() * t * (1.0 - 0.4 * cases[i] / r))
+		var q: float = debit() * t * (1.0 - 0.4 * cases[i] / r)
+		if perce:
+			var b := bloc_de(i)
+			if terrain[b] == EPAISSE:
+				q /= 0.34
+			elif fond and terrain[b] == GLACE:
+				_changer_bloc(b, 0)
+		_mouiller(i, q)
 	return true
 
 func _mouiller(i: int, q: float) -> bool:
@@ -378,9 +463,9 @@ func _tic(dt: float) -> void:
 	for k in range(_part, _zones.size(), PARTS):
 		_arroser_zone(k, dt * PARTS)
 	for k in range(_part, drones.size(), PARTS):
-		_piloter(k, dt * PARTS)
+		_piloter(k, dt * PARTS * elan_machines())
 	for k in range(_part, forestiers.size(), PARTS):
-		_conduire(k, dt * PARTS)
+		_conduire(k, dt * PARTS * elan_machines())
 	_pousser(_part, dt * PARTS)
 	if _part == 0:
 		_grandir(dt * PARTS)
@@ -489,6 +574,8 @@ func refus_plante(e: int, d: Vector3, voisines := plantes) -> String:
 		return "il faut de l'herbe haute"
 	if Globe.distance(d, BASE) < 6.0:
 		return "trop près de la capsule"
+	if Globe.distance(d, lieu_garage()) < 7.0:
+		return "trop près du garage"
 	for k in rochers.size():
 		if casses[k] == 0 and d.dot(rochers[k]) > 0.999 and Globe.distance(d, rochers[k]) < 5.0:
 			return "trop près d'un rocher"
@@ -637,6 +724,7 @@ func sauver(ici: Vector3) -> Dictionary:
 		"seve": seve, "total": total_seve, "reserve": reserve, "niveaux": niveaux.duplicate(),
 		"releve": releve, "puits": puits.duplicate(), "plantes": plantes.duplicate(true), "arroseurs": arroseurs.duplicate(), "ici": ici,
 		"casses": casses, "balises": balises.duplicate(), "colonies": colonies.duplicate(), "decouvertes": decouvertes.duplicate(),
+		"modules": modules, "garage": garage, "achetes": achetes, "vehicule": vehicule,
 		"forestiers": forestiers.map(func(v): return v.poses),
 		"heure": Time.get_unix_time_from_system()}
 
@@ -671,6 +759,14 @@ func charger(d: Dictionary) -> float:
 	arroseurs.assign(d.arroseurs)
 	plantes.assign(d.get("plantes", []))
 	plantes_changees = true
+	modules = d.get("modules", 0)
+	garage = d.get("garage", false)
+	achetes = mini(d.get("achetes", 0), VEHICULES.size())
+	vehicule = mini(d.get("vehicule", -1), achetes - 1)
+	if not d.has("garage"):              # partie d'avant le garage : on dégage la place, plantes remboursées
+		for p in plantes.filter(func(x): return Globe.distance(x.d, lieu_garage()) < 7.0):
+			seve += PLANTES[p.e].cout
+			plantes.erase(p)
 	balises.assign(d.get("balises", []))
 	colonies.assign(d.get("colonies", []))
 	decouvertes = d.get("decouvertes", {})
