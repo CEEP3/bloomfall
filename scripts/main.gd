@@ -18,6 +18,16 @@ var force_jet := 0.0
 var arrosoir := Node3D.new()
 var atelier: Node3D
 var boutons_plantes: Array[Button] = []
+var btn_foret: Button
+var sons := Sons.new()
+var btn_sons: Button
+var btn_coin: Button                  # version à installer seulement
+var btn_agrandir: Button
+var coin_ecran := false              # petite fenêtre toujours visible, dans un coin
+var fenetre_avant := Rect2i()
+var mode_avant := 0
+var foret := false                    # la tablette plante par forêts entières
+var survol := -1                      # la plante dont le bouton est sous la souris
 var camera := Camera3D.new()
 var env := Environment.new()
 var soleil := DirectionalLight3D.new()
@@ -76,6 +86,7 @@ var effort := -1.0                   # secondes passées à casser ce rocher, -1
 func _ready() -> void:
 	demo = "capture" in OS.get_cmdline_user_args()
 	get_tree().auto_accept_quit = false
+	add_child(sons)
 	_ciel()
 	add_child(constructions)
 	pousse = _robot()
@@ -212,6 +223,21 @@ func _capturer() -> void:
 			for k in 300:
 				eco._tic(0.1)
 			ici = Globe.avancer(ici, Vector3(0.1, 0, 1), 16.0)
+		elif args[3] == "foret":
+			eco.total_seve = 1e7
+			ici = Globe.avancer(Economie.BASE, Vector3(-1, 0, 0.5).normalized(), 16.0)
+			for k in 7:
+				eco.seve = 1e12
+				eco.planter_foret([4, 2, 3, 1, 2, 3, 0][k], Globe.avancer(ici, Vector3(cos(k * 0.9), 0, sin(k * 0.9)), 17.0))
+			for k in 3:
+				eco.acheter("forestier")
+				eco.forestiers[k].ici = Globe.avancer(ici, Vector3(cos(k * 2.0), 0, sin(k * 2.0)), 5.0)
+			eco._grandir(500.0)
+			eco.seve = 5e5
+			foret = true
+			_basculer_tablette()
+		elif args[3] == "coin":
+			_basculer_coin()
 		elif args[3] == "epaisse":
 			for k in eco.terrain.size():
 				var d := Economie._centre_bloc(k)
@@ -252,7 +278,7 @@ func _capturer() -> void:
 	var petit := get_viewport().get_texture().get_image()
 	var somme := Color(0, 0, 0)
 	for k in 2000:
-		somme += petit.get_pixel(60 + (k * 37) % 800, 250 + (k * 53) % 380)
+		somme += petit.get_pixel((60 + (k * 37) % 800) % petit.get_width(), (250 + (k * 53) % 380) % petit.get_height())
 	print("COULEUR MOYENNE ", somme / 2000.0)
 	get_viewport().get_texture().get_image().save_png(args[1] if args.size() > 1 else "user://capture.png")
 	get_tree().quit()
@@ -510,6 +536,7 @@ func _atterrir(k: int) -> void:
 	t.tween_callback(func():
 		feu.queue_free()
 		planete.colonies_posees = maxi(planete.colonies_posees, k + 1))
+	sons.jouer("colons", -9.0)
 	var loin := int(Globe.distance(ici, d))
 	_message("Le Semeur : « L'air est respirable. Je réveille %s. » Une capsule se pose à %d m d'ici.
 (+10 %% de sève grâce à leur aide)" % ["les premiers colons" if k == 0 else "un nouveau groupe de colons", loin], 14.0)
@@ -551,6 +578,8 @@ func _travailler(dt: float) -> void:
 		effort = -1.0
 	if effort < 0.0:
 		return
+	if int(effort * 3.0) != int((effort + dt) * 3.0) or effort == 0.0:
+		sons.jouer("coup", -9.0)
 	effort += dt
 	planete.secouer_rocher(k, sin(effort * 38.0) * (0.4 + effort / Economie.DUREE_ROCHER))
 	if effort < Economie.DUREE_ROCHER:
@@ -561,6 +590,8 @@ func _travailler(dt: float) -> void:
 	effort = -1.0
 	planete.montrer_rochers()
 	_eclats(d)
+	sons.jouer("casse", -5.0)
+	sons.jouer("decouverte")
 	match r.quoi:
 		"source":
 			_poser(_puits(), d)
@@ -723,8 +754,12 @@ func _interface() -> void:
 	for id in Economie.SUR_PLACE:
 		_bouton_achat(a[1], id)
 		_serrer(boutons[id])
+	btn_foret = _bouton(a[1], "", _changer_foret)
+	_serrer(btn_foret)
 	for e in Economie.PLANTES.size():
 		var b := _bouton(a[1], "", _planter.bind(e))
+		b.mouse_entered.connect(func(): survol = e)
+		b.mouse_exited.connect(func(): survol = -1)
 		b.custom_minimum_size = Vector2(330, 54)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		boutons_plantes.append(b)
@@ -751,6 +786,21 @@ func _interface() -> void:
 	lbl_drones = _texte(gauche, 14, Color(1.0, 0.8, 0.45))
 	lbl_drones.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_bouton(gauche, "Voir la planète depuis l'espace", _ouvrir_espace)
+	var rangee := HBoxContainer.new()
+	gauche.add_child(rangee)
+	btn_sons = _bouton(rangee, "", _changer_sons)
+	btn_coin = _bouton(rangee, "Coin de l'écran", _basculer_coin)
+	btn_coin.visible = not OS.has_feature("web")
+	for b in [btn_sons, btn_coin]:
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	btn_agrandir = _bouton(ui, "Agrandir (Échap)", _basculer_coin)
+	btn_agrandir.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 14)
+	btn_agrandir.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	btn_agrandir.add_theme_font_size_override("font_size", 30)
+	btn_agrandir.visible = false
+	var reglages := ConfigFile.new()
+	if reglages.load("user://reglages.cfg") == OK:
+		sons.actifs = reglages.get_value("jeu", "sons", true)
 	btn_qualite = _bouton(gauche, "", _changer_qualite)
 	lbl_carte = _texte(gauche, 12, Color(1, 1, 1, 0.5))
 	lbl_carte.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -772,7 +822,7 @@ func _serrer(b: Button) -> void:
 		s.content_margin_bottom = 5
 
 func _basculer_tablette() -> void:
-	if espace:
+	if espace or coin_ecran:
 		return
 	get_tree().call_group("message", "queue_free")
 	qg.visible = false
@@ -783,6 +833,8 @@ func _pres_du_qg() -> bool:
 	return Globe.distance(ici, Economie.BASE) < Economie.PORTEE_QG
 
 func _basculer_qg() -> void:
+	if coin_ecran:
+		return
 	if espace:
 		_quitter_espace()
 		return
@@ -817,6 +869,39 @@ func _quitter_espace() -> void:
 		btn_retour.visible = false
 		repere_qg.visible = false
 		temps_ui = 1.0
+
+func _changer_sons() -> void:
+	sons.actifs = not sons.actifs
+	var reglages := ConfigFile.new()
+	reglages.set_value("jeu", "sons", sons.actifs)
+	reglages.save("user://reglages.cfg")
+	temps_ui = 1.0
+
+## Une petite fenêtre toujours visible en bas à droite : la planète verdit pendant qu'on fait autre chose.
+func _basculer_coin() -> void:
+	var f := get_window()
+	coin_ecran = not coin_ecran
+	if coin_ecran:
+		qg.visible = false
+		tablette.visible = false
+		mode_avant = f.mode
+		f.mode = Window.MODE_WINDOWED
+		fenetre_avant = Rect2i(f.position, f.size)
+		var libre := DisplayServer.screen_get_usable_rect(f.current_screen)
+		f.borderless = true
+		f.always_on_top = true
+		f.size = Vector2i(440, 250)
+		f.position = libre.end - f.size - Vector2i(12, 12)
+		Engine.max_fps = 30                  # discret aussi pour l'ordinateur
+	else:
+		f.always_on_top = false
+		f.borderless = false
+		f.size = fenetre_avant.size
+		f.position = fenetre_avant.position
+		f.mode = mode_avant as Window.Mode
+		Engine.max_fps = 0
+	btn_agrandir.visible = coin_ecran
+	temps_ui = 1.0
 
 ## Belle, moyenne ou légère. En « auto », le jeu baisse tout seul si l'ordinateur peine.
 func _changer_qualite() -> void:
@@ -862,7 +947,7 @@ func _surveiller_images(ecoule: float) -> void:
 	temps_images += ecoule
 	nb_images += 1
 	if temps_images > 6.0:
-		if qualite_auto and qualite > 0 and nb_images / temps_images < 42.0:
+		if qualite_auto and not coin_ecran and qualite > 0 and nb_images / temps_images < 42.0:
 			qualite -= 1
 			_appliquer_qualite()
 		temps_images = 0.0
@@ -872,8 +957,20 @@ func _pourcent(x: float) -> String:
 	return ("%.2f %%" % (x * 100.0)).replace(".", ",")
 
 func _planter(e: int) -> void:
-	if eco.planter(e, _ou_planter()):
-		temps_ui = 1.0
+	if foret:
+		if eco.planter_foret(e, _centre_foret(e)) > 0:
+			sons.jouer("foret")
+	elif eco.planter(e, _ou_planter()):
+		sons.jouer("plante")
+	temps_ui = 1.0
+
+func _changer_foret() -> void:
+	foret = not foret
+	temps_ui = 1.0
+
+## La forêt pousse devant Pousse, sans l'enfermer.
+func _centre_foret(e: int) -> Vector3:
+	return Globe.avancer(ici, regard, eco.rayon_foret(e) + 2.0)
 
 func _ou_planter() -> Vector3:
 	return Globe.avancer(ici, regard, 1.5 + Economie.PLANTES[2].ecart * 0.5)
@@ -883,6 +980,7 @@ func _acheter(id: String) -> void:
 		_message("Trop près de la capsule : éloigne-toi un peu avant de construire.", 4.0)
 		return
 	if eco.acheter(id, ici):
+		sons.jouer("achat")
 		if id == "puits":
 			_poser(_puits(), ici)
 		elif id == "balise":
@@ -932,7 +1030,8 @@ func _rafraichir_ui() -> void:
 	btn_qualite.text = "Graphismes : %s%s  ·  %d images/s" % ["auto, " if qualite_auto else "", NOMS_QUALITE[qualite], Engine.get_frames_per_second()]
 	lbl_carte.text = "Image : %.0f ms  ·  3D en %d x %d\nCarte : %s" % [Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
 		int(get_window().size.x * get_viewport().scaling_3d_scale), int(get_window().size.y * get_viewport().scaling_3d_scale), carte]
-	var libre: bool = not (tablette.visible or qg.visible or espace)
+	btn_sons.text = "Sons : oui" if sons.actifs else "Sons : non"
+	var libre: bool = not (tablette.visible or qg.visible or espace or coin_ecran)
 	bloc_eau.visible = libre and part < 0.995
 	jauge_eau.value = part
 	var source := eco.eau_proche(ici)
@@ -953,9 +1052,18 @@ func _rafraichir_ui() -> void:
 	if tablette.visible:
 		boutons["balise"].visible = eco.glace_proche(ici)
 		var ou := _ou_planter()
+		btn_foret.visible = eco.plante_connue(0)
+		btn_foret.text = "Planter : par forêt entière  (changer)" if foret else "Planter : une par une  (changer)"
 		for e in boutons_plantes.size():
 			boutons_plantes[e].visible = eco.plante_connue(e)
 			if not eco.plante_connue(e):
+				continue
+			if foret:
+				var places := eco.places_foret(e, _centre_foret(e)).size()
+				var prix := eco.cout_foret(e, places)
+				boutons_plantes[e].text = "Forêt : %s  ·  %s" % [Economie.PLANTES[e].nom.to_lower(), "pas de place" if places < 3 else _nombre(prix) + " de sève"]
+				boutons_plantes[e].text += "\n" + ("il faut un pré d'herbe haute, devant Pousse" if places < 3 else "%d d'un coup, +%s sève/s une fois adultes" % [places, _nombre(places * Economie.PLANTES[e].seve * eco.rendement())])
+				boutons_plantes[e].disabled = places < 3 or eco.seve < prix
 				continue
 			var refus := eco.refus_plante(e, ou)
 			var gain := "+%s sève/s une fois adulte" % _nombre(Economie.PLANTES[e].seve * eco.rendement())
@@ -984,6 +1092,8 @@ func _unhandled_key_input(e: InputEvent) -> void:
 					_basculer_qg()
 			KEY_ESCAPE:
 				_quitter_espace()
+				if coin_ecran:
+					_basculer_coin()
 				tablette.visible = false
 				qg.visible = false
 				temps_ui = 1.0
@@ -1083,10 +1193,13 @@ func _process(dt: float) -> void:
 	_travailler(dt)
 	var zone := _zone_arrosee()
 	var coule := arrose and eco.arroser(zone, dt)
+	sons.ambiance(1.0 if coule else 0.0, clampf(eco.planete_vivante() * 3.0, 0.0, 1.0), dt)
 	force_jet = move_toward(force_jet, 1.0 if coule or demo else 0.0, dt * 5.0)
 	planete.reactif = coule
 	if espace:
 		planete.cercle(ici, 0.0, Color.WHITE, 0.0)
+	elif tablette.visible and foret and survol >= 0:
+		planete.cercle(_centre_foret(survol), eco.rayon_foret(survol), Color(0.6, 1.0, 0.5), 0.9)
 	elif tablette.visible:
 		planete.cercle(ici, eco.portee_arroseur(), Color(1.0, 0.8, 0.4), 0.9)
 	else:

@@ -5,7 +5,7 @@
 extends SceneTree
 
 const DUREE := 2.0 * 3600.0
-const A_L_ETABLI := ["drone", "drone_jet", "drone_zone", "portee", "rendement", "rayon", "debit", "reservoir", "vitesse"]
+const A_L_ETABLI := ["forestier", "drone", "drone_jet", "drone_zone", "portee", "rendement", "rayon", "debit", "reservoir", "vitesse"]
 
 func _init() -> void:
 	var globe_ok := _verifier_globe()
@@ -73,7 +73,7 @@ func _init() -> void:
 			for e in [4, 3, 2, 1, 0]:
 				if eco.plante_connue(e) and eco.seve > eco.cout_plante(e) * 1.5 and eco.cout_plante(e) < eco.PLANTES[e].cout * 60.0:
 					var ou := Globe.avancer(ici, Globe.tangente(ici).rotated(ici, t), 12.0)
-					if eco.planter(e, ou):
+					if eco.planter_foret(e, ou) > 0 or eco.planter(e, ou):
 						break
 		t += pas
 		if t >= releve:

@@ -22,6 +22,7 @@ const AMELIORATIONS := {
 	"arroseur":  {"nom": "Poser un arroseur ici", "aide": "arrose tout seul autour de lui", "base": 90.0,  "facteur": 1.3, "max": 80},
 	"balise":    {"nom": "Poser une balise chaude", "aide": "fait fondre la glace autour",   "base": 2500.0, "facteur": 1.3, "max": 60},
 	"portee":    {"nom": "Arroseurs plus forts",  "aide": "tous les arroseurs vont plus loin", "base": 400.0, "facteur": 2.6, "max": 8},
+	"forestier": {"nom": "Robot forestier",       "aide": "plante des forêts tout seul",    "base": 25000.0, "facteur": 2.1, "max": 12},
 	"drone":     {"nom": "Construire un drone",   "aide": "arrose seul la cendre",          "base": 1500.0, "facteur": 1.36, "max": 40},
 	"drone_jet": {"nom": "Drones plus rapides",   "aide": "arrosent plus vite",             "base": 6000.0, "facteur": 2.3, "max": 10},
 	"drone_zone": {"nom": "Drones plus larges",   "aide": "arrosent une plus grande zone",  "base": 9000.0, "facteur": 2.8, "max": 6},
@@ -35,6 +36,10 @@ const PLANTES := [
 	{"nom": "Pommier",          "cout": 20000.0,  "facteur": 1.16, "seve": 32.0,  "duree": 260.0, "ecart": 6.0},
 	{"nom": "Grand chêne",      "cout": 160000.0, "facteur": 1.16, "seve": 200.0, "duree": 420.0, "ecart": 9.0},
 ]
+const FORET := 8                         # plantes posées d'un coup par « planter une forêt »
+const FORET_COMPTE := 3                  # combien font monter le prix (une forêt revient moins cher que 8 plantes)
+const PAR_FORESTIER := 60                # plantes qu'un robot forestier pose dans sa vie
+const TEMPS_FORESTIER := 22.0            # secondes pour planter, une fois sur place
 const PORTEE_DRONE := 200.0              # un drone ne s'éloigne pas plus d'un point d'eau : les puits lui ouvrent la route
 
 # Le terrain, par blocs de 4 x 4 cases (environ 7 m). Les freins naturels de la planète.
@@ -46,6 +51,7 @@ const NB_ROCHERS := 90
 const PORTEE_ROCHER := 7.0
 const PORTEE_BALISE := 20.0
 const DUREE_ROCHER := 4.0                # secondes pour casser un gros rocher
+const RAYON_VERT_MIN := 8.0
 const SEUIL_COLONS := 0.30               # les premiers colons se réveillent, puis d'autres tous les 5 %
 const MAX_COLONIES := 14
 
@@ -67,6 +73,7 @@ var niveaux := {}
 var puits: Array[Vector3] = []
 var arroseurs: Array[Vector3] = []
 var drones: Array[Dictionary] = []       # ici, but, travail (secondes déjà passées à arroser), etat
+var forestiers: Array[Dictionary] = []   # ici, but, travail, poses (plantes déjà posées), clairiere, e, etat
 var plantes: Array[Dictionary] = []      # e (espèce), d (direction), age
 var plantes_changees := true
 
@@ -128,6 +135,7 @@ func _mesure(id: String) -> String:
 		"debit": return ("jet x %.2f" % pow(1.25, niveaux.debit)).replace(".", ",")
 		"reservoir": return "%d s d'eau" % int(capacite())
 		"vitesse": return ("%.1f m/s" % vitesse()).replace(".", ",")
+		"forestier": return "%d plantes posées tout seul" % (niveaux.forestier * PAR_FORESTIER) if niveaux.forestier > 0 else "aucun"
 		"drone": return "%d drone%s" % [niveaux.drone, "s" if niveaux.drone > 1 else ""]
 		"drone_jet": return ("%.1f s par zone" % temps_drone()).replace(".", ",")
 		"drone_zone": return ("zone de %.1f m" % (rayon_drone() * 2.0)).replace(".", ",")
@@ -308,6 +316,7 @@ func acheter(id: String, ici := BASE) -> bool:
 		"balise":
 			balises.append(ici)
 			_degeler(ici)
+		"forestier": _nouveau_forestier()
 		"drone": _nouveau_drone()
 		"portee":
 			for k in arroseurs.size():
@@ -370,6 +379,8 @@ func _tic(dt: float) -> void:
 		_arroser_zone(k, dt * PARTS)
 	for k in range(_part, drones.size(), PARTS):
 		_piloter(k, dt * PARTS)
+	for k in range(_part, forestiers.size(), PARTS):
+		_conduire(k, dt * PARTS)
 	_pousser(_part, dt * PARTS)
 	if _part == 0:
 		_grandir(dt * PARTS)
@@ -473,7 +484,7 @@ func plante_connue(e: int) -> bool:
 	return total_seve >= PLANTES[e].cout * 0.4
 
 ## "" si on peut planter là, sinon la raison.
-func refus_plante(e: int, d: Vector3) -> String:
+func refus_plante(e: int, d: Vector3, voisines := plantes) -> String:
 	if vie[Globe.case_de(d)] < 0.9:
 		return "il faut de l'herbe haute"
 	if Globe.distance(d, BASE) < 6.0:
@@ -485,7 +496,7 @@ func refus_plante(e: int, d: Vector3) -> String:
 		if d.dot(c) > 0.999 and Globe.distance(d, c) < 8.0:
 			return "les colons vivent ici"
 	var limite := cos(0.5 * PLANTES[4].ecart * 2.0 / Globe.RAYON)
-	for p in plantes:
+	for p in voisines:
 		if d.dot(p.d) > limite and Globe.distance(d, p.d) < (PLANTES[e].ecart + PLANTES[p.e].ecart) * 0.5:
 			return "trop près d'une autre plante"
 	return ""
@@ -497,6 +508,100 @@ func planter(e: int, d: Vector3) -> bool:
 	plantes.append({"e": e, "d": d, "age": 0.0})
 	plantes_changees = true
 	return true
+
+# --- Forêts ---
+
+func rayon_foret(e: int) -> float: return PLANTES[e].ecart * 1.75 + 1.0
+
+func _voisines(d: Vector3, rayon: float) -> Array[Dictionary]:
+	var limite := cos(rayon / Globe.RAYON)
+	return plantes.filter(func(p): return d.dot(p.d) > limite)
+
+## Les places libres pour une forêt centrée en d : jusqu'à FORET directions.
+func places_foret(e: int, d: Vector3) -> Array[Vector3]:
+	var res: Array[Vector3] = []
+	var pres := _voisines(d, rayon_foret(e) + 12.0)
+	var t := Globe.tangente(d)
+	for k in 26:
+		var p := Globe.avancer(d, t.rotated(d, k * 2.39996), rayon_foret(e) * sqrt(k / 25.0))
+		if refus_plante(e, p, pres) == "":
+			res.append(p)
+			pres.append({"e": e, "d": p})
+			if res.size() == FORET:
+				break
+	return res
+
+func cout_foret(e: int, nombre: int) -> float:
+	return ceil(cout_plante(e) * nombre * 0.8)
+
+func planter_foret(e: int, d: Vector3) -> int:
+	var places := places_foret(e, d)
+	if places.size() < 3 or seve < cout_foret(e, places.size()):
+		return 0
+	seve -= cout_foret(e, places.size())
+	for k in places.size():
+		var p := {"e": e, "d": places[k], "age": -k * 0.6}      # elles sortent de terre l'une après l'autre
+		if k >= FORET_COMPTE:
+			p.cadeau = true
+		plantes.append(p)
+	plantes_changees = true
+	return places.size()
+
+func _nouveau_forestier(poses := 0) -> void:
+	forestiers.append({"ici": BASE, "but": Vector3.ZERO, "travail": 0.0, "poses": poses, "clairiere": Vector3.ZERO, "e": 0, "etat": "cherche"})
+
+## Le robot choisit une clairière, y plante une quinzaine d'arbres serrés, puis va en faire une autre.
+func _conduire(k: int, dt: float) -> void:
+	var v := forestiers[k]
+	if v.poses >= PAR_FORESTIER:
+		v.etat = "fini"
+		return
+	if v.but == Vector3.ZERO:
+		_choisir_plant(v, k)
+		if v.but == Vector3.ZERO:
+			v.etat = "cherche"
+			return
+	var reste := Globe.distance(v.ici, v.but)
+	if reste > 0.3:
+		v.etat = "roule"
+		v.ici = v.but if reste < 5.0 * dt else Globe.avancer(v.ici, v.but - v.ici * v.ici.dot(v.but), 5.0 * dt)
+		return
+	v.etat = "plante"
+	v.travail += dt
+	if v.travail >= TEMPS_FORESTIER:
+		_poser_plant(v)
+
+func _poser_plant(v: Dictionary) -> void:
+	if refus_plante(v.e, v.but, _voisines(v.but, 14.0)) == "":
+		plantes.append({"e": v.e, "d": v.but, "age": 0.0, "cadeau": true})
+		plantes_changees = true
+		v.poses += 1
+		if v.poses % 15 == 0:
+			v.clairiere = Vector3.ZERO
+	v.travail = 0.0
+	v.but = Vector3.ZERO
+
+func _choisir_plant(v: Dictionary, k: int) -> void:
+	_recherches += 1
+	var x := _recherches * 0.618 + k * 0.37
+	if v.clairiere == Vector3.ZERO:
+		var vert := RAYON_VERT_MIN + sqrt(cases_vertes() * 2.9 / PI)      # à peu près le rayon de la zone verte
+		var c := Globe.avancer(BASE, Vector3.RIGHT.rotated(BASE, x * 7.0), vert * sqrt(fposmod(x, 1.0)))
+		if vie[Globe.case_de(c)] > 0.95:
+			v.clairiere = c
+		return
+	var connues := range(PLANTES.size()).filter(func(e): return total_seve >= PLANTES[e].cout * 4.0)
+	v.e = connues[_recherches % connues.size()] if not connues.is_empty() else 0
+	var t := Globe.tangente(v.clairiere)
+	for n in 6:
+		var d := Globe.avancer(v.clairiere, t.rotated(v.clairiere, (x + n) * 2.4), 17.0 * sqrt(fposmod(x * 1.7 + n * 0.618, 1.0)))
+		if refus_plante(v.e, d, _voisines(d, 14.0)) == "":
+			v.but = d
+			return
+	v.rates = v.get("rates", 0) + 1
+	if v.rates > 8:                       # clairière pleine : on va voir ailleurs
+		v.rates = 0
+		v.clairiere = Vector3.ZERO
 
 func taille_plante(p: Dictionary) -> float:
 	return clampf(p.age / PLANTES[p.e].duree, 0.0, 1.0)
@@ -532,6 +637,7 @@ func sauver(ici: Vector3) -> Dictionary:
 		"seve": seve, "total": total_seve, "reserve": reserve, "niveaux": niveaux.duplicate(),
 		"releve": releve, "puits": puits.duplicate(), "plantes": plantes.duplicate(true), "arroseurs": arroseurs.duplicate(), "ici": ici,
 		"casses": casses, "balises": balises.duplicate(), "colonies": colonies.duplicate(), "decouvertes": decouvertes.duplicate(),
+		"forestiers": forestiers.map(func(v): return v.poses),
 		"heure": Time.get_unix_time_from_system()}
 
 ## Recharge une sauvegarde ; renvoie la sève gagnée pendant l'absence (12 h au plus).
@@ -585,6 +691,10 @@ func charger(d: Dictionary) -> float:
 	for k in niveaux.drone:
 		_nouveau_drone()
 		drones[k].ici = Globe.avancer(BASE, Vector3(cos(k * 2.4), 0, sin(k * 2.4)), 6.0 + k)
+	forestiers.clear()
+	var poses: Array = d.get("forestiers", [])
+	for k in niveaux.forestier:
+		_nouveau_forestier(poses[k] if k < poses.size() else 0)
 	_zones.clear()
 	for a in arroseurs:
 		_zones.append(_zone(a))
@@ -606,6 +716,18 @@ func rattraper(secondes: float) -> float:
 					drones[k].ici = but
 					for i in Globe.autour(but, rayon_drone()):
 						_mouiller(i, 1.0)
+	# Les forestiers aussi continuent leur travail.
+	if absence > 60.0:
+		for k in forestiers.size():
+			var v := forestiers[k]
+			for n in mini(int(absence / (TEMPS_FORESTIER + 6.0)), PAR_FORESTIER * 2):
+				if v.poses >= PAR_FORESTIER:
+					break
+				if v.but == Vector3.ZERO:
+					_choisir_plant(v, k)
+				if v.but != Vector3.ZERO:
+					v.ici = v.but
+					_poser_plant(v)
 	# La végétation pousse par grands pas, puis tout est stable : calcul direct.
 	var t := 0.0
 	while t < absence and t < 1200.0 and not (_calme() and t > 500.0):

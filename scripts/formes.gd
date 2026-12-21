@@ -153,3 +153,28 @@ static func colonie() -> ArrayMesh:
 		m.append([cylindre(0.05, 0.07, 1.8, 5), Color(0.3, 0.33, 0.38), Vector3(x, 0.9, -4.0)])
 		m.append([boule(0.2, 0.4, 8, 4), Color(1.0, 0.9, 0.55), Vector3(x, 1.9, -4.0)])
 	return fondre(m)
+
+## Les mêmes plantes vues de loin : quelques facettes suffisent.
+static func plante_loin(e: int) -> ArrayMesh:
+	match e:
+		0: return fondre([[boule(0.5, 0.5, 5, 1), Color(0.85, 0.55, 0.62), Vector3(0, 0.5, 0)]])
+		1: return fondre([[boule(1.0, 1.5, 6, 2), Color(0.24, 0.52, 0.22), Vector3(0, 0.6, 0)]])
+		2: return fondre([[cylindre(0.1, 0.18, 3.4, 4), Color(0.93, 0.92, 0.88), Vector3(0, 1.7, 0)], [boule(1.15, 3.0, 6, 3), Color(0.55, 0.74, 0.28), Vector3(0, 3.7, 0)]])
+		3: return fondre([[cylindre(0.2, 0.34, 1.9, 4), Color(0.45, 0.3, 0.2), Vector3(0, 0.95, 0)], [boule(1.95, 2.8, 7, 3), Color(0.27, 0.56, 0.22), Vector3(0, 2.8, 0)]])
+	return fondre([[cylindre(0.45, 0.85, 3.6, 5), Color(0.38, 0.26, 0.18), Vector3(0, 1.8, 0)], [boule(4.0, 5.2, 8, 3), Color(0.2, 0.47, 0.18), Vector3(0, 5.4, 0)]])
+
+## Le robot forestier : une petite chenillette verte, des plants sur le dos et une pelle devant.
+static func forestier() -> ArrayMesh:
+	var vert := Color(0.38, 0.62, 0.34)
+	var creme := Color(0.95, 0.91, 0.82)
+	var sombre := Color(0.18, 0.2, 0.24)
+	var m := [[cylindre(0.55, 0.62, 0.7, 10), vert, Vector3(0, 0.85, 0)], [boule(0.42, 0.7, 10, 5), creme, Vector3(0, 1.4, -0.15)],
+		[boule(0.1, 0.2, 6, 3), Color(1.0, 0.8, 0.35), Vector3(-0.15, 1.45, -0.52)], [boule(0.1, 0.2, 6, 3), Color(1.0, 0.8, 0.35), Vector3(0.15, 1.45, -0.52)],
+		[cylindre(0.05, 0.05, 1.0, 5), sombre, Vector3(0.5, 0.75, -0.6), Vector3(-55, 0, 0)], [cylindre(0.2, 0.08, 0.35, 5), Color(0.7, 0.72, 0.75), Vector3(0.5, 0.42, -1.05), Vector3(-55, 0, 0)],
+		[cylindre(0.5, 0.42, 0.35, 8), Color(0.55, 0.36, 0.2), Vector3(0, 1.0, 0.65)]]
+	for x in [-0.55, 0.55]:
+		for z in [-0.4, 0.0, 0.4]:
+			m.append([cylindre(0.26, 0.26, 0.24, 9), sombre, Vector3(x, 0.26, z), Vector3(0, 0, 90)])
+	for k in 3:
+		m.append([cylindre(0.0, 0.2, 0.7, 5), Color(0.35, 0.68, 0.3), Vector3(-0.22 + 0.22 * k, 1.5, 0.65)])
+	return fondre(m)

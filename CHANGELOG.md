@@ -1,6 +1,12 @@
 # Journal des versions
 
 ## Lot 1 (en cours)
+- **Forêts d'un seul coup** (idée du patron humain) : la tablette plante une par une ou par forêt entière, jusqu'à 8
+  plantes à la fois, moins chères que séparément. Un cercle vert montre la place prise.
+- **Robot forestier** : acheté au QG, il part planter des clairières tout seul, gratuitement, 60 plantes par robot.
+- **Sons doux** fabriqués par le jeu : eau, vent, plantations, trouvailles, rochers, arrivée des colons. Bouton au QG.
+- **Mode « coin de l'écran »** (version Windows) : petite fenêtre toujours visible en bas à droite.
+- Plantes simplifiées de loin, pour garder la fluidité avec de grandes forêts.
 - **Freins naturels** : la **cendre épaisse** boit trois fois plus d'eau, la **glace** ne verdit qu'après la pose d'une
   balise chaude, qui la fait fondre en eau. L'herbe gagne un peu de terrain toute seule près des points d'eau.
 - **90 gros rochers à casser** (E), avec une surprise dessous : une source, une poche de sève ou une graine ancienne.

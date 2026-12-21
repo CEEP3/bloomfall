@@ -31,7 +31,10 @@ var _mats_herbe: Array[ShaderMaterial] = []
 var _mats_fleur: Array[ShaderMaterial] = []
 var _carres := {}                    # numéro du carré : ses deux nœuds
 var _voulus: Array = []              # carrés visibles, du plus proche au plus lointain
-var _especes: Array[MultiMesh] = []
+var _especes: Array[MultiMesh] = []  # plantes proches, détaillées
+var _lointaines: Array[MultiMesh] = [] # les mêmes, simplifiées et sans ombre
+var _forestiers := MultiMesh.new()
+var _roules: Array[Vector3] = []
 var _attente_plantes := 0.0
 var _drones := MultiMesh.new()
 var _jets := MultiMesh.new()         # le cône d'eau sous chaque drone
@@ -63,6 +66,9 @@ func preparer(e: Economie) -> void:
 		mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER   # un arbre devant la caméra s'efface
 		mat.distance_fade_min_distance = 5.0
 		mat.distance_fade_max_distance = 12.0
+	for espece in Economie.PLANTES.size():
+		_lointaines.append(_groupe(Formes.plante_loin(espece), 64, false))
+	_forestiers = _groupe(Formes.forestier(), 12, true)
 	_faire_drones()
 	_gros = _groupe(Formes.rocher(), Economie.NB_ROCHERS, true)
 	_colons = _groupe(Formes.colon(), Economie.MAX_COLONIES * COLONS_PAR_COLONIE, true)
@@ -313,6 +319,27 @@ func animer_drones(dt: float) -> void:
 			jets += 1
 	_jets.visible_instance_count = jets
 
+func _animer_forestiers(dt: float) -> void:
+	var n := eco.forestiers.size()
+	var temps := Time.get_ticks_msec() / 1000.0
+	while _roules.size() < n:
+		_roules.append(eco.forestiers[_roules.size()].ici)
+	_forestiers.visible_instance_count = n
+	for k in n:
+		var v := eco.forestiers[k]
+		var reste := Globe.distance(_roules[k], v.ici)
+		if reste > 0.03:
+			var vers: Vector3 = v.ici - _roules[k] * _roules[k].dot(v.ici)
+			v.cap = vers.normalized()
+			_roules[k] = Globe.avancer(_roules[k], vers, minf(reste, maxf(5.5, reste) * dt))
+		var d := _roules[k]
+		var cap: Vector3 = v.get("cap", Globe.tangente(d))
+		cap = (cap - d * cap.dot(d)).normalized()
+		var b := Basis(cap.cross(d), d, -cap)
+		if v.etat == "plante":               # il se penche pour creuser
+			b = b.rotated(b.x, -0.16 - 0.12 * sin(temps * 5.0 + k))
+		_forestiers.set_instance_transform(k, Transform3D(b, Globe.point(d)))
+
 ## Les plantes : replacées seulement quand l'une d'elles grandit ou vient d'être plantée.
 func _montrer_plantes(dt: float) -> void:
 	_attente_plantes += dt
@@ -321,27 +348,44 @@ func _montrer_plantes(dt: float) -> void:
 	_attente_plantes = 0.0
 	eco.plantes_changees = false
 	var nb := [0, 0, 0, 0, 0]
+	var nl := [0, 0, 0, 0, 0]
 	var vues: Array[int] = []            # seulement celles des environs (toutes, vu de l'espace)
 	for k in eco.plantes.size():
 		if _centre == Vector3.ZERO or eco.plantes[k].d.dot(_centre) > 0.90:
 			vues.append(k)
-			nb[eco.plantes[k].e] += 1
+			if _pres(k):
+				nb[eco.plantes[k].e] += 1
+			else:
+				nl[eco.plantes[k].e] += 1
 	for e in nb.size():
 		if nb[e] > _especes[e].instance_count:
 			_especes[e].instance_count = nb[e] * 2
 		_especes[e].visible_instance_count = nb[e]
+		if nl[e] > _lointaines[e].instance_count:
+			_lointaines[e].instance_count = nl[e] * 2
+		_lointaines[e].visible_instance_count = nl[e]
 	nb.fill(0)
+	nl.fill(0)
 	for k in vues:
 		var p := eco.plantes[k]
 		var t := 0.12 + 0.88 * smoothstep(0.0, 1.0, eco.taille_plante(p))
 		t *= 0.85 + 0.3 * fposmod(k * 0.618, 1.0)
-		_especes[p.e].set_instance_transform(nb[p.e], Transform3D(repere(p.d, k * 1.7).scaled_local(Vector3.ONE * t), Globe.point(p.d) - p.d * 0.05))
-		nb[p.e] += 1
+		var pose := Transform3D(repere(p.d, k * 1.7).scaled_local(Vector3.ONE * t), Globe.point(p.d) - p.d * 0.05)
+		if _pres(k):
+			_especes[p.e].set_instance_transform(nb[p.e], pose)
+			nb[p.e] += 1
+		else:
+			_lointaines[p.e].set_instance_transform(nl[p.e], pose)
+			nl[p.e] += 1
+
+func _pres(k: int) -> bool:
+	return _centre != Vector3.ZERO and eco.plantes[k].d.dot(_centre) > 0.9918   # à moins de 38 m
 
 ## Appelé à chaque image : au plus un carré d'herbe préparé à la fois, pour ne jamais bloquer le jeu.
 func actualiser(ici: Vector3, pres: bool, dt: float) -> void:
 	_montrer_plantes(dt)
 	animer_drones(dt)
+	_animer_forestiers(dt)
 	_animer_colons()
 	for f in 6:
 		if eco.terrain_change[f]:
