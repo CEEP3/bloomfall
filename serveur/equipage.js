@@ -106,7 +106,7 @@ function relayer(s, paquet) {
 
 const serveur = new WebSocketServer({ port: PORT, host: process.env.HOTE || '127.0.0.1', maxPayload: 12_000_000 });
 serveur.on('connection', (s, req) => {
-  const adresse = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress).split(',')[0].trim();
+  const adresse = String(req.headers['x-real-ip'] || req.headers['x-forwarded-for'] || req.socket.remoteAddress).split(',')[0].trim();
   const n = (adresses.get(adresse) || 0) + 1;
   if (n > MAX_PAR_ADRESSE) return s.close(1013, 'trop');
   adresses.set(adresse, n);
