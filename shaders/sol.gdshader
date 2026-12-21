@@ -9,11 +9,11 @@ uniform float rayon = 0.0;              // le cercle dessiné au sol (0 = aucun)
 uniform vec3 couleur_cercle : source_color = vec3(0.55, 0.85, 1.0);
 uniform float force_cercle = 0.4;
 varying vec3 lieu;
-uniform vec3 cendre : source_color = vec3(0.45, 0.43, 0.42);
+uniform vec3 cendre : source_color = vec3(0.44, 0.40, 0.37);
 uniform vec3 cendre2 : source_color = vec3(0.31, 0.30, 0.31);
 uniform vec3 terre : source_color = vec3(0.33, 0.23, 0.15);
-uniform vec3 herbe : source_color = vec3(0.27, 0.46, 0.19);
-uniform vec3 herbe2 : source_color = vec3(0.40, 0.57, 0.24);
+uniform vec3 herbe : source_color = vec3(0.20, 0.37, 0.14);
+uniform vec3 herbe2 : source_color = vec3(0.31, 0.47, 0.18);
 
 void vertex() { lieu = VERTEX; }
 

@@ -34,6 +34,12 @@ var soleil := DirectionalLight3D.new()
 var etoiles: MultiMeshInstance3D
 var air: ShaderMaterial
 var halo := MeshInstance3D.new()
+var voute := MeshInstance3D.new()    # le ciel, vu du sol
+var mat_ciel := ShaderMaterial.new()
+var poussiere := MultiMeshInstance3D.new()
+var mat_poussiere := ShaderMaterial.new()
+var boussole := Vector3(0.6, 0.5, 0.62)
+var inclinaison := 52.0              # la vue penche plus ou moins vers l'horizon (degrés)
 var constructions := Node3D.new()
 
 var ici := Globe.avancer(Economie.BASE, Vector3.BACK, 7.0)   # où se trouve Pousse
@@ -76,6 +82,7 @@ var boutons := {}
 var temps_sauve := 0.0
 var temps_ui := 1.0
 var demo := false
+var vie_montree := -1.0              # captures : force la couleur du ciel
 var derniere_image := 0
 var fleche: Polygon2D
 var btn_rocher: Button
@@ -99,6 +106,7 @@ func _ready() -> void:
 		_charger()
 	add_child(planete)
 	planete.preparer(eco)
+	mat_ciel.set_shader_parameter("grain", planete._grain)
 	atelier = _atelier()
 	_poser(atelier, Globe.avancer(Economie.BASE, Vector3(-0.9, 0, -0.5).normalized(), 10.0), 0.9)
 	for p in eco.puits:
@@ -238,6 +246,9 @@ func _capturer() -> void:
 			_basculer_tablette()
 		elif args[3] == "coin":
 			_basculer_coin()
+		elif args[3].begins_with("vue"):      # vue0 = planète morte, vue1 = vivante, à hauteur d'horizon
+			inclinaison = 76.0
+			vie_montree = float(args[3].substr(3))
 		elif args[3] == "epaisse":
 			for k in eco.terrain.size():
 				var d := Economie._centre_bloc(k)
@@ -314,7 +325,7 @@ func _ciel() -> void:
 	env.background_mode = Environment.BG_COLOR
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.ambient_light_color = Color(0.62, 0.68, 0.82)
-	env.ambient_light_energy = 0.4
+	env.ambient_light_energy = 0.42
 	env.fog_enabled = true
 	env.fog_sky_affect = 0.0
 	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
@@ -361,6 +372,32 @@ func _ciel() -> void:
 	halo.mesh = b
 	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(halo)
+	var dome := SphereMesh.new()
+	dome.radius = 395.0
+	dome.height = 790.0
+	dome.radial_segments = 24
+	dome.rings = 12
+	mat_ciel.shader = preload("res://shaders/ciel.gdshader")
+	voute.mesh = dome
+	voute.material_override = mat_ciel
+	voute.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(voute)
+	var grains := MultiMesh.new()
+	grains.transform_format = MultiMesh.TRANSFORM_3D
+	grains.use_custom_data = true
+	var carre := QuadMesh.new()
+	carre.size = Vector2.ONE * 2.0
+	grains.mesh = carre
+	grains.instance_count = 160
+	for i in grains.instance_count:
+		grains.set_instance_transform(i, Transform3D.IDENTITY)
+		grains.set_instance_custom_data(i, Color(alea.randf(), alea.randf(), alea.randf(), alea.randf()))
+	mat_poussiere.shader = preload("res://shaders/poussiere.gdshader")
+	poussiere.multimesh = grains
+	poussiere.material_override = mat_poussiere
+	poussiere.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	poussiere.custom_aabb = AABB(Vector3.ONE * -400.0, Vector3.ONE * 800.0)
+	add_child(poussiere)
 
 func _matiere(c: Color, rugueux := 0.8, brille := 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -433,7 +470,10 @@ func _robot() -> Node3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_custom_data = true
-	mm.mesh = _cyl(0.014, 0.034, 0.17, 5)
+	var goutte := Formes.cylindre(0.014, 0.034, 0.17, 3)
+	goutte.cap_top = false
+	goutte.cap_bottom = false
+	mm.mesh = goutte
 	mm.instance_count = 420
 	for k in mm.instance_count:
 		var a := k * 2.39996
@@ -805,7 +845,7 @@ func _interface() -> void:
 	lbl_carte = _texte(gauche, 12, Color(1, 1, 1, 0.5))
 	lbl_carte.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var aide := _texte(gauche, 12, Color(1, 1, 1, 0.5))
-	aide.text = "Clic maintenu ou ZQSD + Espace : arroser\nClic droit : tourner la vue  ·  Molette : s'éloigner"
+	aide.text = "Clic maintenu ou ZQSD + Espace : arroser\nClic droit : tourner et pencher la vue  ·  Molette : s'éloigner"
 	var etabli := GridContainer.new()
 	etabli.columns = 2
 	cotes.add_child(etabli)
@@ -1111,6 +1151,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			_tourner_planete(elan)
 	elif e is InputEventMouseMotion and tourne:
 		avant = avant.rotated(ici, -e.relative.x * 0.006).normalized()
+		inclinaison = clampf(inclinaison - e.relative.y * 0.15, 22.0, 79.0)
 	elif e is InputEventMagnifyGesture:
 		zoom_voulu = _borner(zoom_voulu / e.factor)
 
@@ -1247,7 +1288,7 @@ func _placer_pousse(marche: bool) -> void:
 func _placer_camera(dt: float) -> void:
 	zoom = lerpf(zoom, zoom_voulu, minf(1.0, dt * 6.0))
 	var recul := smoothstep(60.0, 600.0, zoom)          # 0 = près du sol, 1 = depuis l'espace
-	var penche := lerpf(deg_to_rad(52.0), 0.0, recul)
+	var penche := lerpf(deg_to_rad(inclinaison), 0.0, recul)
 	var p := Globe.point(ici)
 	# Au sol : au-dessus de Pousse. Dans l'espace : en face du point choisi, la planète au centre.
 	var haut := avant
@@ -1258,10 +1299,14 @@ func _placer_camera(dt: float) -> void:
 		haut = (haut - cote * haut.dot(cote)).normalized() if haut.cross(cote).length() > 0.01 else Globe.tangente(cote)
 		camera.look_at_from_position(p.lerp(Vector3.ZERO, part) + (cote * cos(penche) - haut * sin(penche)) * (zoom + Globe.RAYON * part), p.lerp(Vector3.ZERO, part), haut)
 	else:
-		camera.look_at_from_position(p + (ici * cos(penche) - avant * sin(penche)) * zoom, p + ici, avant)
+		var oeil := p + (ici * cos(penche) - avant * sin(penche)) * zoom
+		var sol := Globe.point(oeil.normalized()).length() + 1.6      # jamais sous une colline
+		if oeil.length() < sol:
+			oeil = oeil.normalized() * sol
+		camera.look_at_from_position(oeil, p + ici * lerpf(1.0, 2.6, smoothstep(60.0, 79.0, inclinaison)), avant)
 	# Le soleil accompagne la vue : l'endroit où l'on joue est toujours éclairé.
 	var droite := avant.cross(ici)
-	var lumiere := (ici * 1.0 + droite * 0.75 + avant * 0.35).normalized()
+	var lumiere := (ici * 1.0 + droite * 0.7 - avant * 0.4).normalized()   # par-dessus l'épaule : on voit le côté éclairé
 	if espace:
 		lumiere = (camera.basis.z + camera.basis.x * 0.75 + camera.basis.y * 0.35).normalized()
 		haut = camera.basis.y
@@ -1269,9 +1314,24 @@ func _placer_camera(dt: float) -> void:
 	soleil.directional_shadow_max_distance = clampf(zoom * 2.2, 40.0, 110.0)
 	soleil.shadow_enabled = zoom < 220.0 and qualite > 0
 	# Sans ombres, le moteur additionne la lumière autrement et l'image serait plus sombre : on compense.
-	soleil.light_energy = 0.85 * (1.0 if soleil.shadow_enabled else (1.5 if zoom > 220.0 else soleil_sans_ombre))
-	var v := clampf(eco.planete_vivante() * 3.0, 0.0, 1.0)
-	var ciel := Color(0.55, 0.53, 0.52).lerp(Color(0.5, 0.74, 0.95), v)
+	soleil.light_energy = 0.74 * (1.0 if soleil.shadow_enabled else (1.5 if zoom > 220.0 else soleil_sans_ombre))
+	var v := vie_montree if vie_montree >= 0.0 else clampf(eco.planete_vivante() * 3.0, 0.0, 1.0)
+	var ciel := Color(0.62, 0.55, 0.50).lerp(Color(0.66, 0.82, 0.93), v)
+	voute.visible = zoom < 95.0
+	poussiere.visible = zoom < 60.0 and qualite > 0
+	if voute.visible:
+		boussole = (boussole - ici * boussole.dot(ici)).normalized()   # les nuages ne tournent pas avec la vue
+		var fixe := Basis(boussole, ici, boussole.cross(ici))
+		voute.transform = Transform3D(fixe, camera.position)
+		mat_ciel.set_shader_parameter("soleil", fixe.inverse() * lumiere)
+		mat_ciel.set_shader_parameter("horizon", ciel)
+		mat_ciel.set_shader_parameter("zenith", Color(0.36, 0.33, 0.34).lerp(Color(0.22, 0.48, 0.82), v))
+		mat_ciel.set_shader_parameter("nuage", Color(0.50, 0.45, 0.43).lerp(Color(1.0, 0.99, 0.97), v))
+		mat_ciel.set_shader_parameter("vivant", v)
+		mat_ciel.set_shader_parameter("efface", smoothstep(60.0, 92.0, zoom))
+		mat_poussiere.set_shader_parameter("centre", p + ici * 4.0)
+		mat_poussiere.set_shader_parameter("haut", ici)
+		mat_poussiere.set_shader_parameter("vivant", v)
 	env.background_color = ciel.lerp(Color(0.015, 0.02, 0.045), smoothstep(90.0, 420.0, zoom))
 	env.fog_light_color = ciel
 	env.fog_density = lerpf(0.0075, 0.0025, v) * (1.0 - smoothstep(50.0, 260.0, zoom))

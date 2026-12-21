@@ -8,8 +8,10 @@ const CARRE := 8                     # l'herbe est posée par carrés de 8 x 8 c
 const BRINS := 9
 const FLEURS_PAR_CARRE := 9
 const COLONS_PAR_COLONIE := 4
+const VENTS := [0.06, 0.03, 0.10, 0.07, 0.09]        # par espèce : balancement dans le vent
+const SOMMETS := [0.8, 1.4, 5.0, 4.0, 7.5]
 const MEMOIRE := 140                 # carrés gardés au plus
-const VERTS := [Color(0.36, 0.58, 0.23), Color(0.43, 0.65, 0.26), Color(0.53, 0.72, 0.31)]
+const VERTS := [Color(0.27, 0.50, 0.19), Color(0.35, 0.58, 0.21), Color(0.47, 0.65, 0.26)]
 const FLEURS := [Color(0.98, 0.85, 0.35), Color(0.95, 0.55, 0.62), Color(0.93, 0.93, 0.98), Color(0.66, 0.56, 0.95)]
 
 var eco: Economie
@@ -62,15 +64,14 @@ func preparer(e: Economie) -> void:
 	_faire_rochers()
 	for espece in Economie.PLANTES.size():
 		_especes.append(_groupe(Formes.plante(espece), 64, true))
-		var mat: StandardMaterial3D = _especes[espece].mesh.surface_get_material(0)
-		mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER   # un arbre devant la caméra s'efface
-		mat.distance_fade_min_distance = 5.0
-		mat.distance_fade_max_distance = 12.0
+		_especes[espece].mesh.surface_set_material(0, Formes.facettes(VENTS[espece], SOMMETS[espece], true))
 	for espece in Economie.PLANTES.size():
 		_lointaines.append(_groupe(Formes.plante_loin(espece), 64, false))
+		_lointaines[espece].mesh.surface_set_material(0, Formes.facettes(0.0, SOMMETS[espece]))
 	_forestiers = _groupe(Formes.forestier(), 12, true)
 	_faire_drones()
 	_gros = _groupe(Formes.rocher(), Economie.NB_ROCHERS, true)
+	_gros.mesh.surface_set_material(0, Formes.facettes(0.0, 3.2))
 	_colons = _groupe(Formes.colon(), Economie.MAX_COLONIES * COLONS_PAR_COLONIE, true)
 
 func _image(f: int) -> Image:
@@ -192,10 +193,14 @@ func _faire_face(f: int) -> void:
 func _faire_herbe() -> void:
 	var s := SurfaceTool.new()
 	s.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for v in [Vector3(-0.09, 0, 0), Vector3(0.03, 0.8, 0.05), Vector3(0.09, 0, 0),
-			Vector3(0, 0, -0.09), Vector3(-0.04, 0.62, 0.0), Vector3(0, 0, 0.09)]:
-		s.set_normal(Vector3.UP)
-		s.add_vertex(v)
+	for k in 4:                      # une touffe : quatre lames fines qui s'écartent
+		var a := k * 1.7
+		var cote := Vector3(cos(a + 1.57), 0, sin(a + 1.57)) * 0.055
+		var pied := Vector3(cos(a), 0, sin(a)) * 0.10
+		var pointe := Vector3(cos(a), 0, sin(a)) * (0.24 + 0.05 * k) + Vector3(0, 0.80 - 0.11 * k, 0)
+		for v in [pied - cote, pointe, pied + cote]:
+			s.set_normal(Vector3.UP)
+			s.add_vertex(v)
 	_brin = s.commit()
 	var f := SurfaceTool.new()
 	f.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -218,16 +223,8 @@ func _matiere(face: int, seuil: float) -> ShaderMaterial:
 
 ## Les rochers sont groupés par région : seules les régions en vue sont dessinées.
 func _faire_rochers() -> void:
-	var r := SphereMesh.new()
-	r.radius = 1.0
-	r.height = 1.5
-	r.radial_segments = 6
-	r.rings = 2
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.36, 0.35, 0.37)
-	mat.roughness = 1.0
-	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	r.material = mat
+	var r := Formes.fondre([[Formes.boule(1.0, 1.5, 6, 2), Color(0.40, 0.38, 0.39), Vector3.ZERO, Vector3.ZERO, 0.18]])
+	r.surface_set_material(0, Formes.facettes(0.0, 0.7))
 	var regions := {}
 	var alea := RandomNumberGenerator.new()
 	alea.seed = 77

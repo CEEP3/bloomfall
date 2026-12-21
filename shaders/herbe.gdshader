@@ -17,6 +17,6 @@ void vertex() {
 	VERTEX.x += sin(TIME * 1.8 + phase) * 0.13 * t * t * pousse;
 	VERTEX.z += cos(TIME * 1.3 + phase * 1.4) * 0.09 * t * t * pousse;
 	debout = normalize((MODELVIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-	teinte = COLOR.rgb * mix(0.75, 1.35, t);
+	teinte = COLOR.rgb * mix(0.62, 1.45, t);
 }
 void fragment() { NORMAL = debout; ALBEDO = teinte; ROUGHNESS = 1.0; }

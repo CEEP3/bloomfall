@@ -1,6 +1,11 @@
 # Journal des versions
 
 ## Lot 1 (en cours)
+- **Nouveaux graphismes** : ciel avec nuages qui dérivent (couvert et brun sur la planète morte, bleu quand elle revit),
+  herbe en touffes fines, arbres et rochers à facettes qui bougent au vent, couleurs plus naturelles, soleil par-dessus
+  l'épaule, cendre qui tombe puis pollen doré.
+- **La vue se penche** : clic droit et souris vers le haut ou le bas, jusqu'à voir l'horizon et le ciel.
+- Affichage plus léger malgré tout : 144 000 → 127 000 triangles dans la scène de test.
 - **Forêts d'un seul coup** (idée du patron humain) : la tablette plante une par une ou par forêt entière, jusqu'à 8
   plantes à la fois, moins chères que séparément. Un cercle vert montre la place prise.
 - **Robot forestier** : acheté au QG, il part planter des clairières tout seul, gratuitement, 60 plantes par robot.
