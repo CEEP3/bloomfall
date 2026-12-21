@@ -6,10 +6,15 @@ extends Node3D
 
 const COUCHE := 1 << 19                  # seule cette couche est dessinée quand on est dedans
 const RAYONS := [4.7, 5.7, 6.7]
-const VITESSE := 4.2
-const PRES := 1.35
+var allure := 4.2
+var pres := 1.35
+var centre := 1.45                       # rayon de ce qui occupe le milieu
+var ecart := 1.15                        # Pousse se décale pour laisser voir l'objet
+var solides := {"etabli": 1.15, "villages": 1.15, "plan": 1.15, "radio": 1.15, "espace": 0.8}
+var gros_titre := 0.0040
+var petit_titre := 0.0028
 ## id : nom affiché, angle (degrés, 270 = au fond), distance au mur, hauteur de l'étiquette
-const MEUBLES := {
+var meubles := {
 	"planete": ["La planète", 90.0, 0.0, 3.1],
 	"etabli": ["Améliorations", 2.0, 0.75, 2.75],
 	"villages": ["Les villages", 172.0, 1.35, 1.75],
@@ -42,8 +47,8 @@ var _mat: ShaderMaterial
 
 func rayon() -> float: return RAYONS[clampi(niveau / 2, 0, 2)]
 
-func preparer(planete: Planete) -> void:
-	position = Vector3(0, -2600, 0)
+## Ce que toutes les pièces ont en commun : Pousse, la lumière, les étiquettes.
+func _ambiance() -> void:
 	_mat = Nature.batisse_proche().duplicate()
 	_mat.set_shader_parameter("nuit", 0.55)
 	add_child(pousse)
@@ -62,6 +67,16 @@ func preparer(planete: Planete) -> void:
 	_soleil.directional_shadow_max_distance = 26.0
 	_soleil.light_cull_mask = COUCHE
 	add_child(_soleil)
+	for id in meubles:
+		var t := Label3D.new()
+		_ecrire(t, petit_titre, Color.WHITE)
+		t.text = meubles[id][0]
+		add_child(t)
+		etiquettes[id] = t
+
+func preparer(planete: Planete) -> void:
+	position = Vector3(0, -2600, 0)
+	_ambiance()
 	for f in [[Vector3(0, 1.9, 0), Color(0.40, 1.0, 0.90), 4.2], [Vector3(3.4, 2.5, 0.6), Color(1.0, 0.74, 0.42), 4.5], [Vector3(-3.4, 2.5, 0.2), Color(1.0, 0.74, 0.42), 4.5]]:
 		var l := OmniLight3D.new()
 		l.position = f[0]
@@ -111,12 +126,6 @@ func preparer(planete: Planete) -> void:
 	_ecrire(pourcent, 0.0052, Color(0.62, 1.0, 0.86))
 	pourcent.position = Vector3(0, 3.02, 0)
 	add_child(pourcent)
-	for id in MEUBLES:
-		var t := Label3D.new()
-		_ecrire(t, 0.0030, Color.WHITE)
-		t.text = MEUBLES[id][0]
-		add_child(t)
-		etiquettes[id] = t
 	_espace.shader = preload("res://shaders/espace.gdshader")
 
 func _ecrire(l: Label3D, taille: float, c: Color) -> void:
@@ -130,8 +139,8 @@ func _ecrire(l: Label3D, taille: float, c: Color) -> void:
 
 ## Là où l'objet est posé, et là où Pousse se tient devant.
 func _place(id: String) -> Vector3:
-	var g := deg_to_rad(MEUBLES[id][1])
-	return Vector3(cos(g), 0, sin(g)) * (rayon() - MEUBLES[id][2]) if id != "planete" else Vector3.ZERO
+	var g := deg_to_rad(meubles[id][1])
+	return Vector3(cos(g), 0, sin(g)) * (rayon() - meubles[id][2]) if id != "planete" else Vector3.ZERO
 
 func devant(id: String) -> Vector3:
 	match id:
@@ -165,10 +174,10 @@ func meubler(n: int) -> void:
 	@warning_ignore("integer_division")
 	_poser("salle%d" % clampi(n / 2, 0, 2), 270, 0)
 	_poser("socle", 270, 0)
-	_poser("etabli", MEUBLES.etabli[1], r - MEUBLES.etabli[2])
-	_poser("table", MEUBLES.villages[1], r - MEUBLES.villages[2])
-	_poser("plan", MEUBLES.plan[1], r - MEUBLES.plan[2])
-	_poser("radio", MEUBLES.radio[1], r - MEUBLES.radio[2])
+	_poser("etabli", meubles.etabli[1], r - meubles.etabli[2])
+	_poser("table", meubles.villages[1], r - meubles.villages[2])
+	_poser("plan", meubles.plan[1], r - meubles.plan[2])
+	_poser("radio", meubles.radio[1], r - meubles.radio[2])
 	var h := _poser("hublot", 270, r - 0.30)
 	var vue := MeshInstance3D.new()          # l'espace, juste derrière le cadre
 	vue.mesh = _rond(1.18)
@@ -188,8 +197,8 @@ func meubler(n: int) -> void:
 	if n >= 5:
 		_poser("arbre", 247, r - 1.5)
 		_poser("arbre", 293, r - 1.5)
-	for id in MEUBLES:
-		etiquettes[id].position = _place(id) + Vector3(0, MEUBLES[id][3], 0)
+	for id in meubles:
+		etiquettes[id].position = _place(id) + Vector3(0, meubles[id][3], 0)
 	# Au début, la capsule vit sur ses lampes de secours ; la centrale puis le dôme l'éclairent vraiment.
 	var clair: float = [0.45, 0.55, 0.85, 0.9, 1.0, 1.15][clampi(n, 0, 5)]
 	_soleil.light_energy = 0.75 * clair
@@ -273,54 +282,55 @@ func animer(dt: float, sens: Vector2) -> String:
 			else:
 				pas = reste.normalized()
 				var c := Vector2(ou.x, ou.z)       # la planète est au milieu : on en fait le tour
-				if c.length() < 1.9 and pas.dot(-ou.normalized()) > 0.1:
+				if c.length() < centre + 0.45 and centre > 0.0 and pas.dot(-ou.normalized()) > 0.1:
 					var cote := Vector3(-ou.z, 0, ou.x).normalized()
 					pas = cote * signf(cote.dot(reste) + 0.001)
 	if pas != Vector3.ZERO:
-		ou += pas * VITESSE * dt
+		ou += pas * allure * dt
 		cap = cap.slerp(pas, minf(1.0, dt * 10.0)).normalized() if cap.dot(pas) > -0.98 else (cap + Vector3(-cap.z, 0, cap.x) * 0.3).normalized()
 	var plan := Vector2(ou.x, ou.z)
-	if plan.length() < 1.45:
-		plan = plan.normalized() * 1.45 if plan.length() > 0.01 else Vector2(0, 1.45)
+	if plan.length() < centre:
+		plan = plan.normalized() * centre if plan.length() > 0.01 else Vector2(0, centre)
 	var bord := rayon() - (0.4 if absf(ou.x) < 0.8 and ou.z > 0.0 else 0.75)
 	plan = plan.limit_length(bord)
 	ou = Vector3(plan.x, 0, plan.y)
-	for id in ["etabli", "villages", "plan", "radio", "espace"]:       # les meubles sont solides
+	for id in solides:                       # les meubles sont solides
 		var p := _place(id)
-		var gros := 1.15 if id != "espace" else 0.8
+		var gros: float = solides[id]
 		if ou.distance_to(p) < gros:
 			ou = p + (ou - p).normalized() * gros
 	if ouvert != "":
 		var vue := Vector3(0, 0, 1) if ouvert == "planete" else -_place(ouvert).normalized()
-		ou = ou.lerp(devant(ouvert) - Vector3.UP.cross(vue) * 1.15, minf(1.0, dt * 4.0))     # il se décale pour laisser voir
+		ou = ou.lerp(devant(ouvert) - Vector3.UP.cross(vue) * ecart, minf(1.0, dt * 4.0))     # il se décale pour laisser voir
 		var face := (_place(ouvert) - ou).normalized()
 		cap = cap.slerp(face, minf(1.0, dt * 8.0)).normalized() if cap.dot(face) > -0.98 else (cap + Vector3(-cap.z, 0, cap.x) * 0.3).normalized()
 	pousse.transform = Transform3D(Basis(cap.cross(Vector3.UP), Vector3.UP, -cap).scaled_local(Vector3.ONE * Pousse.TAILLE), ou)
-	pousse.animer(dt, VITESSE if pas != Vector3.ZERO else 0.0, 0.0, 1.0)
+	pousse.animer(dt, allure if pas != Vector3.ZERO else 0.0, 0.0, 1.0)
 	proche = ""
-	var mieux := PRES
-	for id in MEUBLES:
+	var mieux := pres
+	for id in meubles:
 		var d := ou.distance_to(devant(id))
 		if d < mieux:
 			mieux = d
 			proche = id
-	for id in MEUBLES:
+	for id in meubles:
 		var t: Label3D = etiquettes[id]
 		t.visible = ouvert == ""
 		t.modulate = Color(1.0, 0.86, 0.45) if id == proche else Color(1, 1, 1, 0.85)
-		t.pixel_size = lerpf(t.pixel_size, 0.0040 if id == proche else 0.0028, minf(1.0, dt * 8.0))
+		t.pixel_size = lerpf(t.pixel_size, gros_titre if id == proche else petit_titre, minf(1.0, dt * 8.0))
 	pourcent.visible = ouvert == "" or ouvert == "planete"
 	maquette.visible = pourcent.visible      # elle ne passe pas devant l'objet consulté
-	etiquettes.planete.position.y = 3.42
+	if etiquettes.has("planete"):
+		etiquettes.planete.position.y = 3.42
 	return arrive
 
 ## Le meuble sous la souris, ou "".
 func sous(camera: Camera3D, souris: Vector2, ecran: Vector2) -> String:
 	var mieux := ecran.y * 0.13
 	var qui := ""
-	for id in MEUBLES:
+	for id in meubles:
 		var bas := _place(id) + Vector3(0, 0.6, 0)
-		var haut := _place(id) + Vector3(0, float(MEUBLES[id][3]), 0)
+		var haut := _place(id) + Vector3(0, float(meubles[id][3]), 0)
 		var a := camera.unproject_position(global_position + bas)
 		var b := camera.unproject_position(global_position + haut)
 		var d := souris.distance_to(Geometry2D.get_closest_point_to_segment(souris, a, b))
@@ -341,6 +351,9 @@ func placer_camera(camera: Camera3D, dt: float) -> void:
 		var haut := 1.95 if ouvert == "planete" else 1.35
 		oeil = p + face * (5.2 if ouvert == "planete" else 4.9) + Vector3(0, haut + 1.3, 0) + droite * 1.35
 		but = p + Vector3(0, haut, 0) + droite * 1.35
+	_viser(camera, oeil, but, dt)
+
+func _viser(camera: Camera3D, oeil: Vector3, but: Vector3, dt: float) -> void:
 	var v := minf(1.0, dt * 4.0) if dt > 0.0 else 1.0
 	_oeil = _oeil.lerp(oeil, v)
 	_but = _but.lerp(but, v)

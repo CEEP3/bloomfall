@@ -42,6 +42,11 @@ var btn_module: Button
 var batisse_qg := MeshInstance3D.new()   # le QG, à son palier
 var vitrine := Node3D.new()          # les véhicules rangés au garage
 var interieur := Interieur.new()     # la pièce du QG
+var hangar := Hangar.new()           # l'intérieur du garage
+var lbl_fiche: Label
+var jauges_fiche: Array[ProgressBar] = []
+var btn_conduire: Button
+var ecran_garage: Control
 var ecrans := {}                     # l'écran de chaque meuble du QG
 var registre: Control                # la table des villages, aussi ouverte depuis la tablette
 var lignes_registre: VBoxContainer
@@ -53,7 +58,6 @@ var aiguille: Polygon2D
 var lbl_distance: Label
 var garage: Control
 var btn_garage: Button
-var boutons_vehicules: Array[Button] = []
 var btn_pied: Button
 var batiment := MeshInstance3D.new()  # le garage, ou sa dalle en attendant
 var monture := Vehicule.new()        # le véhicule sous Pousse, ou celui qui l'attend dehors
@@ -170,6 +174,8 @@ func _ready() -> void:
 	_grandir()
 	add_child(interieur)
 	interieur.preparer(planete)
+	add_child(hangar)
+	hangar.preparer(planete)
 	_poser(atelier, Globe.avancer(Economie.BASE, Vector3(-0.9, 0, -0.5).normalized(), 10.0), 0.9)
 	for p in eco.puits:
 		_poser(_puits(), p)
@@ -341,11 +347,20 @@ func _capturer() -> void:
 			eco.seve = 1e12
 			_basculer_garage()
 			for k in 10:
+				if not garage.visible:
+					_basculer_garage()
+				hangar.vers_meuble = str(k)
+				var attente_ := 0.0
+				while hangar.ouvert != str(k) and attente_ < 15.0:
+					_ouvrir_fiche(hangar.animer(0.05, Vector2.ZERO))
+					attente_ += 0.05
+				print("ESSAI place %d : atteinte en %.1f s, « %s »" % [k, attente_, btn_conduire.text])
+				_choisir_vehicule(k)
 				_choisir_vehicule(k)
 				clic = k % 2 == 0
 				for n in 3:
 					await get_tree().process_frame
-				print("ESSAI %d : au volant de %d, %s, zone %.1f m, %.1f m/s, %.0f s d'eau" % [k, eco.vehicule, boutons_vehicules[k].text.get_slice("\n", 0), eco.rayon_arrosoir(), eco.vitesse(), eco.capacite()])
+				print("ESSAI %d : au volant de %d, %s, zone %.1f m, %.1f m/s, %.0f s d'eau" % [k, eco.vehicule, Economie.VEHICULES[k].nom, eco.rayon_arrosoir(), eco.vitesse(), eco.capacite()])
 			clic = false
 			garage.visible = false
 			var depart := ici
@@ -581,6 +596,20 @@ func _capturer() -> void:
 			for k in 40:
 				interieur.animer(0.05, Vector2.ZERO)
 				interieur.placer_camera(camera, 0.1)
+		elif args[3].begins_with("hangar"):  # hangar4 : quatre véhicules ; hangar4:3 : devant la place 3
+			eco.garage = true
+			eco.seve = 2.5e4
+			eco.achetes = int(args[3].substr(6).get_slice(":", 0))
+			_grandir()
+			ici = Globe.avancer(Economie.lieu_garage(), Vector3(0.3, 0, 1), 5.0)
+			_basculer_garage()
+			hangar.ou = Vector3(1.0, 0, 4.0)
+			if ":" in args[3]:
+				hangar.ou = hangar.devant(args[3].get_slice(":", 1))
+				_ouvrir_fiche(args[3].get_slice(":", 1))
+			for k in 40:
+				hangar.animer(0.05, Vector2.ZERO)
+				hangar.placer_camera(camera, 0.1)
 		elif args[3].begins_with("palier"):  # palier3 : le QG dehors, au palier 3
 			eco.modules = int(args[3].substr(6))
 			eco.garage = eco.modules > 0
@@ -806,9 +835,12 @@ func _base() -> Node3D:
 	b.add_child(ecran)
 	return b
 
+func _palier_garage() -> int:
+	return 0 if not eco.garage else (3 if eco.achetes >= 8 else (2 if eco.achetes >= 4 else 1))
+
 ## Le QG, l'Arche et le garage changent de modèle à chaque palier ; les véhicules libres attendent au garage.
 func _grandir() -> void:
-	var garage_ := 0 if not eco.garage else (3 if eco.achetes >= 8 else (2 if eco.achetes >= 4 else 1))
+	var garage_ := _palier_garage()
 	batisse_qg.mesh = Nature.construction("qg%d" % clampi(eco.modules, 0, 5), 0)
 	labo.mesh = Nature.construction("arche%d" % eco.arche.palier(), 0)
 	batiment.mesh = Nature.construction("garage%d" % garage_, 0)
@@ -1331,22 +1363,57 @@ func _besoins(v: Village) -> String:
 			break
 	return "  ·  ".join(t)
 
-## Le garage : on y construit le véhicule suivant, ou on reprend un ancien.
+## Le garage : on y entre, on s'approche d'un véhicule, et sa fiche s'ouvre à côté.
 func _faire_garage() -> void:
-	var a := _appareil("Le garage", _basculer_garage)
-	garage = a[0]
-	var grille := GridContainer.new()
-	grille.columns = 2
-	a[1].add_child(grille)
-	for k in Economie.VEHICULES.size():
-		var b := _bouton(grille, "", _choisir_vehicule.bind(k))
-		b.custom_minimum_size = Vector2(440, 0)
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		boutons_vehicules.append(b)
-	btn_pied = _bouton(a[1], "Marcher à pied", func():
+	garage = Control.new()
+	garage.set_anchors_preset(Control.PRESET_FULL_RECT)
+	garage.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	garage.visible = false
+	ui.add_child(garage)
+	var sortir := _bouton(garage, "Sortir (Échap)", _quitter_garage)
+	sortir.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 14)
+	sortir.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	sortir.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var a := _appareil("", _fermer_fiche)
+	ecran_garage = a[0]
+	ecran_garage.anchor_left = 0.5
+	a[1].custom_minimum_size.x = 400
+	lbl_fiche = a[1].get_child(0).get_child(0)
+	for q in [["Vitesse", Color(1.0, 0.70, 0.35)], ["Eau à bord", Color(0.35, 0.68, 0.98)], ["Largeur du jet", Color(0.50, 0.85, 0.45)]]:
+		_texte(a[1], 15, Color(1, 1, 1, 0.8)).text = q[0]
+		jauges_fiche.append(_jauge(a[1], q[1]))
+	var aide := _texte(a[1], 15, Color(1.0, 0.93, 0.75))
+	aide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	aide.name = "Aide"
+	btn_conduire = _bouton(a[1], "", func(): _choisir_vehicule(int(hangar.ouvert)))
+	btn_pied = _bouton(a[1], "Le ranger ici et marcher à pied", func():
 		eco.conduire(-1)
 		_monter()
 		temps_ui = 1.0)
+
+func _ouvrir_fiche(id: String) -> void:
+	if id == "porte":
+		_quitter_garage()
+	elif id != "":
+		hangar.ouvert = id
+		hangar.vers_meuble = ""
+		ecran_garage.visible = true
+		sons.jouer("achat", -8.0)
+		_afficher_garage()
+
+func _fermer_fiche() -> void:
+	hangar.ouvert = ""
+	ecran_garage.visible = false
+
+func _quitter_garage() -> void:
+	_fermer_fiche()
+	garage.visible = false
+	clic = false
+	temps_ui = 1.0
+
+## La pièce où l'on se trouve : le QG, le garage, ou aucune (null) quand on est dehors.
+func _dedans() -> Interieur:
+	return interieur if qg.visible else (hangar if garage.visible else null)
 
 ## Parler aux colons : leur donner un métier et voir comment va le village.
 func _faire_village() -> void:
@@ -1560,19 +1627,28 @@ func _basculer_garage() -> void:
 	tablette.visible = false
 	qg.visible = false
 	village.visible = false
-	garage.visible = not garage.visible
+	if garage.visible:
+		_quitter_garage()
+		return
+	garage.visible = true
+	clic = false
+	hangar.entrer(_palier_garage(), 0.0, [])
+	_afficher_garage()
 	temps_ui = 1.0
 
 const PRES_VEHICULE := 5.0
 
 func _choisir_vehicule(k: int) -> void:
-	if k == eco.achetes:
+	if k == eco.achetes:                 # à peine construit : on l'admire d'abord sur sa place
 		if not eco.acheter_vehicule():
 			return
 		sons.jouer("colons")
+		hangar.meubler(_palier_garage())
 	else:
-		eco.conduire(k)
+		if k != eco.vehicule:
+			eco.conduire(k)
 		sons.jouer("achat")
+		_quitter_garage()                # et on sort au volant
 	_monter()
 	zoom_voulu = _borner(maxf(zoom_voulu, 18.0 + eco.rayon_arrosoir() * (1.6 if k == 9 else 1.0)))
 	temps_ui = 1.0
@@ -1651,20 +1727,25 @@ func _garer(dt: float) -> void:
 	eco.cap_gare = (eco.cap_gare - l * eco.cap_gare.dot(l)).normalized()
 
 func _afficher_garage() -> void:
-	for k in boutons_vehicules.size():
+	var textes := []
+	for k in 10:
 		var v: Dictionary = Economie.VEHICULES[k]
-		var b := boutons_vehicules[k]
-		if k > eco.achetes:
-			b.text = "? ? ?\nconstruis d'abord le précédent"
-			b.disabled = true
-			continue
-		var fiche := ("vitesse x %.1f  ·  eau x %.0f  ·  zone x %.1f" % [v.vitesse, v.eau, v.zone]).replace(".", ",")
-		var etat: String = "au volant" if k == eco.vehicule else "t'attend dehors" if k == eco.gare else ("conduire" if k < eco.achetes else _nombre(v.cout) + " de sève")
-		b.text = "%s  ·  %s\n%s" % [v.nom, etat, v.aide if k == eco.achetes else fiche]
-		if v.aide.length() > 50 and k == eco.achetes:
-			b.text = b.text.replace(", cendre épaisse arrosée comme la normale", ", perce la cendre épaisse")
-		b.disabled = k == eco.vehicule or (k == eco.achetes and eco.seve < v.cout)
-	btn_pied.visible = eco.vehicule >= 0
+		textes.append("? ? ?" if k > eco.achetes else ("%s\n%s de sève" % [v.nom, _nombre(v.cout)] if k == eco.achetes else v.nom + ("\nau volant" if k == eco.vehicule else ("\nt'attend dehors" if k == eco.gare else ""))))
+	hangar.garer(eco.achetes, textes)
+	if hangar.ouvert == "":
+		return
+	var k := int(hangar.ouvert)
+	var v: Dictionary = Economie.VEHICULES[k]
+	var aide: Label = ecran_garage.find_child("Aide", true, false)
+	var secret := k > eco.achetes
+	lbl_fiche.text = "Un colis du Semeur" if secret else str(v.nom)
+	aide.text = "Encore scellé. Construis d'abord le véhicule de la place d'avant." if secret else str(v.aide).capitalize().left(1) + str(v.aide).substr(1) + "."
+	for i in 3:
+		jauges_fiche[i].value = 0.0 if secret else [v.vitesse / 2.5, sqrt(v.eau / 14.0), v.zone / 2.4][i]
+	btn_conduire.visible = not secret
+	btn_conduire.text = "Construire  ·  %s de sève" % _nombre(v.cout) if k == eco.achetes else ("Repartir avec" if k == eco.vehicule else "Prendre le volant")
+	btn_conduire.disabled = k == eco.achetes and eco.seve < v.cout
+	btn_pied.visible = k == eco.vehicule
 
 ## Moins de marge : la tablette doit tenir dans la hauteur de l'écran.
 func _serrer(b: Button) -> void:
@@ -1675,7 +1756,7 @@ func _serrer(b: Button) -> void:
 		s.content_margin_bottom = 5
 
 func _basculer_tablette() -> void:
-	if espace or coin_ecran:
+	if espace or coin_ecran or _dedans():
 		return
 	garage.visible = false
 	village.visible = false
@@ -1970,7 +2051,7 @@ func _rafraichir_ui() -> void:
 		if _pres_du_garage():
 			_afficher_garage()
 		else:
-			garage.visible = false
+			_quitter_garage()
 	btn_vehicule.visible = libre and not _pres_du_garage() and (eco.vehicule >= 0 or (eco.gare >= 0 and not arrive))
 	if btn_vehicule.visible:
 		var nom: String = Economie.VEHICULES[maxi(eco.vehicule, eco.gare)].nom
@@ -1992,7 +2073,7 @@ func _rafraichir_ui() -> void:
 		for k in Economie.MODULES.size():
 			liste += "%s : %s%s\n" % [Economie.MODULES[k].nom, Economie.MODULES[k].aide, "  (installé)" if k < eco.modules else ""]
 		lbl_paliers.text = liste.strip_edges()
-		var nom: String = Interieur.MEUBLES[interieur.proche][0] if interieur.proche != "" else ""
+		var nom: String = interieur.meubles[interieur.proche][0] if interieur.proche != "" else ""
 		lbl_objet.text = "" if interieur.ouvert != "" else ("%s  (E)" % nom if nom != "" else "Approche-toi d'un objet, ou clique dessus")
 	if registre.visible:
 		_afficher_registre()
@@ -2046,6 +2127,11 @@ func _unhandled_key_input(e: InputEvent) -> void:
 			KEY_E:
 				if registre.visible and not qg.visible:
 					registre.visible = false
+				elif garage.visible:
+					if hangar.ouvert != "":
+						_fermer_fiche()
+					else:
+						_ouvrir_fiche(hangar.proche)
 				elif qg.visible:
 					if interieur.ouvert != "":
 						_fermer_meuble()
@@ -2068,6 +2154,9 @@ func _unhandled_key_input(e: InputEvent) -> void:
 				if qg.visible and interieur.ouvert != "":
 					_fermer_meuble()
 					return
+				if garage.visible and hangar.ouvert != "":
+					_fermer_fiche()
+					return
 				registre.visible = false
 				if coin_ecran:
 					_basculer_coin()
@@ -2083,12 +2172,13 @@ func _unhandled_input(e: InputEvent) -> void:
 		match e.button_index:
 			MOUSE_BUTTON_LEFT:
 				clic = e.pressed
-				if qg.visible and e.pressed:
+				if _dedans() and e.pressed:
 					clic = false
-					if interieur.ouvert != "":
+					if _dedans().ouvert != "":
 						_fermer_meuble()
+						_fermer_fiche()
 					else:
-						interieur.vers_meuble = interieur.sous(camera, get_viewport().get_mouse_position(), get_viewport().get_visible_rect().size)
+						_dedans().vers_meuble = _dedans().sous(camera, get_viewport().get_mouse_position(), get_viewport().get_visible_rect().size)
 			MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE: tourne = e.pressed
 			MOUSE_BUTTON_WHEEL_UP: zoom_voulu = _borner(zoom_voulu / 1.15)
 			MOUSE_BUTTON_WHEEL_DOWN: zoom_voulu = _borner(zoom_voulu * 1.15)
@@ -2138,7 +2228,7 @@ func _touche(a: Key, b: Key) -> float:
 
 func _process(dt: float) -> void:
 	dt = minf(dt, 0.1)
-	var arrose := not espace and not qg.visible and (clic or Input.is_physical_key_pressed(KEY_SPACE))
+	var arrose := not espace and not _dedans() and (clic or Input.is_physical_key_pressed(KEY_SPACE))
 	var vers := Vector3.ZERO
 	var loin := INF
 	if espace:
@@ -2147,9 +2237,12 @@ func _process(dt: float) -> void:
 			_tourner_planete(elan * minf(1.0, dt * 60.0))
 		var f := 500.0 * dt
 		_tourner_planete(Vector2(_touche(KEY_A, KEY_LEFT) - _touche(KEY_D, KEY_RIGHT), _touche(KEY_W, KEY_UP) - _touche(KEY_S, KEY_DOWN)) * f)
-	elif qg.visible:
+	elif _dedans():
 		var sens := Vector2(_touche(KEY_D, KEY_RIGHT) - _touche(KEY_A, KEY_LEFT), _touche(KEY_W, KEY_UP) - _touche(KEY_S, KEY_DOWN))
-		_ouvrir_meuble(interieur.animer(dt, sens))
+		if qg.visible:
+			_ouvrir_meuble(interieur.animer(dt, sens))
+		else:
+			_ouvrir_fiche(hangar.animer(dt, sens))
 	elif clic:
 		var but := _vise()
 		if but != Vector3.ZERO:
@@ -2270,10 +2363,11 @@ func _soir(dt: float) -> float:
 	return smoothstep(660.0, 710.0, heure) * (1.0 - smoothstep(790.0, 838.0, heure)) * (1.0 - smoothstep(70.0, 110.0, zoom))
 
 func _placer_camera(dt: float) -> void:
-	soleil.visible = not qg.visible
+	soleil.visible = not _dedans()
 	interieur.visible = qg.visible
-	if qg.visible:
-		interieur.placer_camera(camera, dt)
+	hangar.visible = garage.visible
+	if _dedans():
+		_dedans().placer_camera(camera, dt)
 		return
 	camera.environment = null
 	camera.cull_mask = 0xFFFFF & ~Interieur.COUCHE

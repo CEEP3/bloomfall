@@ -1,6 +1,8 @@
 # Journal des versions
 
 ## Lot 1 (en cours)
+- **On entre dans le garage** (demande du patron humain) : une rotonde avec une place par véhicule. Les tiens sont garés, le
+  prochain est projeté en lumière, les autres sont encore en caisse. On s'approche, la fiche s'ouvre, on repart au volant.
 - **On entre dans le QG** (étape 4) : une vraie pièce où Pousse marche. Au milieu, la vraie planète en miniature ; autour,
   l'établi (améliorations), la maquette (agrandir le QG), le poste de commande (réglages) et le grand hublot vers l'espace.
 - **Le QG, l'Arche et le garage changent à chaque palier** : le QG passe de la capsule de travers à une tour à étage, toit

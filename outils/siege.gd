@@ -23,7 +23,12 @@ func _tout() -> void:
 		a.ombre_sol = false
 		_salle([4.7, 5.7, 6.7][n])
 		a.ecrire("int_salle%d_0" % n)
-	for nom in ["etabli", "table", "plan", "radio", "hublot", "socle", "serre", "batterie", "antenne", "teleport", "arbre", "nid"]:
+	for n in 3:
+		a = A.new(true)
+		a.ombre_sol = false
+		_hangar(n + 1)
+		a.ecrire("int_hangar%d_0" % (n + 1))
+	for nom in ["etabli", "table", "plan", "radio", "hublot", "socle", "serre", "batterie", "antenne", "teleport", "arbre", "nid", "caisson"]:
 		a = A.new(true)
 		a.ombre_sol = false
 		call("_int_" + nom)
@@ -588,3 +593,74 @@ func _int_nid() -> void:                                          # le coin de P
 	a.tour([Vector2(0.15, 0.0), Vector2(0.20, 0.26), Vector2(0.0, 0.25)], Vector3(0.92, 0, -0.1), A.UNIE, A.ORANGE, 0.0, 14)
 	for k in 7:
 		a.feuille(Vector3(0.92, 0.24, -0.1), _p(k * 51.0, 0.6, 1.0), 0.55, 0.17, Color(0.42, 0.66, 0.22), 0.4)
+
+## Le garage, dedans : une grande rotonde, dix places en étoile, une plaque tournante au milieu.
+func _hangar(n: int) -> void:
+	var r := 15.0
+	a.tour([Vector2(r + 0.5, -0.8), Vector2(r + 0.5, 0.0), Vector2(r, 0.0)], Vector3.ZERO, A.COQUE, A.SOMBRE, 3.0, 80)
+	a.tour([Vector2(r, 0.0), Vector2(r * 0.6, 0.0), Vector2(4.2, 0.0)], Vector3.ZERO, A.METAL, Color(0.52, 0.55, 0.60), 0.0, 80)
+	a.tour([Vector2(4.2, 0.0), Vector2(4.2, 0.05), Vector2(3.9, 0.06), Vector2(0, 0.06)], Vector3.ZERO, A.BOIS, A.MIEL, 0.0, 60)     # la plaque tournante
+	a.tour([Vector2(4.12, 0.062), Vector2(3.98, 0.065)], Vector3.ZERO, A.UNIE, A.ORANGE, 0.0, 60)
+	for q in [2.6, 1.3]:
+		a.tour([Vector2(q, 0.063), Vector2(q - 0.08, 0.066)], Vector3.ZERO, A.UNIE, A.SOMBRE, 0.0, 48)
+	var de := 158.0
+	var fi := 382.0
+	a.tour([Vector2(r, 0.0), Vector2(r, 1.5)], Vector3.ZERO, A.BOIS if n < 2 else A.COQUE, A.NOYER if n < 2 else A.TURQUOISE, 0.0 if n < 2 else 3.0, 96, Vector3.ZERO, de, fi)
+	a.tour([Vector2(r, 1.5), Vector2(r, 5.4), Vector2(r - 0.5, 6.6), Vector2(r - 1.5, 7.6)], Vector3.ZERO, A.COQUE, Color(0.93, 0.92, 0.89), 3.0, 96, Vector3.ZERO, de, fi)
+	a.tour([Vector2(r - 0.06, 1.44), Vector2(r - 0.14, 1.50), Vector2(r - 0.14, 1.64), Vector2(r - 0.02, 1.70)], Vector3.ZERO, A.COQUE, A.ORANGE, 3.0, 96, Vector3.ZERO, de, fi)
+	if n >= 3:
+		a.tour([Vector2(r - 0.05, 4.9), Vector2(r - 0.12, 4.95), Vector2(r - 0.12, 5.05), Vector2(r - 0.05, 5.1)], Vector3.ZERO, A.UNIE, LUEUR, 2.0, 96, Vector3.ZERO, de, fi)
+	for k in 12:                                                  # les arceaux tombent entre deux places
+		var g := 270.0 + (k - 5.5) * 20.0
+		var pts := []
+		for q in [Vector2(r - 0.05, 0.0), Vector2(r - 0.05, 5.4), Vector2(r - 0.55, 6.6), Vector2(r - 1.6, 7.6)]:
+			pts.append(_p(g, q.x, q.y))
+		a.tuyau(pts, 0.17, A.COQUE, A.ORANGE, 3.0, 10)
+	for k in 11:                                                  # les lignes peintes, et un butoir par place
+		var g := 270.0 + (k - 5.0) * 20.0
+		var gb := a.base
+		a.base = Transform3D(Basis(Vector3.UP, deg_to_rad(270.0 - g)), Vector3.ZERO)
+		a.rond(Vector3(0.14, 0.02, 6.6), 0.005, Vector3(0, 0.012, 0) + Basis(Vector3.UP, 0).z * 0.0 + Vector3(0, 0, -10.6), A.UNIE, Color(0.98, 0.80, 0.30))
+		a.base = gb
+	for k in 10:
+		var gb := a.base
+		a.base = Transform3D(Basis(Vector3.UP, deg_to_rad(-(k - 4.5) * 20.0)), Vector3.ZERO)
+		a.rond(Vector3(2.0, 0.22, 0.26), 0.08, Vector3(0, 0.10, -13.9), A.UNIE, Color(0.98, 0.80, 0.30))
+		a.rond(Vector3(1.9, 0.62, 0.10), 0.05, Vector3(0, 3.6, -14.72), A.COQUE, A.SOMBRE, 3.0)        # la plaque de la place
+		for i in k + 1:                                           # son numéro, en pastilles
+			a.boule(Vector3(0.055, 0.055, 0.03), Vector3((i % 5 - (mini(k + 1, 5) - 1) * 0.5) * 0.24, 3.70 - 0.2 * float(i / 5), -14.64), A.UNIE, A.LAMPE, 2.0, 8)
+		if n >= 2:
+			a.rond(Vector3(2.4, 0.06, 0.16), 0.02, Vector3(0, 5.15, -14.4), A.UNIE, Color(1.0, 0.94, 0.80), 2.0)
+		a.base = gb
+	# Dans le fond et sur les côtés : établi, servante, pneus, bidons.
+	for cote: float in [-1.0, 1.0]:
+		var g := 90.0 + cote * 58.0
+		var gb := a.base
+		a.base = Transform3D(Basis(Vector3.UP, deg_to_rad(270.0 - g)), _p(g, r - 1.2))
+		if cote > 0:
+			a.rond(Vector3(3.0, 0.14, 1.0), 0.04, Vector3(0, 0.95, 0), A.BOIS, A.MIEL)
+			for x in [-1.3, 1.3]:
+				a.rond(Vector3(0.3, 0.9, 0.85), 0.05, Vector3(x, 0.45, 0), A.COQUE, A.TURQUOISE, 3.0)
+			a.rond(Vector3(0.5, 0.3, 0.34), 0.05, Vector3(-0.8, 1.17, 0), A.COQUE, ROUGE, 3.0)
+			a.tour([Vector2(0.24, -0.05), Vector2(0.24, 0.05), Vector2(0.10, 0.05), Vector2(0.10, -0.05)], Vector3(0.3, 1.08, 0), A.METAL, A.SOMBRE, 3.0, 14)
+		else:
+			_pneus(Vector3(-0.8, 0, 0), 4)
+			_pneus(Vector3(0.25, 0, 0.1), 2)
+			for x in [1.3, 1.95]:
+				a.tour([Vector2(0.30, 0.0), Vector2(0.30, 0.9), Vector2(0.26, 0.94), Vector2(0, 0.92)], Vector3(x, 0, 0), A.COQUE, EAU if x < 1.5 else A.ORANGE, 3.0, 18)
+		a.base = gb
+	for cote in [[22.0, 80.0], [100.0, 158.0]]:
+		a.tour([Vector2(r - 0.14, 0.0), Vector2(r - 0.14, 0.5), Vector2(r + 0.14, 0.5), Vector2(r + 0.14, 0.0)], Vector3.ZERO, A.COQUE, A.BLANC, 3.0, 96, Vector3.ZERO, cote[0], cote[1])
+	for g in [80.0, 100.0]:
+		a.tuyau([_p(g, r, 0), _p(g, r, 1.6)], 0.14, A.COQUE, A.ORANGE, 3.0, 12)
+		a.boule(Vector3.ONE * 0.19, _p(g, r, 1.72), A.UNIE, A.LAMPE, 2.0, 12)
+
+func _int_caisson() -> void:                                      # un gros colis du Semeur, sanglé
+	a.rond(Vector3(2.0, 1.7, 2.6), 0.14, Vector3(0, 0.98, 0), A.BOIS, A.MIEL)
+	for z in [-0.75, 0.75]:
+		a.rond(Vector3(2.08, 1.78, 0.18), 0.05, Vector3(0, 0.98, z), A.TOILE, A.ORANGE)
+	for x in [-0.7, 0.7]:
+		a.rond(Vector3(0.28, 0.16, 2.6), 0.04, Vector3(x, 0.08, 0), A.BOIS, A.NOYER)
+	a.rond(Vector3(0.9, 0.7, 0.05), 0.02, Vector3(0, 1.05, -1.32), A.COQUE, A.TURQUOISE, 3.0)
+	for k in 5:                                                   # un point d'interrogation, en pastilles
+		a.boule(Vector3(0.06, 0.06, 0.03), Vector3([0.12, 0.0, -0.12, -0.02, 0.0][k], [1.20, 1.28, 1.18, 1.06, 0.86][k], -1.36), A.UNIE, A.BLANC, 2.0, 8)
