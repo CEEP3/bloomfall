@@ -6,6 +6,7 @@ const MAILLES := 96                  # quadrillage 3D de chaque face…
 const TUILES := 4                    # … découpé en 4 x 4 tuiles, pour ne dessiner que celles qu'on voit
 const CARRE := 8                     # l'herbe est posée par carrés de 8 x 8 cases, gardés en mémoire
 const BRINS := 9
+const COLONS_VUS := 12               # au plus par village : les autres sont chez eux
 const FLEURS_PAR_CARRE := 9
 const VENTS := [0.06, 0.03, 0.10, 0.07, 0.09]        # par espèce : balancement dans le vent
 const SOMMETS := [0.8, 1.4, 5.0, 4.0, 7.5]
@@ -28,6 +29,10 @@ var colons_vus: Array = []           # [village, numéro, direction] des colons 
 var _champs := MultiMesh.new()
 var _cultures: Array[MultiMesh] = []
 var _cabanes: Array[MultiMesh] = []
+var _maisons := MultiMesh.new()
+var _batiments: Array[MultiMesh] = []
+var _voiles := MultiMesh.new()
+var _moulins: Array[Transform3D] = []
 var _attente_villages := 0.0
 var colonies_posees := 0             # colonies dont la capsule a fini d'atterrir
 var _grain: ImageTexture
@@ -76,7 +81,11 @@ func preparer(e: Economie) -> void:
 	_faire_drones()
 	_gros = _groupe(Formes.rocher(), Economie.NB_ROCHERS, true)
 	_gros.mesh.surface_set_material(0, Formes.facettes(0.0, 3.2))
-	_colons = _groupe(Formes.colon(), Economie.MAX_COLONIES * (4 + 2 * Village.CABANES_MAX), true)
+	_colons = _groupe(Formes.colon(), Economie.MAX_COLONIES * COLONS_VUS, true)
+	_maisons = _groupe(Formes.maison(), Economie.MAX_COLONIES * Village.CABANES_MAX, true)
+	for k in Village.BATIMENTS.size():
+		_batiments.append(_groupe(Formes.batiment(k), Economie.MAX_COLONIES, true))
+	_voiles = _groupe(Formes.voiles(), Economie.MAX_COLONIES, false)
 	_champs = _groupe(Formes.champ(), Economie.MAX_COLONIES * Village.CHAMPS_MAX, false)
 	for k in 3:
 		_cultures.append(_groupe(Formes.culture(k), Economie.MAX_COLONIES * 2, false))
@@ -125,7 +134,7 @@ func _animer_colons() -> void:
 		if _centre == Vector3.ZERO or v.centre.dot(_centre) < 0.908:
 			continue
 		var t := Globe.tangente(v.centre)
-		for k in v.habitants:
+		for k in mini(v.habitants, COLONS_VUS):
 			var o := place_colon(v, k, temps)
 			var o2 := place_colon(v, k, temps + 0.25)
 			var p := Globe.avancer(v.centre, t.rotated(v.centre, o.x), o.y)
@@ -137,10 +146,14 @@ func _animer_colons() -> void:
 			var saut := absf(sin(temps * 6.0 + k)) * 0.07 if pas > 0.02 else 0.0
 			if pas <= 0.02 and v.metier >= 0:       # au travail : il se penche et se relève
 				b = b.rotated(b.x, -0.25 - 0.2 * sin(temps * 3.5 + k))
+			if k % 4 == 3 and v.a_batiment(2):       # les enfants de l'école
+				b = b.scaled_local(Vector3.ONE * 0.66)
 			_colons.set_instance_transform(n, Transform3D(b, Globe.point(p) + p * saut))
 			colons_vus.append([c, k, p])
 			n += 1
 	_colons.visible_instance_count = n
+	for k in _moulins.size():
+		_voiles.set_instance_transform(k, _moulins[k].rotated_local(Vector3.BACK, temps * 0.7 + k))
 
 ## Où se trouve le colon k à l'instant t : (angle, distance) autour du dôme.
 func place_colon(v: Village, k: int, t: float) -> Vector2:
@@ -152,10 +165,10 @@ func place_colon(v: Village, k: int, t: float) -> Vector2:
 
 func _lieu_colon(v: Village, k: int, i: int) -> Vector2:
 	var s := i * 7 + k * 5
-	var lieux: Array = v.champs if v.metier == 0 else (v.cabanes if v.metier == 1 else [])
+	var lieux: Array = v.champs if v.metier == 0 else (v.cabanes + v.batiments if v.metier == 1 else [])
 	if s % 3 != 0 and not lieux.is_empty():
 		var p: Dictionary = lieux[(s / 3 + k) % lieux.size()]
-		return Vector2(p.a + (fposmod(s * 0.618, 1.0) - 0.5) * 4.0 / p.r, p.r - (2.7 if v.metier == 1 else 1.5 * sin(s)))
+		return Vector2(p.a + (fposmod(s * 0.618, 1.0) - 0.5) * 4.0 / p.r, p.r - ((4.0 if p.has("k") else 2.7) if v.metier == 1 else 1.5 * sin(s)))
 	return Vector2(fposmod(s * 2.39996, TAU), 5.0 + 6.0 * fposmod(s * 0.618, 1.0) + (14.0 if v.metier == 2 and s % 3 != 0 else 0.0))
 
 ## Champs, récoltes et cabanes des villages proches.
@@ -168,6 +181,9 @@ func _montrer_villages(dt: float) -> void:
 	var nc := 0
 	var np := [0, 0, 0]
 	var nm := [0, 0, 0]
+	var ng := 0
+	var nb := [0, 0, 0, 0]
+	_moulins.clear()
 	for v in eco.villages:
 		if _centre != Vector3.ZERO and v.centre.dot(_centre) < 0.86:
 			continue
@@ -185,9 +201,25 @@ func _montrer_villages(dt: float) -> void:
 			var vers := v.centre - d * v.centre.dot(d)      # la porte regarde le dôme
 			var z := vers.normalized()
 			var b := Basis(d.cross(z), d, z).scaled_local(Vector3(1, maxf(0.06, m.fait), 1))
+			if m.get("grande", false):
+				_maisons.set_instance_transform(ng, Transform3D(b, Globe.point(d)))
+				ng += 1
+				continue
 			var sorte := (k + v.numero) % 3
 			_cabanes[sorte].set_instance_transform(nm[sorte], Transform3D(b, Globe.point(d)))
 			nm[sorte] += 1
+		for m in v.batiments:
+			var d := v.lieu(m)
+			var z := (v.centre - d * v.centre.dot(d)).normalized()
+			var b := Basis(d.cross(z), d, z)
+			_batiments[m.k].set_instance_transform(nb[m.k], Transform3D(b.scaled_local(Vector3(1, maxf(0.05, m.fait), 1)), Globe.point(d)))
+			nb[m.k] += 1
+			if m.k == 1 and m.fait >= 1.0:
+				_moulins.append(Transform3D(b, Globe.point(d) + d * 5.3 + z * 2.25))
+	_maisons.visible_instance_count = ng
+	_voiles.visible_instance_count = _moulins.size()
+	for k in nb.size():
+		_batiments[k].visible_instance_count = nb[k]
 	_champs.visible_instance_count = nc
 	for k in 3:
 		_cultures[k].visible_instance_count = np[k]

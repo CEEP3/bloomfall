@@ -101,10 +101,19 @@ func _init() -> void:
 			releve += 600.0
 	for v in eco.villages:
 		print("OK village %s : %d habitants, %d champs, nourriture %.0f" % [v.nom(), v.habitants, v.champs.size(), eco.nourriture])
+	for v in eco.villages:                  # on laisse vivre les villages 40 minutes de plus
+		v.metier = [1, 0, 1][v.numero % 3]
+	var avant_v := Time.get_ticks_usec()
+	for k in 3000:
+		for v in eco.villages:
+			v.vivre(0.8)
+		if k % 750 == 749:
+			print("OK +%d min : %s" % [(k + 1) / 75.0, " | ".join(eco.villages.map(func(v): return "%s %d hab, %d bât, chemin %d%s" % [Village.RANGS[v.rang()].nom, v.habitants, v.batiments.size(), v.chemin.size(), " fini" if v.chemin_fini else ""]))])
+	print("OK villages : %.2f ms par passage, réserves %d %d %d" % [(Time.get_ticks_usec() - avant_v) / 3000000.0, eco.nourriture, eco.bois, eco.pierre])
 	var copie := Economie.new()
 	copie.charger(eco.sauver(ici))
-	var pareil := copie.villages.size() == eco.villages.size() and copie.population() >= eco.population() and copie.villages[0].champs.size() == eco.villages[0].champs.size() and copie.achetes == eco.achetes
-	print("Sauvegarde des villages : ", "OK" if pareil else "ÉCHEC")
+	var pareil := copie.villages.size() == eco.villages.size() and copie.population() >= eco.population() and copie.villages[0].champs.size() == eco.villages[0].champs.size() and copie.achetes == eco.achetes and copie.villages[0].batiments.size() == eco.villages[0].batiments.size() and copie.chemins.size() == eco.chemins.size()
+	print("Sauvegarde des villages : ", "OK" if pareil else "ÉCHEC %s" % [[copie.population(), eco.population(), copie.villages[0].champs.size(), eco.villages[0].champs.size(), copie.villages[0].batiments.size(), copie.chemins.size(), eco.chemins.size(), copie.achetes, eco.achetes]])
 	var vieille := eco.sauver(ici)          # une partie d'avant les villages et le garage
 	for cle in ["villages", "nourriture", "bois", "pierre", "garage", "achetes", "vehicule", "modules", "arche"]:
 		vieille.erase(cle)

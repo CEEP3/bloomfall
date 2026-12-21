@@ -92,6 +92,10 @@ var qualite_auto := true
 var temps_images := 0.0
 var nb_images := 0
 var soleil_sans_ombre := 2.5
+const JOURNEE := 840.0                 # 14 minutes, dont 2 et demie de soirée
+var soirees := true
+var heure := 60.0
+var btn_soirees: Button
 var carte := ""                       # la carte graphique utilisée
 var lbl_carte: Label
 var lbl_drones: Label
@@ -371,7 +375,7 @@ func _capturer() -> void:
 					for n in faune._betes[k].size():
 						faune._betes[k][n].d = Globe.avancer(ici, Vector3(cos(k * 0.8 + n * 1.9), 0, sin(k * 0.8 + n * 1.9)), 4.0 + n * 1.5 + k * 0.3)
 						faune._betes[k][n].but = faune._betes[k][n].d
-		elif args[3].begins_with("village"):
+		elif args[3].begins_with("village") or args[3] == "chemin":
 			eco.plantes = eco.plantes.filter(func(p): return p.e < 4)
 			eco.colonies.append(Globe.avancer(Economie.BASE, Vector3(0.1, 0, 1).normalized(), 42.0))
 			for d in Globe.autour(eco.colonies[0], 45.0):
@@ -380,6 +384,20 @@ func _capturer() -> void:
 				eco._grand_pas(20.0)
 			eco._fonder()
 			var v := eco.villages[0]
+			if args[3] in ["village3", "village4", "chemin"]:
+				eco.nourriture = 9000.0
+				eco.bois = 3000.0
+				eco.pierre = 3000.0
+				v.metier = 1
+				for k in 4000:
+					v.vivre(1.0)
+				for q in 60:
+					eco._pousser(q % 8, 1.0)
+				inclinaison = 62.0
+				heure = 750.0 if args[3] == "village4" else 60.0
+				if args[3] == "village4":           # le soir, sur le chemin, la tête un peu levée
+					inclinaison = 72.0
+				print("ESSAI bourg : ", v.rang(), " ", v.batiments, " chemin ", v.chemin.size(), v.chemin_fini)
 			for m in [0, 1, 0]:
 				v.metier = m
 				for k in 500:
@@ -391,6 +409,10 @@ func _capturer() -> void:
 			colonies_vues = 1
 			planete.colonies_posees = 1
 			ici = Globe.avancer(eco.colonies[0], Vector3(0.2, 0, 1), 9.0)
+			if args[3] == "chemin":
+				inclinaison = 35.0
+				ici = v.chemin[v.chemin.size() / 2]
+				avant = (v.centre - ici * ici.dot(v.centre)).normalized()
 			if args[3] == "village2":
 				for k in 3:
 					await get_tree().process_frame
@@ -800,6 +822,10 @@ func _travailler(dt: float) -> void:
 
 ## Chaque obstacle s'explique la première fois qu'on le rencontre.
 func _rencontres() -> void:
+	if not eco.nouvelles.is_empty() and not demo:
+		_message(eco.nouvelles[-1], 7.0)
+		sons.jouer("colons", -6.0)
+		eco.nouvelles.clear()
 	var sol := eco.terrain_en(_zone_arrosee())
 	if sol == Economie.EPAISSE:
 		_decouvrir("epaisse", "De la cendre épaisse : elle boit trois fois plus d'eau avant de verdir.")
@@ -1049,7 +1075,11 @@ func _interface() -> void:
 	var reglages := ConfigFile.new()
 	if reglages.load("user://reglages.cfg") == OK:
 		sons.actifs = reglages.get_value("jeu", "sons", true)
+		soirees = reglages.get_value("jeu", "soirees", true)
 	btn_qualite = _bouton(gauche, "", _changer_qualite)
+	btn_soirees = _bouton(gauche, "", func():
+		soirees = not soirees
+		_garder_reglages())
 	lbl_carte = _texte(gauche, 12, Color(1, 1, 1, 0.5))
 	lbl_carte.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var aide := _texte(gauche, 12, Color(1, 1, 1, 0.5))
@@ -1134,12 +1164,23 @@ func _afficher_village() -> void:
 	var v := eco.villages[ou_village]
 	lbl_village[0].text = "Village : %s" % v.nom()
 	var finies := v.cabanes.filter(func(m): return m.fait >= 1.0).size()
-	lbl_village[2].text = "%d habitants (place pour %d)  ·  %d champs  ·  %d cabanes%s\nRéserves de la planète : %s de nourriture, %s de bois, %s de pierre%s" % [v.habitants, v.places(), v.champs.size(), finies,
-		"  ·  une en chantier" if finies < v.cabanes.size() else "", _nombre(eco.nourriture), _nombre(eco.bois), _nombre(eco.pierre),
-		"\nUn nouvel habitant arrive quand il y a une place et 10 de nourriture." if v.habitants < v.places() or v.metier == 1 else ""]
+	lbl_village[2].text = "%s de %d habitants (place pour %d)  ·  %d champs  ·  %d maisons%s\n%s\nRéserves de la planète : %s de nourriture, %s de bois, %s de pierre%s" % [Village.RANGS[v.rang()].nom, v.habitants, v.places(), v.champs.size(), finies,
+		"  ·  une en chantier" if finies < v.cabanes.size() else "", _etat_batiments(v), _nombre(eco.nourriture), _nombre(eco.bois), _nombre(eco.pierre),
+		"\nUn nouvel habitant arrive quand il y a une place et %d de nourriture." % v.prix_habitant() if v.habitants < v.places() or v.metier == 1 else ""]
 	for k in boutons_metiers.size():
 		boutons_metiers[k].text = "%s%s\n%s" % [Village.METIERS[k].nom, "  ·  leur métier actuel" if v.metier == k else "", Village.METIERS[k].aide]
 		boutons_metiers[k].disabled = v.metier == k
+
+func _etat_batiments(v: Village) -> String:
+	var t: Array[String] = []
+	for f in v.batiments:
+		t.append("%s%s" % [Village.BATIMENTS[f.k].nom, " (%s)" % Village.BATIMENTS[f.k].effet if f.fait >= 1.0 else " en chantier"])
+	var suite := ""
+	for f in Village.BATIMENTS.size():
+		if suite == "" and not v.batiments.any(func(b): return b.k == f):
+			var b: Dictionary = Village.BATIMENTS[f]
+			suite = "Prochain bâtiment : %s, %s" % [b.nom, "avec %d de bois et %d de pierre" % [b.bois, b.pierre] if v.rang() >= b.rang else "à partir de %d habitants" % Village.RANGS[b.rang].min]
+	return ("Bâtiments : " + ", ".join(t) + ".\n" if not t.is_empty() else "") + suite
 
 func _faire_echantillons() -> void:
 	for n in [ambres, rayons]:
@@ -1406,8 +1447,12 @@ func _quitter_espace() -> void:
 
 func _changer_sons() -> void:
 	sons.actifs = not sons.actifs
+	_garder_reglages()
+
+func _garder_reglages() -> void:
 	var reglages := ConfigFile.new()
 	reglages.set_value("jeu", "sons", sons.actifs)
+	reglages.set_value("jeu", "soirees", soirees)
 	reglages.save("user://reglages.cfg")
 	temps_ui = 1.0
 
@@ -1564,6 +1609,7 @@ func _rafraichir_ui() -> void:
 	for l in lbl_seves:
 		l.text = texte
 	var part := eco.reserve / eco.capacite()
+	btn_soirees.text = "Soirées : %s" % ("oui" if soirees else "non, toujours le jour")
 	btn_qualite.text = "Graphismes : %s%s  ·  %d images/s" % ["auto, " if qualite_auto else "", NOMS_QUALITE[qualite], Engine.get_frames_per_second()]
 	lbl_carte.text = "Image : %.0f ms  ·  3D en %d x %d\nCarte : %s" % [Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
 		int(get_window().size.x * get_viewport().scaling_3d_scale), int(get_window().size.y * get_viewport().scaling_3d_scale), carte]
@@ -1842,7 +1888,17 @@ func _placer_pousse(marche: bool) -> void:
 	pousse.get_node("PiedG").position.z = sin(pas_de_pousse) * 0.2 if marche else 0.0
 	pousse.get_node("PiedD").position.z = -sin(pas_de_pousse) * 0.2 if marche else 0.0
 
+## 0 = plein jour, 1 = le soir. Vu de haut ou de l'espace, il fait toujours jour.
+func _soir(dt: float) -> float:
+	heure = fmod(heure + dt, JOURNEE)
+	if not soirees:
+		return 0.0
+	return smoothstep(660.0, 710.0, heure) * (1.0 - smoothstep(790.0, 838.0, heure)) * (1.0 - smoothstep(70.0, 110.0, zoom))
+
 func _placer_camera(dt: float) -> void:
+	var soir := _soir(0.0 if demo else dt)
+	var crepuscule := 4.0 * soir * (1.0 - soir)
+	Formes.matiere_maison().set_shader_parameter("nuit", soir)
 	zoom = lerpf(zoom, zoom_voulu, minf(1.0, dt * 6.0))
 	var recul := smoothstep(60.0, 600.0, zoom)          # 0 = près du sol, 1 = depuis l'espace
 	var penche := lerpf(deg_to_rad(inclinaison), 0.0, recul)
@@ -1874,9 +1930,12 @@ func _placer_camera(dt: float) -> void:
 	soleil.directional_shadow_max_distance = clampf(zoom * 2.2, 40.0, 110.0)
 	soleil.shadow_enabled = zoom < 220.0 and qualite > 0
 	# Sans ombres, le moteur additionne la lumière autrement et l'image serait plus sombre : on compense.
-	soleil.light_energy = 0.74 * (1.0 if soleil.shadow_enabled else (1.5 if zoom > 220.0 else soleil_sans_ombre))
+	soleil.light_energy = 0.74 * (1.0 if soleil.shadow_enabled else (1.5 if zoom > 220.0 else soleil_sans_ombre)) * lerpf(1.0, 0.30, soir)
+	soleil.light_color = Color(1.0, 0.93, 0.8).lerp(Color(1.0, 0.62, 0.40), crepuscule * 0.6).lerp(Color(0.62, 0.74, 1.0), soir * soir)
+	env.ambient_light_color = Color(0.62, 0.68, 0.82).lerp(Color(0.46, 0.54, 0.82), soir)
+	env.ambient_light_energy = lerpf(0.42, 0.40, soir)
 	var v := vie_montree if vie_montree >= 0.0 else clampf(eco.planete_vivante() * 3.0, 0.0, 1.0)
-	var ciel := Color(0.62, 0.55, 0.50).lerp(Color(0.66, 0.82, 0.93), v)
+	var ciel := Color(0.62, 0.55, 0.50).lerp(Color(0.66, 0.82, 0.93), v).lerp(Color(0.13, 0.17, 0.29), soir).lerp(Color(0.95, 0.55, 0.35), crepuscule * 0.55)
 	voute.visible = zoom < 95.0
 	poussiere.visible = zoom < 60.0 and qualite > 0
 	if voute.visible:
@@ -1885,8 +1944,9 @@ func _placer_camera(dt: float) -> void:
 		voute.transform = Transform3D(fixe, camera.position)
 		mat_ciel.set_shader_parameter("soleil", fixe.inverse() * lumiere)
 		mat_ciel.set_shader_parameter("horizon", ciel)
-		mat_ciel.set_shader_parameter("zenith", Color(0.36, 0.33, 0.34).lerp(Color(0.22, 0.48, 0.82), v))
-		mat_ciel.set_shader_parameter("nuage", Color(0.50, 0.45, 0.43).lerp(Color(1.0, 0.99, 0.97), v))
+		mat_ciel.set_shader_parameter("zenith", Color(0.36, 0.33, 0.34).lerp(Color(0.22, 0.48, 0.82), v).lerp(Color(0.03, 0.05, 0.14), soir))
+		mat_ciel.set_shader_parameter("nuage", Color(0.50, 0.45, 0.43).lerp(Color(1.0, 0.99, 0.97), v).lerp(Color(0.20, 0.25, 0.42), soir).lerp(Color(1.0, 0.62, 0.45), crepuscule * 0.5))
+		mat_ciel.set_shader_parameter("nuit", soir)
 		mat_ciel.set_shader_parameter("vivant", v)
 		mat_ciel.set_shader_parameter("efface", smoothstep(60.0, 92.0, zoom))
 		mat_poussiere.set_shader_parameter("centre", p + ici * 4.0)

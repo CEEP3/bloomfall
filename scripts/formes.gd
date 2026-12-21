@@ -3,6 +3,8 @@
 class_name Formes
 extends RefCounted
 
+const FENETRE := Color(1.0, 0.74, 0.36, 0.0)        # transparence 0 : s'allume le soir
+
 static func cylindre(haut: float, bas: float, h: float, cotes := 8) -> CylinderMesh:
 	var c := CylinderMesh.new()
 	c.top_radius = haut
@@ -173,7 +175,7 @@ static func colon() -> ArrayMesh:
 static func colonie() -> ArrayMesh:
 	var blanc := Color(0.9, 0.91, 0.92)
 	var orange := Color(0.92, 0.48, 0.2)
-	var m := [[boule(2.6, 4.6, 16, 8), Color(0.5, 0.72, 0.8), Vector3(0, 0.1, 0)], [cylindre(2.75, 2.85, 0.5, 16), blanc, Vector3(0, 0.25, 0)],
+	var m := [[boule(2.6, 4.6, 16, 8), Color(0.5, 0.72, 0.8, 0.6), Vector3(0, 0.1, 0)], [cylindre(2.75, 2.85, 0.5, 16), blanc, Vector3(0, 0.25, 0)],
 		[cylindre(1.0, 1.0, 1.9, 10), blanc, Vector3(0, 0.95, -2.5)], [cylindre(0.7, 0.7, 0.1, 10), orange, Vector3(0, 1.0, -3.4), Vector3(90, 0, 0)],
 		[cylindre(0.9, 1.2, 1.7, 12), blanc, Vector3(2.9, 1.0, 1.1)], [boule(0.9, 1.0, 12, 6), orange, Vector3(2.9, 1.85, 1.1)]]
 	for k in 6:
@@ -181,8 +183,8 @@ static func colonie() -> ArrayMesh:
 		m.append([cylindre(0.06, 0.06, 2.6, 5), blanc, Vector3(cos(a) * 1.9, 1.5, sin(a) * 1.9), Vector3(rad_to_deg(-sin(a) * 0.75), 0, rad_to_deg(cos(a) * 0.75))])
 	for x in [-1.8, 1.8]:
 		m.append([cylindre(0.05, 0.07, 1.8, 5), Color(0.3, 0.33, 0.38), Vector3(x, 0.9, -4.0)])
-		m.append([boule(0.2, 0.4, 8, 4), Color(1.0, 0.9, 0.55), Vector3(x, 1.9, -4.0)])
-	return fondre(m)
+		m.append([boule(0.2, 0.4, 8, 4), Color(1.0, 0.9, 0.55, 0.0), Vector3(x, 1.9, -4.0)])
+	return _habiter(m)
 
 ## Les mêmes plantes vues de loin : quelques facettes suffisent.
 static func plante_loin(e: int) -> ArrayMesh:
@@ -395,12 +397,98 @@ static func cabane(k: int) -> ArrayMesh:
 	var m := [[boite(3.6, 0.5, 3.2), Color(0.5, 0.48, 0.46), Vector3(0, 0.0, 0)], [boite(3.2, 1.9, 2.8), clair, Vector3(0, 1.2, 0)],
 		[boite(2.2, 0.16, 3.6), toit, Vector3(-0.92, 2.62, 0), Vector3(0, 0, 38)], [boite(2.2, 0.16, 3.6), toit, Vector3(0.92, 2.62, 0), Vector3(0, 0, -38)],
 		[boite(1.75, 1.75, 2.7), clair, Vector3(0, 1.95, 0), Vector3(0, 0, 45)],
-		[boite(0.8, 1.4, 0.12), bois, Vector3(-0.6, 0.95, 1.42)], [boite(0.75, 0.65, 0.1), Color(1.0, 0.88, 0.5), Vector3(0.75, 1.35, 1.42)],
+		[boite(0.8, 1.4, 0.12), bois, Vector3(-0.6, 0.95, 1.42)], [boite(0.75, 0.65, 0.1), Color(1.0, 0.82, 0.42, 0.0), Vector3(0.75, 1.35, 1.42)],
 		[boite(0.9, 0.08, 0.14), bois, Vector3(0.75, 0.98, 1.45)], [boite(0.4, 1.1, 0.4), Color(0.55, 0.52, 0.5), Vector3(0.95, 3.1, -0.7)]]
 	for x in [-1.6, 1.6]:
 		for z in [-1.4, 1.4]:
 			m.append([boite(0.18, 2.0, 0.18), bois, Vector3(x, 1.2, z)])
-	return fondre(m)
+	return _habiter(m)
+
+static var _mat_maison: ShaderMaterial
+## Une seule matière pour toutes les maisons : leurs fenêtres s'allument ensemble.
+static func matiere_maison() -> ShaderMaterial:
+	if _mat_maison == null:
+		_mat_maison = ShaderMaterial.new()
+		_mat_maison.shader = preload("res://shaders/maison.gdshader")
+	return _mat_maison
+
+static func _habiter(m: Array) -> ArrayMesh:
+	var maille := fondre(m)
+	maille.surface_set_material(0, matiere_maison())
+	return maille
+
+static func _toit(m: Array, large: float, long: float, y: float, z: float, c: Color) -> void:
+	var pan := large * 0.72
+	for s in [-1.0, 1.0]:
+		m.append([boite(pan, 0.18, long), c, Vector3(s * large * 0.27, y, z), Vector3(0, 0, -s * 40.0)])
+	var pignon := PrismMesh.new()
+	pignon.size = Vector3(large * 0.86, large * 0.36, long - 0.75)
+	m.append([pignon, Color(0.88, 0.80, 0.66), Vector3(0, y + large * 0.03, z)])
+
+## Une cabane agrandie : un étage, un balcon, quatre fenêtres.
+static func maison() -> ArrayMesh:
+	var bois := Color(0.55, 0.37, 0.23)
+	var mur := Color(0.88, 0.80, 0.66)
+	var vitre := FENETRE
+	var m := [[boite(4.0, 0.5, 3.6), Color(0.5, 0.48, 0.46), Vector3.ZERO], [boite(3.5, 1.9, 3.0), Color(0.70, 0.62, 0.54), Vector3(0, 1.2, 0)], [boite(3.8, 1.7, 3.2), mur, Vector3(0, 2.95, 0)],
+		[boite(3.9, 0.14, 3.3), bois, Vector3(0, 2.12, 0)], [boite(0.85, 1.4, 0.12), bois, Vector3(-0.8, 0.95, 1.52)], [boite(0.8, 0.65, 0.1), vitre, Vector3(0.8, 1.35, 1.52)],
+		[boite(0.7, 0.75, 0.1), vitre, Vector3(-0.85, 3.05, 1.62)], [boite(0.7, 0.75, 0.1), vitre, Vector3(0.85, 3.05, 1.62)], [boite(0.1, 0.7, 0.8), vitre, Vector3(1.92, 3.05, 0)], [boite(0.1, 0.7, 0.8), vitre, Vector3(-1.92, 3.05, 0)],
+		[boite(3.4, 0.12, 0.7), bois, Vector3(0, 2.3, 1.9)], [boite(3.4, 0.08, 0.08), bois, Vector3(0, 2.8, 2.2)], [boite(0.45, 1.5, 0.45), Color(0.55, 0.52, 0.5), Vector3(1.1, 5.2, -0.8)]]
+	for x in [-1.65, -0.55, 0.55, 1.65]:
+		m.append([boite(0.07, 0.5, 0.07), bois, Vector3(x, 2.55, 2.2)])
+	_toit(m, 4.2, 3.9, 4.6, 0.0, Color(0.70, 0.30, 0.22))
+	return _habiter(m)
+
+## Les bâtiments communs, dans l'ordre de Village.BATIMENTS : puits, moulin (sans ses ailes), école, marché.
+static func batiment(k: int) -> ArrayMesh:
+	var bois := Color(0.55, 0.37, 0.23)
+	var pierre := Color(0.58, 0.56, 0.54)
+	var creme := Color(0.90, 0.84, 0.72)
+	var vitre := FENETRE
+	var m := []
+	match k:
+		0:
+			m = [[cylindre(1.9, 2.0, 0.16, 14), pierre, Vector3(0, 0.05, 0)], [cylindre(1.0, 1.1, 0.95, 12), pierre, Vector3(0, 0.5, 0)], [cylindre(0.8, 0.8, 0.04, 12), Color(0.25, 0.55, 0.75), Vector3(0, 0.98, 0)],
+				[cylindre(0.1, 0.1, 1.9, 6), bois, Vector3(0, 1.9, 0), Vector3(0, 0, 90)], [cylindre(0.2, 0.16, 0.35, 8), bois, Vector3(0, 1.45, 0)], [boule(0.14, 0.28, 6, 3), vitre, Vector3(1.0, 2.1, 0.25)]]
+			for x in [-0.95, 0.95]:
+				m.append([boite(0.15, 2.3, 0.15), bois, Vector3(x, 1.4, 0)])
+			for s in [-1.0, 1.0]:
+				m.append([boite(2.6, 0.12, 1.2), Color(0.28, 0.48, 0.58), Vector3(0, 2.75, s * 0.42), Vector3(s * 38.0, 0, 0)])
+		1:
+			m = [[cylindre(2.3, 2.5, 0.6, 12), pierre, Vector3(0, 0.2, 0)], [cylindre(1.35, 2.1, 5.4, 12), creme, Vector3(0, 3.1, 0)], [cylindre(0.0, 1.7, 1.7, 12), Color(0.70, 0.30, 0.22), Vector3(0, 6.6, 0)],
+				[boite(0.95, 1.6, 0.3), bois, Vector3(0, 1.2, 1.9)], [boite(0.6, 0.7, 0.2), vitre, Vector3(0, 3.3, 1.72)], [cylindre(0.14, 0.14, 1.2, 6), bois, Vector3(0, 5.3, 1.6), Vector3(90, 0, 0)],
+				[boule(0.45, 0.8, 7, 3), Color(0.86, 0.78, 0.60), Vector3(1.9, 0.6, 1.7)], [boule(0.4, 0.7, 7, 3), Color(0.86, 0.78, 0.60), Vector3(2.4, 0.5, 1.2)]]
+		2:
+			m = [[boite(6.4, 0.5, 4.0), pierre, Vector3.ZERO], [boite(6.0, 2.3, 3.4), Color(0.86, 0.62, 0.48), Vector3(0, 1.4, 0)], [boite(1.7, 4.6, 1.2), creme, Vector3(0, 2.4, 1.5)], [cylindre(0.0, 1.25, 1.5, 4), Color(0.28, 0.48, 0.58), Vector3(0, 5.4, 1.5), Vector3(0, 45, 0)],
+				[boite(1.0, 1.6, 0.12), bois, Vector3(0, 1.0, 2.14)], [cylindre(0.12, 0.35, 0.45, 8), Color(0.92, 0.72, 0.30), Vector3(0, 3.9, 2.12)], [boite(6.3, 0.2, 2.4), Color(0.28, 0.48, 0.58), Vector3(0, 3.1, 0.95), Vector3(32, 0, 0)], [boite(6.3, 0.2, 2.4), Color(0.28, 0.48, 0.58), Vector3(0, 3.1, -0.95), Vector3(-32, 0, 0)],
+				[boite(5.8, 0.9, 1.6), Color(0.86, 0.62, 0.48), Vector3(0, 2.75, 0)]]
+			for x in [-2.35, -1.45, 1.45, 2.35]:
+				m.append([boite(0.6, 0.95, 0.1), vitre, Vector3(x, 1.6, 1.72)])
+		3:
+			for n in 3:
+				var a := n * TAU / 3.0 + 0.5
+				var o := Vector3(cos(a), 0, sin(a)) * 2.2
+				var tour := Vector3(0, 90.0 - rad_to_deg(a), 0)
+				var b := Basis.from_euler(tour * PI / 180.0)
+				var toile: Color = [Color(0.85, 0.33, 0.25), Color(0.25, 0.55, 0.62), Color(0.90, 0.66, 0.25)][n]
+				m.append([boite(2.2, 0.8, 0.9), bois, o + Vector3(0, 0.45, 0), tour])
+				for j in 4:
+					m.append([boite(0.6, 0.1, 1.7), toile if j % 2 == 0 else Color(0.95, 0.92, 0.85), o + b * Vector3(-0.9 + j * 0.6, 2.25, 0.1), tour + Vector3(14, 0, 0)])
+				for x in [-1.05, 1.05]:
+					m.append([boite(0.1, 2.1, 0.1), bois, o + b * Vector3(x, 1.1, 0.7), tour])
+				for x in [-0.7, 0.0, 0.7]:
+					m.append([boule(0.26, 0.4, 6, 3), [Color(0.85, 0.40, 0.10), Color(0.45, 0.65, 0.25), Color(0.85, 0.20, 0.18)][int(x + 1.0 + n) % 3], o + b * Vector3(x, 0.98, 0.0)])
+				m.append([boule(0.16, 0.32, 6, 3), vitre, o + b * Vector3(0, 1.95, 0.8)])
+	return _habiter(m)
+
+## Les quatre ailes du moulin, qui tournent autour de leur axe z.
+static func voiles() -> ArrayMesh:
+	var m := [[cylindre(0.28, 0.28, 0.4, 8), Color(0.45, 0.30, 0.2), Vector3.ZERO, Vector3(90, 0, 0)]]
+	for k in 4:
+		var a := k * PI / 2.0
+		m.append([boite(0.13, 3.4, 0.1), Color(0.45, 0.30, 0.2), Vector3(-sin(a), cos(a), 0) * 1.7, Vector3(0, 0, rad_to_deg(a))])
+		m.append([boite(0.75, 2.4, 0.05), Color(0.95, 0.92, 0.85), Vector3(-sin(a), cos(a), 0) * 2.1 + Vector3(cos(a), sin(a), 0) * 0.4, Vector3(0, 0, rad_to_deg(a))])
+	return _habiter(m)
 
 ## L'Arche : une dalle et sa pancarte, puis le laboratoire en forme de graine ouverte.
 static func arche(construite: bool) -> ArrayMesh:

@@ -80,6 +80,7 @@ const DUREE_ROCHER := 4.0                # secondes pour casser un gros rocher
 const RAYON_VERT_MIN := 8.0
 const SEUIL_COLONS := 0.30               # les premiers colons se réveillent, puis d'autres tous les 5 %
 const MAX_COLONIES := 14
+const SUR_CHEMIN := "un chemin passe ici"
 
 var terrain := PackedByteArray()
 var terrain_change := [true, true, true, true, true, true]
@@ -90,6 +91,9 @@ var colonies: Array[Vector3] = []
 var arche := Arche.new()
 var villages: Array[Village] = []        # un par colonie
 var villages_changes := true
+var nouvelles: Array[String] = []        # ce que les villages ont à annoncer
+var rase := {}                           # cases sans herbe à l'écran : champs, maisons, chemins
+var chemins := {}
 var nourriture := 0.0
 var bois := 0.0
 var pierre := 0.0
@@ -143,7 +147,7 @@ func capacite() -> float: return 30.0 * pow(1.3, niveaux.reservoir) * _atout("ea
 func vitesse() -> float: return 3.0 * pow(1.12, niveaux.vitesse) * _atout("vitesse")
 func rendement() -> float: return pow(1.2, niveaux.rendement)
 func portee_arroseur() -> float: return 7.0 * pow(1.3, niveaux.portee)
-func production() -> float: return (_somme_prod * PROD_HERBE * (1.1 if arche.libre(0) else 1.0) + _prod_plantes * (1.25 if arche.libre(1) else 1.0)) * rendement() * (1.0 + 0.08 * colonies.size() + 0.005 * population()) * (1.2 if modules >= 1 else 1.0) * (1.5 if modules >= 5 else 1.0)
+func production() -> float: return (_somme_prod * PROD_HERBE * (1.1 if arche.libre(0) else 1.0) + _prod_plantes * (1.25 if arche.libre(1) else 1.0)) * rendement() * (1.0 + 0.08 * colonies.size() + 0.005 * population() + 0.03 * ecoles()) * (1.2 if modules >= 1 else 1.0) * (1.5 if modules >= 5 else 1.0)
 func elan_machines() -> float: return 1.3 if modules >= 2 else 1.0
 func rayon_drone() -> float: return 4.0 * pow(1.16, niveaux.drone_zone)
 func temps_drone() -> float: return 11.0 / pow(1.2, niveaux.drone_jet)   # pour bien mouiller une zone
@@ -356,12 +360,21 @@ func _fonder() -> void:
 		nettoyer(v.centre, 3.2)
 	villages_changes = true
 
+func ecoles() -> int:
+	return villages.reduce(func(n, v): return n + (1 if v.a_batiment(2) else 0), 0)
+
+func paver(d: Vector3) -> void:
+	nettoyer(d, 1.3)
+	for i in Globe.autour(d, 1.3):
+		chemins[i] = true
+
 func population() -> int:
 	return villages.reduce(func(n, v): return n + v.habitants, 0)
 
 ## L'herbe est rasée à l'écran (champs, maisons), sans rien changer à la vie de la case.
 func nettoyer(d: Vector3, rayon: float) -> void:
 	for i in Globe.autour(d, rayon):
+		rase[i] = true
 		octets[i * 2] = mini(octets[i * 2], 100)
 		@warning_ignore("integer_division")
 		change[i / (Globe.N * Globe.N)] = true
@@ -384,6 +397,9 @@ func terrain_libre(d: Vector3, large: float) -> bool:
 		if v.centre != d and Globe.distance(d, v.centre) < large + 3.5:
 			return false
 	return not plantes.any(func(p): return p.e == 4 and Globe.distance(d, p.d) < large + 1.5)
+
+func sur_chemin(d: Vector3, large: float) -> bool:
+	return not chemins.is_empty() and Globe.autour(d, large).keys().any(func(i): return chemins.has(i))
 
 func couper(d: Vector3, large: float) -> void:
 	for p in _voisines(d, large):
@@ -560,6 +576,8 @@ func _pousser(part: int, dt: float) -> void:
 		_somme_vie += apres - avant
 		_somme_prod += maxf(0.0, apres * 2.0 - 1.0) - maxf(0.0, avant * 2.0 - 1.0)
 		var o := int(apres * 255.0)
+		if o > 100 and rase.has(i):
+			o = 100
 		if octets[i * 2] != o:
 			octets[i * 2] = o
 			@warning_ignore("integer_division")
@@ -643,14 +661,14 @@ func refus_plante(e: int, d: Vector3, voisines := plantes) -> String:
 			return "les colons vivent ici"
 	for v in villages:
 		if d.dot(v.centre) > 0.993:
-			for q in v.champs + v.cabanes:
+			for q in v.champs + v.cabanes + v.batiments:
 				if Globe.distance(d, v.lieu(q)) < 5.0:
 					return "le village occupe la place"
 	var limite := cos(0.5 * PLANTES[4].ecart * 2.0 / Globe.RAYON)
 	for p in voisines:
 		if d.dot(p.d) > limite and Globe.distance(d, p.d) < (PLANTES[e].ecart + PLANTES[p.e].ecart) * 0.5:
 			return "trop près d'une autre plante"
-	return ""
+	return SUR_CHEMIN if chemins.has(Globe.case_de(d)) else ""
 
 func planter(e: int, d: Vector3) -> bool:
 	if seve < cout_plante(e) or refus_plante(e, d) != "":
@@ -855,6 +873,7 @@ func charger(d: Dictionary) -> float:
 	bois = d.get("bois", 0.0)
 	pierre = d.get("pierre", 0.0)
 	villages.clear()
+	chemins.clear()
 	_fonder()
 	var fiches: Array = d.get("villages", [])
 	for k in mini(fiches.size(), villages.size()):
@@ -863,6 +882,10 @@ func charger(d: Dictionary) -> float:
 			nettoyer(villages[k].lieu(q), 4.2)
 		for q in villages[k].cabanes:
 			nettoyer(villages[k].lieu(q), 3.4)
+		for q in villages[k].batiments:
+			nettoyer(villages[k].lieu(q), 4.0)
+		for q in villages[k].chemin:
+			paver(q)
 	drones.clear()
 	for k in niveaux.drone:
 		_nouveau_drone()
@@ -919,6 +942,7 @@ func rattraper(secondes: float) -> float:
 		_grandir(pas)
 		t += pas
 	_accueillir()
+	nouvelles.clear()
 	var gain := production() * (absence - t)
 	seve += gain
 	total_seve += gain

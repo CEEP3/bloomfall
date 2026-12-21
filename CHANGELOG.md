@@ -1,6 +1,11 @@
 # Journal des versions
 
 ## Lot 1 (en cours)
+- **Les villages grandissent** : campement, hameau (6 habitants), village (12), bourg (20). Les habitants construisent un
+  puits, un moulin, une école et un marché, qui ont chacun un effet, puis agrandissent leurs cabanes en maisons à étage.
+- Tous les métiers avancent un peu dans chaque village ; celui que l'on choisit avance trois fois plus vite.
+- **Des chemins** relient les villages entre eux et à la capsule, en contournant les plantes (rien n'est coupé).
+- **Le soir tombe** deux minutes environ toutes les quatorze minutes : étoiles, lune, fenêtres allumées. Se coupe au QG.
 - **L'Arche et les animaux** : un laboratoire près de la capsule (400 de sève) où renaissent huit espèces : papillons,
   abeilles, mésanges, lapins, canards, cerfs, renards et raies du vent. Pour chacune : trouver des échantillons dans la
   cendre (une lueur et une flèche verte les signalent), analyser, faire éclore, préparer l'habitat, relâcher.
