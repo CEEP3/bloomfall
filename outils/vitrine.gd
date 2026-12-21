@@ -35,6 +35,13 @@ func _initialize() -> void:
 			ar.grandir(float(q[1]) if float(q[1]) > 0.0 else 1.0)
 			ar.scale = Vector3.ONE * 0.09
 			n.add_child(ar)
+		elif noms[k] == "semeur":
+			for l in ["semeur", "semeur_anneau"]:
+				var mi := MeshInstance3D.new()
+				mi.mesh = Nature.construction(l, 0)
+				mi.scale = Vector3.ONE * 0.16
+				mi.position = Vector3(0, 2.4, -0.4 if l == "semeur" else -1.2)
+				n.add_child(mi)
 		elif noms[k] == "jardin":
 			for l in ["a", "b", "c"]:
 				var mi := MeshInstance3D.new()

@@ -6,6 +6,7 @@ extends CanvasLayer
 
 var actif := false
 var zoom := -1.0                         # ce que voit le ciel, -1 = comme en jeu
+var voile := 0.0                         # après une scène, le noir se lève sur le jeu
 var part := 0.0                          # 0 = caméra du jeu, 1 = caméra du plan
 var _plans: Array[Dictionary] = []
 var _k := 0
@@ -51,6 +52,7 @@ func _ready() -> void:
 	_aide.add_theme_color_override("font_color", Color(1, 1, 1, 0.5))
 
 func jouer(plans: Array[Dictionary], fin := Callable()) -> void:
+	voile = 0.0
 	_plans = plans
 	_fin = fin
 	_k = -1
@@ -74,23 +76,31 @@ func _terminer() -> void:
 	_fin = Callable()
 	if f.is_valid():
 		f.call()
-	visible = actif or part > 0.01
+	visible = actif or part > 0.01 or voile > 0.0
 
 ## Un clic, E ou Espace : la suite, si ce plan attend le joueur.
 func suivant() -> void:
 	if actif and _t > 0.4 and _plans[_k].get("attend", false):
 		_suivant()
 
+## La scène s'arrête là, sans rien appeler.
+func finir() -> void:
+	actif = false
+	part = 0.0
+	zoom = -1.0
+	_fin = Callable()
+
 ## Échap : toute la scène d'un coup.
 func passer() -> void:
-	if actif:
+	if actif and not _plans[_k].get("bloque", false):
 		part = 0.0
 		_terminer()
 
 func animer(dt: float) -> void:
 	if not actif:
 		part = maxf(0.0, part - dt / 1.1)
-		visible = part > 0.01
+		voile = maxf(0.0, voile - dt / 1.4)
+		visible = part > 0.01 or voile > 0.0
 		_mettre_en_page("", "", "")
 		return
 	_t += dt
@@ -128,13 +138,13 @@ func animer(dt: float) -> void:
 
 func _mettre_en_page(qui: String, texte: String, aide: String) -> void:
 	var e := get_viewport().get_visible_rect().size
-	var h := e.y * 0.105 * smoothstep(0.0, 1.0, part)
+	var h := e.y * 0.105 * smoothstep(0.0, 1.0, part) * (0.0 if actif and _plans[_k].get("sans_bandes", false) else 1.0)
 	_bandes[0].position = Vector2.ZERO
 	_bandes[0].size = Vector2(e.x, h)
 	_bandes[1].position = Vector2(0, e.y - h)
 	_bandes[1].size = Vector2(e.x, h + 2.0)
 	if not actif:
-		_noir.color.a = 0.0
+		_noir.color.a = smoothstep(0.0, 1.0, voile)
 		_defile.visible = false
 	var grand := clampi(int(e.y / 28.0), 17, 34)
 	_texte.add_theme_font_size_override("font_size", grand)

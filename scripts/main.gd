@@ -3,6 +3,8 @@
 extends Node3D
 
 const CHEMIN := "user://sauvegarde2.dat"
+const DE_COTE := "user://sauvegarde2.cote.dat"      # la partie d'avant, gardée quand on en commence une autre
+static var depart := ""                 # après un rechargement : "neuve" (l'ouverture) ou "reprendre"
 const ZOOM_MIN := 9.0
 const ZOOM_MAX := 55.0               # la planète entière ne se voit que depuis le QG
 const ESPACE_MIN := 420.0
@@ -45,6 +47,11 @@ var interieur := Interieur.new()     # la pièce du QG
 var anciens := Anciens.new()           # les vestiges, le grand jardin, l'Arbre-Monde
 var recit := Recit.new()             # la caméra et les sous-titres des scènes
 var scenes := Scenes.new()
+var semeur := Semeur.new()
+var accueil := Accueil.new()
+var attente := 0.0                    # temps passé à l'accueil : la planète le rattrape quand on continue
+var retour := ""                      # ce que la planète a produit pendant l'absence, à dire en entrant
+var allure_forcee := 0.0
 var pied_force := Vector3.ZERO        # pendant une scène, Pousse se tient exactement là
 var vestige := -1                    # le vestige à portée
 var nom_piste := ""
@@ -182,6 +189,11 @@ func _ready() -> void:
 	_faire_echantillons()
 	add_child(recit)
 	scenes.jeu = self
+	semeur.visible = false
+	add_child(semeur)
+	add_child(accueil)
+	accueil.preparer(self)
+	accueil.choisi.connect(_choix_accueil)
 	add_child(anciens)
 	anciens.preparer(eco, planete)
 	anciens.bruit = func(k: int):
@@ -215,7 +227,19 @@ func _ready() -> void:
 	if demo:
 		_capturer.call_deferred()
 	derniere_image = Time.get_ticks_msec()
-	if not demo and eco.total_seve < 1.0:
+	if demo:
+		return
+	match depart:
+		"neuve": scenes.ouverture()
+		"reprendre": commencer()
+		_: montrer_accueil()
+	depart = ""
+
+## Pousse est au sol : la partie commence, ou reprend.
+func commencer() -> void:
+	if retour != "":
+		_message(retour, 8.0)
+	elif eco.total_seve < 1.0:
 		_message("Le Semeur : « La planète est morte, Pousse. Arrose la cendre : on la réveillera ensemble. Reviens au QG pour voir nos progrès. »\n(Maintiens le clic pour avancer et arroser.)", 15.0)
 
 # --- Sauvegarde ------------------------------------------------------------------------------
@@ -231,10 +255,71 @@ func _charger() -> void:
 		avant = Globe.tangente(ici)
 		regard = avant
 		if gain >= 1.0:
-			_message("Pendant ton absence, la planète a produit %s de sève." % _nombre(gain), 8.0)
+			retour = "Pendant ton absence, la planète a produit %s de sève." % _nombre(gain)
+
+# --- L'accueil ---------------------------------------------------------------------------------------------------------
+
+func partie_en_cours() -> bool:
+	return eco.total_seve > 0.0 or FileAccess.file_exists(CHEMIN)
+
+func partie_de_cote() -> bool:
+	return FileAccess.file_exists(DE_COTE)
+
+func montrer_accueil() -> void:
+	accueil.montrer()
+	scenes.accueil()
+
+func _retour_accueil() -> void:
+	_quitter_qg()
+	_sauver()
+	montrer_accueil()
+
+func _choix_accueil(quoi: String) -> void:
+	accueil.visible = false
+	match quoi:
+		"continuer":
+			semeur.visible = false
+			recit.finir()
+			recit.voile = 1.0
+			zoom = 26.0
+			zoom_voulu = 20.0
+			if attente > 1.0:
+				eco.rattraper(attente)
+			attente = 0.0
+			commencer()
+			retour = ""
+		"credits":
+			semeur.visible = false
+			scenes.credits()
+		"quitter":
+			get_tree().quit()                # rien n'a bougé depuis l'accueil : la partie est déjà enregistrée
+		"neuve":
+			if not partie_en_cours():
+				semeur.visible = false
+				scenes.ouverture()
+				return
+			if FileAccess.file_exists(CHEMIN):
+				DirAccess.rename_absolute(CHEMIN, DE_COTE)
+			_recharger("neuve")
+		"avant":
+			if FileAccess.file_exists(CHEMIN):
+				DirAccess.rename_absolute(CHEMIN, CHEMIN + ".echange")
+			DirAccess.rename_absolute(DE_COTE, CHEMIN)
+			if FileAccess.file_exists(CHEMIN + ".echange"):
+				DirAccess.rename_absolute(CHEMIN + ".echange", DE_COTE)
+			_recharger("reprendre")
+
+func _recharger(comment: String) -> void:
+	depart = comment
+	set_process(false)
+	for v in eco.villages:               # ces objets se tiennent l'un l'autre : on les sépare pour rendre la mémoire
+		v.eco = null
+	eco.arche.eco = null
+	eco.histoire.eco = null
+	get_tree().reload_current_scene()
 
 func _sauver() -> void:
-	if demo:
+	if demo or accueil.visible or not is_processing() or (recit.actif and eco.total_seve < 1.0):
 		return
 	var f := FileAccess.open(CHEMIN + ".tmp", FileAccess.WRITE)
 	if f:
@@ -723,6 +808,22 @@ func _capturer() -> void:
 				planete.onde_finie()
 				anciens.placer_jardin()
 				inclinaison = 78.0
+		elif args[3] == "accueil":
+			montrer_accueil()
+			for n in 30:
+				accueil.animer(0.1)
+				recit.animer(0.1)
+		elif args[3].begins_with("ouverture"):       # ouverture30 : la cinématique, à 30 s (planète vierge)
+			eco = Economie.new()
+			planete.eco = eco
+			eco.change.fill(true)
+			for f in 6:
+				planete._vies[f].update(planete._image(f))
+			anciens.eco = eco
+			faune.eco = eco
+			scenes.ouverture()
+			for n in int(float(args[3].substr(9)) * 10.0):
+				recit.animer(0.1)
 		elif args[3] == "tablette":
 			_basculer_tablette()
 	for k in (45 if args.size() > 3 and args[3] == "banc" else 12):
@@ -837,6 +938,7 @@ func _ciel() -> void:
 	dome.radial_segments = 24
 	dome.rings = 12
 	mat_ciel.shader = preload("res://shaders/ciel.gdshader")
+	mat_ciel.render_priority = -100      # le ciel d'abord : sinon il passe devant les flammes, l'eau et la brume
 	voute.mesh = dome
 	voute.material_override = mat_ciel
 	voute.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1357,6 +1459,7 @@ func _faire_qg() -> void:
 	var c := _ecran_qg("radio", "Réglages")
 	c.custom_minimum_size.x = 400
 	btn_sons = _bouton(c, "", _changer_sons)
+	_bouton(c, "Retour à l'accueil", _retour_accueil)
 	btn_coin = _bouton(c, "Mettre le jeu dans un coin de l'écran", _basculer_coin)
 	btn_coin.visible = not OS.has_feature("web")
 	btn_agrandir = _bouton(ui, "Agrandir (Échap)", _basculer_coin)
@@ -2369,6 +2472,10 @@ func _rafraichir_ui() -> void:
 
 func _unhandled_key_input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo:
+		if accueil.visible:
+			if e.physical_keycode == KEY_ESCAPE:
+				accueil.reculer()
+			return
 		if recit.actif:
 			if e.physical_keycode == KEY_ESCAPE:
 				recit.passer()
@@ -2494,6 +2601,9 @@ func _touche(a: Key, b: Key) -> float:
 func _process(dt: float) -> void:
 	dt = minf(dt, 0.1)
 	recit.animer(dt)
+	accueil.animer(dt)
+	if semeur.visible:
+		semeur.animer(dt, 0.6)
 	var arrose := not recit.actif and not espace and not _dedans() and (clic or Input.is_physical_key_pressed(KEY_SPACE))
 	var vers := Vector3.ZERO
 	var loin := INF
@@ -2549,9 +2659,9 @@ func _process(dt: float) -> void:
 	var zone := _zone_arrosee()
 	var coule := arrose and eco.arroser(zone, dt)
 	sons.ambiance(1.0 if coule else 0.0, clampf(eco.planete_vivante() * 3.0, 0.0, 1.0), dt)
-	force_jet = move_toward(force_jet, 1.0 if coule or demo else 0.0, dt * 5.0)
+	force_jet = move_toward(force_jet, 1.0 if coule or (demo and not recit.actif) else 0.0, dt * (5.0 if not recit.actif else 60.0))
 	planete.reactif = coule
-	if espace:
+	if espace or recit.actif:
 		planete.cercle(ici, 0.0, Color.WHITE, 0.0)
 	elif tablette.visible and foret and survol >= 0:
 		planete.cercle(_centre_foret(survol), eco.rayon_foret(survol), Color(0.6, 1.0, 0.5), 0.9)
@@ -2565,7 +2675,9 @@ func _process(dt: float) -> void:
 	derniere_image = maintenant
 	if not demo:
 		_surveiller_images(ecoule)
-	if ecoule > 2.0 and not demo:
+	if accueil.visible or (recit.actif and eco.total_seve < 1.0 and not demo):
+		attente += ecoule if accueil.visible else 0.0     # la planète attend, et rattrapera ce temps
+	elif ecoule > 2.0 and not demo:
 		eco.rattraper(ecoule)
 	else:
 		eco.avancer(dt if demo else ecoule)
@@ -2579,7 +2691,7 @@ func _process(dt: float) -> void:
 	if but_piste != Vector3.ZERO:
 		var vers_piste := but_piste - ici * but_piste.dot(ici)
 		aiguille_piste.rotation = atan2(vers_piste.dot(avant.cross(ici)), vers_piste.dot(avant))
-	rayons.visible = not espace
+	rayons.visible = not espace and zoom < 160.0
 	faune.animer(ici, zoom < 160.0, dt)
 	anciens.animer(ici, zoom, dt)
 	planete.actualiser(ici, zoom < 160.0, dt)
@@ -2627,7 +2739,7 @@ func _placer_pousse(marche: bool, dt: float) -> void:
 	if pied_force != Vector3.ZERO:
 		pied = pied_force
 	pousse.transform = Transform3D(b.scaled_local(Vector3.ONE * Pousse.TAILLE), pied)
-	pousse.animer(dt, eco.vitesse() if marche and eco.vehicule < 0 else 0.0, force_jet if eco.vehicule <= 0 else 0.0, eco.reserve / maxf(1.0, eco.capacite()))
+	pousse.animer(dt, allure_forcee if allure_forcee > 0.0 else (eco.vitesse() if marche and eco.vehicule < 0 else 0.0), force_jet if eco.vehicule <= 0 else 0.0, eco.reserve / maxf(1.0, eco.capacite()))
 
 ## 0 = plein jour, 1 = le soir. Vu de haut ou de l'espace, il fait toujours jour.
 func _soir(dt: float) -> float:

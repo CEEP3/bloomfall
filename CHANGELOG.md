@@ -1,6 +1,10 @@
 # Journal des versions
 
 ## Lot 1 (en cours)
+- **Page d'accueil et cinématique d'ouverture** (étape 9) : ta planète vue de l'espace, avec Continuer, Nouvelle partie,
+  Réglages et Crédits. Une nouvelle partie met l'ancienne de côté, et on peut la retrouver. L'ouverture dure une minute (Échap
+  pour passer) : le Semeur, le grand vaisseau des colons, la planète couverte de cendre, la capsule en feu, et Pousse.
+- Corrigé : le ciel se dessinait par-dessus les flammes, la brume et les lueurs.
 - **L'histoire et la fin** (étape 8) : cinq vestiges des anciens jardiniers dorment sous la cendre, le plus loin à 620 m du QG.
   Ils sortent de terre quand l'herbe revient autour d'eux, et chacun raconte un morceau de l'histoire (petite scène, que l'on
   peut passer avec Échap ou réécouter). Le dernier, le Gardien, garde la graine de l'Arbre-Monde.
