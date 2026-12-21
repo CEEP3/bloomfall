@@ -71,7 +71,7 @@ func _ready() -> void:
 		_capturer.call_deferred()
 	derniere_image = Time.get_ticks_msec()
 	if not demo and eco.total_seve < 1.0:
-		_message("Le Semeur : « La planète est morte, Pousse. Arrose la cendre : on la réveillera ensemble. Reviens au QG pour voir où on en est. »\n(Maintiens le clic pour avancer et arroser.)", 15.0)
+		_message("Le Semeur : « La planète est morte, Pousse. Arrose la cendre : on la réveillera ensemble. Reviens au QG pour voir nos progrès. »\n(Maintiens le clic pour avancer et arroser.)", 15.0)
 
 # --- Sauvegarde ------------------------------------------------------------------------------
 
@@ -475,6 +475,7 @@ func _interface() -> void:
 			_bouton_achat(etabli, id)
 
 func _basculer_tablette() -> void:
+	get_tree().call_group("message", "queue_free")
 	qg.visible = false
 	tablette.visible = not tablette.visible
 	temps_ui = 1.0
@@ -483,6 +484,7 @@ func _pres_du_qg() -> bool:
 	return Globe.distance(ici, Economie.BASE) < Economie.PORTEE_QG
 
 func _basculer_qg() -> void:
+	get_tree().call_group("message", "queue_free")
 	tablette.visible = false
 	if not qg.visible and not _pres_du_qg():
 		return
