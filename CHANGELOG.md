@@ -1,6 +1,12 @@
 # Journal des versions
 
 ## Lot 1 (en cours)
+- **L'Arche et les animaux** : un laboratoire près de la capsule (400 de sève) où renaissent huit espèces : papillons,
+  abeilles, mésanges, lapins, canards, cerfs, renards et raies du vent. Pour chacune : trouver des échantillons dans la
+  cendre (une lueur et une flèche verte les signalent), analyser, faire éclore, préparer l'habitat, relâcher.
+- Chaque espèce aide la planète. Les mésanges sèment très loin des plantes que l'on découvre par surprise.
+- **Les colons arrivent après les animaux** (remarque du patron humain) : il faut quatre espèces de retour et 30 % de
+  planète vivante. Les colons déjà arrivés dans une partie en cours restent.
 - **Le premier village** (étape 1 du plan des colons, validé le 21/12) : on parle aux colons (E), ils ont un prénom et
   quelque chose à dire. Chaque village reçoit un métier : agriculteurs (champs de blé, tournesols et légumes),
   bâtisseurs (bois, pierre et cabanes) ou jardiniers (arrosage et arbres).

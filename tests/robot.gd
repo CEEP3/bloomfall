@@ -26,7 +26,7 @@ func _init() -> void:
 		var but := _spirale(ecart, angle)
 		if eco.reserve <= 0.01 and not retour:
 			retour = true
-			qg = t - visite > 240.0 and (A_L_ETABLI.any(func(id): return eco.peut_acheter(id)) or (eco.achetes < 10 and eco.seve >= Economie.VEHICULES[eco.achetes].cout))
+			qg = t - visite > 240.0 and (A_L_ETABLI.any(func(id): return eco.peut_acheter(id)) or eco.arche.etats.any(func(s): return s.etat == Arche.PRETE) or (eco.achetes < 10 and eco.seve >= Economie.VEHICULES[eco.achetes].cout))
 		if retour:
 			but = Economie.BASE if qg else eco.eau_proche(ici)
 			eco.remplir(ici, pas)
@@ -34,6 +34,19 @@ func _init() -> void:
 				visite = t
 				qg = false
 				eco.construire_garage()
+				eco.arche.construire()
+				if eco.arche.construite:
+					for k in 8:
+						var s: Dictionary = eco.arche.etats[k]
+						if k == eco.arche.suivante() and s.ech < Arche.ESPECES[k].ech and eco.seve > Arche.ESPECES[k].cout * 0.5:
+							for l in eco.arche.lieux:       # il part chercher les échantillons, puis revient
+								if l.e == k and not l.pris:
+									var trajet := 2.0 * Globe.distance(ici, l.d) / eco.vitesse()
+									eco.avancer(trajet)
+									t += trajet
+									eco.arche.ramasser(l.d)
+						if eco.arche.agir(k) and eco.arche.libre(k):
+							print("%d min : ARCHE, %s relâchés" % [int(t / 60.0), Arche.ESPECES[k].nom])
 				while eco.ameliorer_qg():
 					print("%d min : QG, %s" % [int(t / 60.0), Economie.MODULES[eco.modules - 1].nom])
 				while eco.acheter_vehicule():
@@ -93,13 +106,14 @@ func _init() -> void:
 	var pareil := copie.villages.size() == eco.villages.size() and copie.population() >= eco.population() and copie.villages[0].champs.size() == eco.villages[0].champs.size() and copie.achetes == eco.achetes
 	print("Sauvegarde des villages : ", "OK" if pareil else "ÉCHEC")
 	var vieille := eco.sauver(ici)          # une partie d'avant les villages et le garage
-	for cle in ["villages", "nourriture", "bois", "pierre", "garage", "achetes", "vehicule", "modules"]:
+	for cle in ["villages", "nourriture", "bois", "pierre", "garage", "achetes", "vehicule", "modules", "arche"]:
 		vieille.erase(cle)
 	vieille.heure -= 40000.0
 	var u := Time.get_ticks_msec()
 	copie = Economie.new()
 	copie.charger(vieille)
 	print("Ancienne partie, 11 h d'absence : %s, %d villages, %d ms" % ["OK" if copie.villages.size() >= eco.villages.size() else "ÉCHEC", copie.villages.size(), Time.get_ticks_msec() - u])
+	print("OK surprises : %d, ressemés : %d" % [eco.arche.surprises.size(), eco.arche.ressemes])
 	print("OK fin : %d rochers cassés, %d colonies" % [cassees, eco.colonies.size()])
 	quit(0 if globe_ok else 1)
 

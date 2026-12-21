@@ -19,6 +19,17 @@ var arrosoir := Node3D.new()
 var atelier: Node3D
 var boutons_plantes: Array[Button] = []
 var btn_foret: Button
+var arche: Control
+var btn_arche: Button
+var boutons_especes: Array[Button] = []
+var labo := MeshInstance3D.new()      # l'Arche, ou sa dalle en attendant
+var faune := Faune.new()
+var ambres := MultiMeshInstance3D.new()
+var rayons := MultiMeshInstance3D.new()   # la lueur au-dessus des échantillons
+var piste: HBoxContainer
+var aiguille_piste: Polygon2D
+var lbl_piste: Label
+var but_piste := Vector3.ZERO
 var village: Control
 var btn_village: Button
 var lbl_village: Array[Label] = []    # titre, parole, état
@@ -130,6 +141,11 @@ func _ready() -> void:
 	atelier = _atelier()
 	_poser(modules, Economie.BASE, -PI / 2.0)
 	modules.mesh = Formes.modules(eco.modules)
+	_poser(labo, Arche.lieu(), 0.9)
+	labo.mesh = Formes.arche(eco.arche.construite)
+	add_child(faune)
+	faune.preparer(eco, planete)
+	_faire_echantillons()
 	_poser(batiment, Economie.lieu_garage(), 2.2)
 	pousse.add_child(monture)
 	_monter()
@@ -318,6 +334,43 @@ func _capturer() -> void:
 			var e := Economie.new()
 			e.charger(eco.sauver(ici))
 			print("ESSAI sauvegarde : véhicule %d, %d achetés, %d modules, %d plantes" % [e.vehicule, e.achetes, e.modules, e.plantes.size()])
+		elif args[3].begins_with("arche"):    # arche1 : le panneau ; arche2 : les animaux autour de Pousse
+			eco.arche.construite = true
+			labo.mesh = Formes.arche(true)
+			for k in 8:
+				eco.arche.etats[k] = {"ech": Arche.ESPECES[k].ech, "etat": Arche.LIBRE if args[3] == "arche2" else [3, 3, 2, 1, 0, 0, 0, 0][k], "t": 50.0}
+			eco.arche.etats[4].ech = 2 if args[3] == "arche2" else 1
+			ici = Globe.avancer(Arche.lieu(), Vector3(0.3, 0, 1).normalized(), 6.0)
+			for k in 3:
+				await get_tree().process_frame
+			if args[3] == "arche3":              # ramasser et découvrir pour de vrai
+				demo = false
+				eco.arche.etats[4].ech = 0
+				ici = eco.arche.lieux[0].d
+				_explorer()
+				print("ESSAI ramassé : ", eco.arche.lieux[0].pris, "  reste affiché : ", ambres.multimesh.visible_instance_count)
+				for k in 30:
+					eco.arche._pas += 1
+					eco.arche._semer_loin()
+				ici = eco.arche.surprises[0].d
+				_explorer()
+				print("ESSAI surprises : %d, vue : %s" % [eco.arche.surprises.size(), eco.arche.surprises[0].vu])
+				ici = Globe.avancer(Arche.lieu(), Vector3(0.3, 0, 1).normalized(), 6.0)
+				eco.arche.etats[4] = {"ech": 1, "etat": Arche.CHERCHER, "t": 0.0}
+				for k in 4:
+					eco.arche.etats[k].etat = Arche.LIBRE
+				_explorer()
+				demo = true
+			elif args[3] == "arche1":
+				_basculer_arche()
+			else:
+				inclinaison = 66.0
+				for k in 60:
+					faune.animer(ici, true, 0.1)
+				for k in 8:                      # rassemblés pour la photo
+					for n in faune._betes[k].size():
+						faune._betes[k][n].d = Globe.avancer(ici, Vector3(cos(k * 0.8 + n * 1.9), 0, sin(k * 0.8 + n * 1.9)), 4.0 + n * 1.5 + k * 0.3)
+						faune._betes[k][n].but = faune._betes[k][n].d
 		elif args[3].begins_with("village"):
 			eco.plantes = eco.plantes.filter(func(p): return p.e < 4)
 			eco.colonies.append(Globe.avancer(Economie.BASE, Vector3(0.1, 0, 1).normalized(), 42.0))
@@ -752,6 +805,8 @@ func _rencontres() -> void:
 		_decouvrir("epaisse", "De la cendre épaisse : elle boit trois fois plus d'eau avant de verdir.")
 	elif sol == Economie.GLACE:
 		_decouvrir("glace", "Le sol est gelé, l'eau n'y fait rien. Une balise chaude (tablette) ferait fondre la glace.")
+	if not eco.arche.construite and eco.total_seve > 500.0:
+		_decouvrir("arche", "Le Semeur : « J'ai gardé la mémoire des espèces d'autrefois. Ouvre l'Arche, près de la capsule : faisons revenir les animaux. »")
 	if _pres_du_garage() and not eco.garage:
 		_decouvrir("garage", "Une dalle toute prête… Le Semeur voulait un garage ici. De quoi construire des véhicules, un par un !")
 	if ou_village >= 0 and eco.villages[ou_village].metier < 0:
@@ -903,6 +958,20 @@ func _interface() -> void:
 	trou.add_child(aiguille)
 	lbl_distance = _texte(boussole_qg, 17)
 	btn_village = _bouton(coin, "", _basculer_village)
+	piste = HBoxContainer.new()
+	piste.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boussole_qg.add_child(piste)
+	var trou2 := Control.new()
+	trou2.custom_minimum_size = Vector2(36, 24)
+	trou2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	piste.add_child(trou2)
+	aiguille_piste = Polygon2D.new()
+	aiguille_piste.polygon = fleche.polygon
+	aiguille_piste.color = Color(0.5, 1.0, 0.75)
+	aiguille_piste.position = Vector2(23, 12)
+	trou2.add_child(aiguille_piste)
+	lbl_piste = _texte(piste, 17)
+	btn_arche = _bouton(coin, "", _basculer_arche)
 	btn_garage = _bouton(coin, "Garage (E)", _basculer_garage)
 	btn_qg = _bouton(coin, "Entrer au QG (E)", _basculer_qg)
 	btn_tablette = _bouton(coin, "Tablette (Tab)", _basculer_tablette)
@@ -942,6 +1011,7 @@ func _interface() -> void:
 	a[1].add_theme_constant_override("separation", 7)
 	_faire_garage()
 	_faire_village()
+	_faire_arche()
 	# Le QG : l'écran de la planète à gauche, l'établi à droite.
 	var q := _appareil("QG du Semeur", _basculer_qg)
 	qg = q[0]
@@ -1042,6 +1112,7 @@ func _basculer_village() -> void:
 	tablette.visible = false
 	qg.visible = false
 	garage.visible = false
+	arche.visible = false
 	village.visible = not village.visible
 	if village.visible:
 		var v := eco.villages[ou_village]
@@ -1069,6 +1140,126 @@ func _afficher_village() -> void:
 	for k in boutons_metiers.size():
 		boutons_metiers[k].text = "%s%s\n%s" % [Village.METIERS[k].nom, "  ·  leur métier actuel" if v.metier == k else "", Village.METIERS[k].aide]
 		boutons_metiers[k].disabled = v.metier == k
+
+func _faire_echantillons() -> void:
+	for n in [ambres, rayons]:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = Formes.echantillon() if n == ambres else Formes.cylindre(0.05, 0.5, 26.0, 8)
+		mm.instance_count = eco.arche.lieux.size()
+		n.multimesh = mm
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.custom_aabb = AABB(Vector3.ONE * -400.0, Vector3.ONE * 800.0)
+		add_child(n)
+	var lueur := StandardMaterial3D.new()
+	lueur.albedo_color = Color(1.0, 0.8, 0.4, 0.2)
+	lueur.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	lueur.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	lueur.cull_mode = BaseMaterial3D.CULL_DISABLED
+	rayons.material_override = lueur
+	_montrer_echantillons()
+
+func _montrer_echantillons() -> void:
+	var n := 0
+	for l in eco.arche.lieux:
+		if not l.pris:
+			ambres.multimesh.set_instance_transform(n, Transform3D(Planete.repere(l.d, n).scaled_local(Vector3.ONE * 1.5), Globe.point(l.d)))
+			rayons.multimesh.set_instance_transform(n, Transform3D(Planete.repere(l.d), Globe.point(l.d) + l.d * 13.0))
+			n += 1
+	ambres.multimesh.visible_instance_count = n
+	rayons.multimesh.visible_instance_count = n
+
+## L'Arche : une ligne par espèce, avec l'étape en cours.
+func _faire_arche() -> void:
+	var a := _appareil("L'Arche", _basculer_arche)
+	arche = a[0]
+	var grille := GridContainer.new()
+	grille.columns = 2
+	a[1].add_child(grille)
+	for k in Arche.ESPECES.size():
+		var b := _bouton(grille, "", _agir_espece.bind(k))
+		b.custom_minimum_size = Vector2(530, 0)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		boutons_especes.append(b)
+	var note := _texte(a[1], 14, Color(1, 1, 1, 0.7))
+	note.text = "Trouver les échantillons (flèche verte)  >  analyser  >  faire éclore  >  préparer l'habitat  >  relâcher"
+
+func _pres_de_l_arche() -> bool:
+	return Globe.distance(ici, Arche.lieu()) < Arche.PORTEE
+
+func _basculer_arche() -> void:
+	if espace or coin_ecran or not (arche.visible or _pres_de_l_arche()):
+		return
+	get_tree().call_group("message", "queue_free")
+	if not eco.arche.construite:
+		if eco.arche.construire():
+			labo.mesh = Formes.arche(true)
+			sons.jouer("decouverte")
+		else:
+			_message("Il faut %s de sève pour ouvrir l'Arche." % _nombre(Arche.PRIX), 5.0)
+			return
+	tablette.visible = false
+	qg.visible = false
+	garage.visible = false
+	village.visible = false
+	arche.visible = not arche.visible
+	temps_ui = 1.0
+
+func _agir_espece(k: int) -> void:
+	if not eco.arche.agir(k):
+		return
+	if eco.arche.libre(k):
+		arche.visible = false
+		sons.jouer("colons")
+		var fin := "\nLe Semeur : « La planète respire. Dès qu'elle sera assez verte, je réveillerai des colons. »" if eco.arche.relachees() == Arche.AVANT_COLONS and eco.colonies.is_empty() else ""
+		_message("%s : de retour sur la planète ! Regarde autour de toi. (%s)%s" % [Arche.ESPECES[k].nom, Arche.ESPECES[k].effet, fin], 11.0)
+	else:
+		sons.jouer("achat")
+	temps_ui = 1.0
+
+func _afficher_arche() -> void:
+	var a := eco.arche
+	var limite := a.suivante() if a.suivante() >= 0 else 99
+	for k in boutons_especes.size():
+		var f: Dictionary = Arche.ESPECES[k]
+		var s: Dictionary = a.etats[k]
+		var b := boutons_especes[k]
+		b.disabled = not a.peut_agir(k)
+		if k > limite + 1 and s.etat == Arche.CHERCHER:
+			b.text = "? ? ?\n%s" % ("échantillons mystérieux déjà trouvés : %d" % s.ech if s.ech > 0 else "une espèce encore endormie")
+			b.disabled = true
+			continue
+		match s.etat:
+			Arche.CHERCHER:
+				if s.ech < f.ech:
+					b.text = "%s  ·  échantillons : %d sur %d\ncherche %s dans la cendre" % [f.nom, s.ech, f.ech, f.trouve]
+				else:
+					b.text = "%s  ·  analyser et faire éclore : %s de sève\n%s" % [f.nom, _nombre(f.cout), f.effet]
+			Arche.ECLORE: b.text = "%s  ·  éclosion : %d %%\n%s" % [f.nom, int(100.0 * s.t / f.duree), f.effet]
+			Arche.PRETE:
+				var h := a.habitat(k)
+				b.text = "%s  ·  %s\nhabitat : %s" % [f.nom, "RELÂCHER" if h[1] else "éclosion réussie, il manque un habitat", h[0]]
+			Arche.LIBRE: b.text = "%s  ·  de retour\n%s" % [f.nom, f.effet]
+
+## Ramasser, découvrir, et orienter la flèche verte.
+func _explorer() -> void:
+	if espace or demo:
+		return
+	var k := eco.arche.ramasser(ici)
+	if k >= 0:
+		_montrer_echantillons()
+		sons.jouer("decouverte")
+		var connu := eco.arche.construite and k <= eco.arche.suivante() + 1
+		_message("Tu as trouvé %s ! (%s : %d sur %d)" % [Arche.ESPECES[k].trouve, Arche.ESPECES[k].nom if connu else "espèce inconnue", eco.arche.etats[k].ech, Arche.ESPECES[k].ech]
+			+ ("" if eco.arche.construite else "\nL'Arche, près de la capsule, saurait quoi en faire."), 7.0)
+	var s := eco.arche.decouvrir(ici)
+	if not s.is_empty():
+		var gain := 200.0 + eco.production() * 60.0
+		eco.seve += gain
+		eco.total_seve += gain
+		sons.jouer("decouverte")
+		_message("Découvert loin de tout : %s a poussé ici, semé par une mésange. (+ %s de sève)" % [["un massif de fleurs", "un buisson à baies", "un bouleau", "un pommier", "un grand chêne"][s.e], _nombre(gain)], 8.0)
+	but_piste = eco.arche.piste(ici)
 
 func _pres_du_garage() -> bool:
 	return Globe.distance(ici, Economie.lieu_garage()) < Economie.PORTEE_GARAGE
@@ -1145,6 +1336,7 @@ func _basculer_tablette() -> void:
 		return
 	garage.visible = false
 	village.visible = false
+	arche.visible = false
 	get_tree().call_group("message", "queue_free")
 	qg.visible = false
 	tablette.visible = not tablette.visible
@@ -1228,6 +1420,7 @@ func _basculer_coin() -> void:
 		tablette.visible = false
 		garage.visible = false
 		village.visible = false
+		arche.visible = false
 		mode_avant = f.mode
 		f.mode = Window.MODE_WINDOWED
 		fenetre_avant = Rect2i(f.position, f.size)
@@ -1375,7 +1568,7 @@ func _rafraichir_ui() -> void:
 	lbl_carte.text = "Image : %.0f ms  ·  3D en %d x %d\nCarte : %s" % [Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
 		int(get_window().size.x * get_viewport().scaling_3d_scale), int(get_window().size.y * get_viewport().scaling_3d_scale), carte]
 	btn_sons.text = "Sons : oui" if sons.actifs else "Sons : non"
-	var libre: bool = not (tablette.visible or qg.visible or garage.visible or village.visible or espace or coin_ecran)
+	var libre: bool = not (tablette.visible or qg.visible or garage.visible or village.visible or arche.visible or espace or coin_ecran)
 	bloc_eau.visible = libre and part < 0.995
 	jauge_eau.value = part
 	var source := eco.eau_proche(ici)
@@ -1386,6 +1579,14 @@ func _rafraichir_ui() -> void:
 		var vers := source - ici * source.dot(ici)
 		fleche.rotation = atan2(vers.dot(avant.cross(ici)), vers.dot(avant))
 	btn_qg.visible = libre and _qg_ouvrable() and (ou_village < 0 or _pres_du_qg()) and not _pres_du_garage()
+	_explorer()
+	btn_arche.visible = libre and _pres_de_l_arche()
+	btn_arche.text = "L'Arche (E)" if eco.arche.construite else "Ouvrir l'Arche : %s de sève (E)" % _nombre(Arche.PRIX)
+	if arche.visible:
+		if _pres_de_l_arche():
+			_afficher_arche()
+		else:
+			arche.visible = false
 	_chercher_village()
 	btn_village.visible = libre and ou_village >= 0 and not _pres_du_garage() and rocher < 0
 	if ou_village >= 0:
@@ -1404,7 +1605,11 @@ func _rafraichir_ui() -> void:
 			garage.visible = false
 	btn_rocher.visible = libre and rocher >= 0 and effort < 0.0
 	var loin := Globe.distance(ici, Economie.BASE)
-	boussole_qg.get_parent().visible = libre and loin > 14.0
+	var suivi := but_piste != Vector3.ZERO
+	boussole_qg.get_parent().visible = libre and (loin > 14.0 or suivi)
+	piste.visible = suivi
+	if suivi:
+		lbl_piste.text = "%s  %d m" % ["échantillon" if eco.arche.suivante() >= 0 and eco.arche.etats[eco.arche.suivante()].etat == Arche.CHERCHER else "secret", int(Globe.distance(ici, but_piste))]
 	lbl_distance.text = "QG  %d m%s" % [int(loin), "  ·  R : rentrer" if eco.modules >= 4 else ""]
 	if qg.visible:
 		var fini := eco.modules >= Economie.MODULES.size()
@@ -1438,8 +1643,10 @@ func _rafraichir_ui() -> void:
 			boutons_plantes[e].text = "%s  (%d)  ·  %s de sève\n%s" % [Economie.PLANTES[e].nom, eco.nombre_plantes(e), _nombre(eco.cout_plante(e)), refus.capitalize().left(1) + refus.substr(1) if refus != "" else gain]
 			boutons_plantes[e].disabled = refus != "" or eco.seve < eco.cout_plante(e)
 	if qg.visible:
-		lbl_peuple.visible = not eco.villages.is_empty()
+		lbl_peuple.visible = not eco.villages.is_empty() or eco.arche.construite
 		lbl_peuple.text = "%d colons, %d villages  ·  nourriture %s, bois %s, pierre %s" % [eco.population(), eco.villages.size(), _nombre(eco.nourriture), _nombre(eco.bois), _nombre(eco.pierre)]
+		if eco.villages.is_empty():
+			lbl_peuple.text = "%d espèces de retour. Le Semeur attend %d espèces et une planète assez verte pour réveiller des colons." % [eco.arche.relachees(), Arche.AVANT_COLONS]
 		var attente := eco.drones_en_attente()
 		lbl_drones.visible = attente > 0
 		lbl_drones.text = "%d drone%s en attente : creuse un puits plus loin pour leur ouvrir la route." % [attente, "s" if attente > 1 else ""]
@@ -1461,6 +1668,8 @@ func _unhandled_key_input(e: InputEvent) -> void:
 					_casser_rocher()
 				elif garage.visible or _pres_du_garage():
 					_basculer_garage()
+				elif arche.visible or _pres_de_l_arche():
+					_basculer_arche()
 				elif village.visible or (ou_village >= 0 and not _pres_du_qg()):
 					_basculer_village()
 				else:
@@ -1473,6 +1682,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 				qg.visible = false
 				garage.visible = false
 				village.visible = false
+				arche.visible = false
 				temps_ui = 1.0
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -1599,6 +1809,11 @@ func _process(dt: float) -> void:
 	_placer_camera(dt)
 	var vers_qg := Economie.BASE - ici * Economie.BASE.dot(ici)
 	aiguille.rotation = atan2(vers_qg.dot(avant.cross(ici)), vers_qg.dot(avant))
+	if but_piste != Vector3.ZERO:
+		var vers_piste := but_piste - ici * but_piste.dot(ici)
+		aiguille_piste.rotation = atan2(vers_piste.dot(avant.cross(ici)), vers_piste.dot(avant))
+	rayons.visible = not espace
+	faune.animer(ici, zoom < 160.0, dt)
 	planete.actualiser(ici, zoom < 160.0, dt)
 	for c in constructions.get_children():
 		var tete := c.get_node_or_null("Tete")
