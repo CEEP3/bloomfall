@@ -1,7 +1,150 @@
 # Journal des versions
 
 ## Lot 1 (en cours)
+- **Voix off** : le conteur, le Semeur, les colons et les anciens jardiniers parlent. La musique baisse quand quelqu'un parle, et
+  un réglage « Voix » permet de les couper.
+- **Le Semeur redessiné** : une grande graine ailée, avec des voiles en forme de feuilles, trois jardins sous verre, une passerelle
+  éclairée et un anneau de douze petites maisons. Derrière lui, un vrai ciel étoilé et une nébuleuse.
+- **La salle d'arcade**, au sud de la place : le tir de graines est offert avec la salle ; l'air hockey, la course de galets et la
+  borne « Pousse 1980 » s'installent avec des pièces détachées. On joue contre les colons, ou contre ses équipiers (hockey et
+  course), et un tableau garde les meilleurs scores.
+- **Commandes refaites** : ZQSD pour marcher, la souris pour tourner la vue, le clic (ou Espace) seulement pour arroser. Aller à
+  gauche ou à droite fait tourner la caméra avec Pousse. Échap rend la souris, un clic la reprend. Vitesse de souris réglable.
+- **Vue à la première personne** : touche V, ou molette à fond vers l'avant. Au volant, la vue passe derrière le véhicule.
+- **Cendre épaisse** : elle demande vraiment trois fois plus de temps, et le cercle devient ambre. Chaque « Meilleur jet » aide : il
+  faut environ 4 secondes au début, une seconde au milieu du jeu, une demi-seconde avec le meilleur arrosoir.
+- **Jouer ensemble**, jusqu'à six : « Jouer ensemble » sur l'accueil, un nom, une couleur, et un code de quatre lettres à donner
+  à ses amis. L'équipage se retrouve à bord du Semeur ; quand le capitaine monte dans la capsule, tout le monde descend sur la
+  planète. Tout est partagé : sève, constructions, villages, histoire et fin. On peut rejoindre une partie en cours.
+  La planète est enregistrée chez le capitaine, à part de sa partie solo. G : saluer.
+- **Le pont du Semeur** : une nouvelle partie en solo passe aussi par là, avant la descente.
+- **Nouvel accueil** : Pousse assis au soleil couchant sur ta propre planète, le nom du jeu redessiné, un menu discret.
+  Tout le jeu a maintenant une police plus ronde.
+- **Un centre pour le campement** : le QG, le garage et l'Arche se font face autour d'une petite place ronde, avec un arbre,
+  des bancs et des lampes. Une place est gardée au sud. Dans une partie déjà commencée, ce qui gênait est déplacé ou remboursé.
+- Corrigé : après la fin, la planète restait bloquée vers 99,78 %, parce que l'herbe manquait sous les gros rochers. La flèche
+  les montre, l'herbe revient dès qu'ils sont cassés, et les colons en cassent aussi jusqu'à 100 %.
+- Corrigé : la capsule était déjà posée sur la planète pendant l'ouverture.
+- **Page d'accueil et cinématique d'ouverture** (étape 9) : ta planète vue de l'espace, avec Continuer, Nouvelle partie,
+  Réglages et Crédits. Une nouvelle partie met l'ancienne de côté, et on peut la retrouver. L'ouverture dure une minute (Échap
+  pour passer) : le Semeur, le grand vaisseau des colons, la planète couverte de cendre, la capsule en feu, et Pousse.
+- Corrigé : le ciel se dessinait par-dessus les flammes, la brume et les lueurs.
+- **L'histoire et la fin** (étape 8) : cinq vestiges des anciens jardiniers dorment sous la cendre, le plus loin à 620 m du QG.
+  Ils sortent de terre quand l'herbe revient autour d'eux, et chacun raconte un morceau de l'histoire (petite scène, que l'on
+  peut passer avec Échap ou réécouter). Le dernier, le Gardien, garde la graine de l'Arbre-Monde.
+- Les villages bâtissent alors **le grand jardin** en trois chantiers (bois, pierre, sève, nourriture et assez de colons), puis
+  Pousse y plante la graine : l'arbre monte jusqu'au ciel, toute la planète verdit, générique, et un signal venu d'ailleurs.
+  La partie continue ensuite librement, avec + 50 % de sève.
+- Au QG, une étagère garde les souvenirs retrouvés et rappelle le but du moment. Musique de fin composée par le jeu.
+- **Les huit espèces de l'Arche resculptées et animées** : les lapins bondissent, grignotent et se dressent pour écouter, les
+  cerfs tachetés broutent, les renards s'assoient, les canards fouillent l'herbe et s'ébrouent, les mésanges battent des ailes
+  puis planent, chaque papillon a ses couleurs, et les raies du vent portent une constellation sur le dos.
+- **Les vieux robots ont une deuxième vie** (étape 7) : à la table des villages, on peut confier un drone ou un robot forestier
+  aux colons. Il va au village, ils le démontent et en tirent des pièces. Avec elles, on choisit d'installer dans un village des
+  lampes (le soir, elles éclairent les chemins), des panneaux solaires ou une tour à brume qui arrose à la place des drones.
+- Drone, robot forestier, atelier, puits, arroseur et balise entièrement redessinés, dans la famille de Pousse. Les hélices
+  tournent, et les drones font tomber une vraie pluie.
+- **On entre dans le garage** (demande du patron humain) : une rotonde avec une place par véhicule. Les tiens sont garés, le
+  prochain est projeté en lumière, les autres sont encore en caisse. On s'approche, la fiche s'ouvre, on repart au volant.
+- **On entre dans le QG** (étape 4) : une vraie pièce où Pousse marche. Au milieu, la vraie planète en miniature ; autour,
+  l'établi (améliorations), la maquette (agrandir le QG), le poste de commande (réglages) et le grand hublot vers l'espace.
+- **Le QG, l'Arche et le garage changent à chaque palier** : le QG passe de la capsule de travers à une tour à étage, toit
+  planté et vigie ; la pièce s'agrandit et se meuble ; l'Arche grandit avec les espèces relâchées ; le garage grandit avec
+  les véhicules, et les derniers achetés y sont garés.
+- **La table des villages** (étape 6) : au QG et sur la tablette, tous les villages sur un écran, leurs besoins et leur
+  métier, que l'on change sans se déplacer.
+- **L'arrivée des colons** (étape 3) : la capsule descend sur ses quatre moteurs, déplie ses pieds, soulève la cendre,
+  ouvre ses pétales en rampes ; les colons descendent un par un et leurs tentes se dressent.
+- **Vrais champs** (étape 3) : terre en sillons, conduite d'arrosage, épouvantail ; blé, tournesols, choux, carottes, tomates
+  et potirons qui passent par trois âges et ondulent au vent ; la récolte attend en cagettes au bord du champ.
+- **Dix véhicules refaits** (étape 5 de la même proposition) : roues qui tournent et braquent, suspension, chenilles, foret
+  et hélices animés, poussière sur la cendre, phares le soir, Pousse assis au volant.
+- **Descendre n'importe où, même en roulant** (demande du patron humain) : F ou le bouton « Descendre ». Le véhicule finit
+  sa course et attend là, même après avoir fermé le jeu. F à côté : on remonte. F de loin : il arrive tout seul.
+- **Une identité à nous : « le vaisseau et la forêt »** (étape 1 de la proposition du 21/12) : plus de maisons
+  médiévales. Les colons bâtissent avec la coque de leur vaisseau, du bois, de la pierre et des toits plantés : trois
+  maisons de hameau, une maison à étage avec balcon et serre, et une capsule d'arrivée ouverte en campement.
+- Pompe, **éolienne** (à la place du moulin), école sous verrière avec observatoire, marché sous une voile de parachute.
+- **Pousse redessiné** : son ventre est une citerne dont on voit l'eau baisser, un bras porte la lance, l'autre une pince
+  pour planter ; visage-écran expressif, petite serre sur la tête. Il marche, arrose, plante et regarde autour de lui.
+- **Colons** : tenues dessinées (veste, poches, gants, bottes), coiffures variées, chapeau selon le métier.
+- Modèles faits par le studio dans `outils/atelier.gd` ; métal et verre reflètent le ciel.
+- **Grande refonte graphique** (demande du patron humain) : vrais arbres à feuillage (bouleau, pommier, chêne), buissons,
+  fleurs, fougères, champignons, rochers sculptés qui se couvrent de mousse, arbres morts dans la cendre ; sol peint en
+  relief ; herbe en vagues sous le vent, de la couleur exacte du sol ; cerfs, renards, raies et colons animés, chaque colon avec son visage, ses cheveux et sa veste.
+  Lumière plus chaude, ciel plus bleu, halo et ombres de contact (en qualité « belle »).
+- Modèles de départ libres de droits (CC0), retravaillés par les scripts de `outils/` : voir `CREDITS.md`.
+- **Les villages grandissent** : campement, hameau (6 habitants), village (12), bourg (20). Les habitants construisent un
+  puits, un moulin, une école et un marché, qui ont chacun un effet, puis agrandissent leurs cabanes en maisons à étage.
+- Tous les métiers avancent un peu dans chaque village ; celui que l'on choisit avance trois fois plus vite.
+- **Des chemins** relient les villages entre eux et à la capsule, en contournant les plantes (rien n'est coupé).
+- **Le soir tombe** deux minutes environ toutes les quatorze minutes : étoiles, lune, fenêtres allumées. Se coupe au QG.
+- **L'Arche et les animaux** : un laboratoire près de la capsule (400 de sève) où renaissent huit espèces : papillons,
+  abeilles, mésanges, lapins, canards, cerfs, renards et raies du vent. Pour chacune : trouver des échantillons dans la
+  cendre (une lueur et une flèche verte les signalent), analyser, faire éclore, préparer l'habitat, relâcher.
+- Chaque espèce aide la planète. Les mésanges sèment très loin des plantes que l'on découvre par surprise.
+- **Les colons arrivent après les animaux** (remarque du patron humain) : il faut quatre espèces de retour et 30 % de
+  planète vivante. Les colons déjà arrivés dans une partie en cours restent.
+- **Le premier village** (étape 1 du plan des colons, validé le 21/12) : on parle aux colons (E), ils ont un prénom et
+  quelque chose à dire. Chaque village reçoit un métier : agriculteurs (champs de blé, tournesols et légumes),
+  bâtisseurs (bois, pierre et cabanes) ou jardiniers (arrosage et arbres).
+- Nouvelles ressources : nourriture, bois, pierre. Une cabane et de la nourriture font venir de nouveaux habitants,
+  jusqu'à 16 par village, et chaque habitant ajoute un peu de sève.
+- **Le garage et dix véhicules** (idée du patron humain) : une dalle attend à 17 m de la capsule (60 de sève). On construit
+  les véhicules un par un, le suivant reste secret : trottinette, triporteur, quad, tracteur, buggy, camion-citerne,
+  foreuse, fondeur de glace, aéroglisseur, dirigeable à pluie. Chacun change vitesse, réserve d'eau et zone arrosée.
+- Drones et robots forestiers plus chers, pour arriver après les premiers véhicules.
+- **Le QG s'agrandit** en 5 niveaux visibles : serre, centrale solaire, antenne-relais (QG ouvert de partout),
+  téléporteur (R), grand dôme.
+- **Flèche vers le QG** en haut de l'écran, avec la distance.
+- **Nouveaux graphismes** : ciel avec nuages qui dérivent (couvert et brun sur la planète morte, bleu quand elle revit),
+  herbe en touffes fines, arbres et rochers à facettes qui bougent au vent, couleurs plus naturelles, soleil par-dessus
+  l'épaule, cendre qui tombe puis pollen doré.
+- **La vue se penche** : clic droit et souris vers le haut ou le bas, jusqu'à voir l'horizon et le ciel.
+- Affichage plus léger malgré tout : 144 000 → 127 000 triangles dans la scène de test.
+- **Forêts d'un seul coup** (idée du patron humain) : la tablette plante une par une ou par forêt entière, jusqu'à 8
+  plantes à la fois, moins chères que séparément. Un cercle vert montre la place prise.
+- **Robot forestier** : acheté au QG, il part planter des clairières tout seul, gratuitement, 60 plantes par robot.
+- **Sons doux** fabriqués par le jeu : eau, vent, plantations, trouvailles, rochers, arrivée des colons. Bouton au QG.
+- **Mode « coin de l'écran »** (version Windows) : petite fenêtre toujours visible en bas à droite.
+- Plantes simplifiées de loin, pour garder la fluidité avec de grandes forêts.
+- **Freins naturels** : la **cendre épaisse** boit trois fois plus d'eau, la **glace** ne verdit qu'après la pose d'une
+  balise chaude, qui la fait fondre en eau. L'herbe gagne un peu de terrain toute seule près des points d'eau.
+- **90 gros rochers à casser** (E), avec une surprise dessous : une source, une poche de sève ou une graine ancienne.
+- **Les colons** : à 30 % de planète vivante, une première capsule atterrit et quatre colons s'installent sous leur dôme
+  (+10 % de sève). Un nouveau groupe arrive ensuite tous les 5 %.
+- Corrigé : le sol de certaines régions restait gris alors qu'il était arrosé, quand le travail continuait près de la base.
+- Un arbre placé devant la caméra devient transparent. Plantes et rochers lointains non dessinés.
+- **L'eau sort de l'arrosoir** : un jet en arc part du bec et tombe dans la zone, qui est maintenant devant Pousse (et
+  plus tout autour). Le cercle au sol montre exactement cette zone.
+- **Drones jardiniers** : construits au QG, ils partent arroser seuls au bord de la zone verte, jusqu'à 200 m d'un point
+  d'eau. Pour les envoyer plus loin, il faut creuser un puits. Deux améliorations : plus rapides, plus larges.
+- **5 plantes** à poser depuis la tablette (fleurs, buisson, bouleau, pommier, chêne) : elles grandissent et donnent
+  bien plus de sève que l'herbe.
+- Tablette sur le côté pour voir où l'on plante ; réglages graphiques et rappel des commandes déplacés au QG.
+- Rythme (joueur robot) : premier drone avant 40 min, 6 % en 1 h, premiers colons (30 %) à 1 h 48.
+- **Beaucoup moins de travail pour la carte graphique** : 592 000 → 101 000 triangles par image, sol et rochers cachés
+  par l'horizon non dessinés, 3D limitée en nombre de points sur les grands écrans. La tablette indique la carte
+  utilisée, et le jeu prévient si le navigateur ne s'en sert pas.
+- **Plus fluide** : l'herbe grandit sur la carte graphique au lieu d'être refaite 3 fois par seconde (25 ms de blocage
+  supprimés), logique étalée dans le temps, sol moins coûteux, réglage « Graphismes » sur la tablette (auto par défaut).
+- **On voit ce qu'on arrose** : terre mouillée qui fonce aussitôt, cercle au sol à la taille exacte de l'arrosoir, pluie
+  qui remplit le cercle, portée de l'arroseur affichée quand la tablette est ouverte, valeurs avant et après au QG.
+- **Vue de l'espace réservée au QG**, et on fait tourner la planète à la souris. Sur le terrain, le recul est limité.
+- **Écran de jeu épuré** (demande du patron humain) : plus de panneau permanent. La **tablette** (Tab) montre la sève et
+  pose puits et arroseurs. Le **QG**, à la capsule (E), vend les améliorations et mesure la planète : le pourcentage
+  n'est relevé qu'à chaque visite, avec le progrès depuis la précédente. En jeu, il ne reste que la jauge d'eau.
+- **Planète ronde** : un globe de 393 216 cases (environ 1 885 m de tour) remplace la carte plate de 40 × 40. Relief,
+  rochers, horizon courbe ; la molette recule jusqu'à voir toute la planète depuis l'espace.
+- L'eau compte : le réservoir de Pousse se vide, on le remplit à la capsule ou à un puits que l'on creuse sur place.
+- L'herbe pousse en 100 secondes environ après l'arrosage. Brins qui ondulent au vent, fleurs.
+- 8 améliorations (jet, réservoir, largeur, vitesse, herbe plus riche, puits, arroseurs, portée des arroseurs). Les
+  puits et les arroseurs se posent là où se trouve Pousse.
+- Rythme mesuré par le joueur robot : voir la pull request.
+- Les parties de l'ancienne carte plate ne sont pas reprises (nouvelle sauvegarde).
 - Première base : planète Cendre 40 × 40 en 3D, robot Pousse qui suit la souris, arrosoir (maintenir le clic),
   la cendre devient terre puis herbe, sève produite par l'herbe, 4 améliorations (arrosoir plus large, plus d'eau,
   herbe plus riche, arroseur automatique), jauge « planète vivante », ciel qui passe du gris au bleu, sauvegarde
   automatique et gains hors ligne (12 h au plus), joueur robot (`tests/robot.gd`).
+- Capture d'écran automatique (`godot --rendering-driver opengl3 -- capture fichier.png`, dans xvfb), brins d'herbe
+  invisibles sur la cendre, capsule-base du Semeur (réservoir, établi, antenne) et message d'introduction.

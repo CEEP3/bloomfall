@@ -1,3 +1,31 @@
 # Bloomfall
 
-Jeu incrémental en 3D du studio CEEP3. Le travail arrive par pull request.
+Jeu incrémental en 3D : reverdir une planète morte, d'abord à la main, puis avec des machines, et enfin avec des
+colons. Studio CEEP3, moteur Godot 4.8. Proposition et fiche : dépôt Studio (`jeux/bloomfall.md`).
+
+## Jouer
+- Version web : <https://serveur.tail43c9a7.ts.net/bloomfall/> (après fusion sur `main`).
+- Windows : `Bloomfall.exe` sur la même adresse (un seul fichier).
+
+## Fabriquer (serveur CEEP3)
+```sh
+docker run --rm -v "$PWD":/projet -w /projet ceep3/godot:4.8 godot --headless --import
+docker run --rm -v "$PWD":/projet -w /projet ceep3/godot:4.8 godot --headless --export-release "Web" build/web/index.html
+docker run --rm -v "$PWD":/projet -w /projet ceep3/godot:4.8 godot --headless -s tests/robot.gd   # joueur robot
+```
+
+## Organisation
+- `scripts/globe.gd` : la géométrie de la planète (cases, distances, déplacements).
+- `scripts/economie.gd` : toute la logique (sans affichage), utilisée aussi par le joueur robot.
+- `scripts/planete.gd` : le sol, l'herbe, les fleurs et les rochers (`shaders/`).
+- `scripts/main.gd` : caméra, ciel, robot Pousse, constructions et interface.
+- Capture d'écran : `xvfb-run -a godot --rendering-driver opengl3 --path . -- capture image.png [recul]`
+  (recul 18 = près de Pousse, 900 = depuis l'espace).
+- Ressources extérieures : uniquement CC0, listées dans `CREDITS.md`.
+
+## Jouer à plusieurs
+`serveur/equipage.js` (Node, une seule dépendance : `ws`) relie les joueurs par code et passe leurs messages ; il ne garde rien.
+Dans le conteneur, Caddy lui confie `/equipage`. La planète vit chez l'hôte (`scripts/equipage.gd`) ; les invités en ont une copie
+que l'hôte corrige en continu. Essai automatique avec trois copies du jeu : `tests/equipe.gd`.
+
+Essais sans écran : `tests/robot.gd` (une partie complète), `tests/commandes.gd` (les commandes), `tests/arcade.gd` (les quatre jeux).

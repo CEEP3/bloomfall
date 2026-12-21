@@ -1,0 +1,7 @@
+{
+  "name": "bloomfall-equipage",
+  "private": true,
+  "type": "module",
+  "description": "Relie les joueurs d'un même équipage de Bloomfall.",
+  "dependencies": { "ws": "^8.18.0" }
+}

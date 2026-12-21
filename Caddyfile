@@ -10,5 +10,6 @@
 	header @frais Cache-Control "no-cache"
 	@wasm path *.wasm
 	header @wasm Content-Type "application/wasm"
+	reverse_proxy /equipage 127.0.0.1:9000
 	file_server
 }

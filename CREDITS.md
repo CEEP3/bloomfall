@@ -1,6 +1,26 @@
 # Crédits
 
-Tout est fait par le studio CEEP3 (formes 3D générées par le code). Ressources extérieures : aucune pour l'instant.
-Chaque ressource ajoutée plus tard sera listée ici avec sa source et sa licence (CC0 uniquement).
+Bloomfall est un jeu du studio CEEP3. Le code, les textes, les sons, la planète, Pousse, les maisons
+des colons et leurs machines sont faits
+par le studio.
 
-Moteur : [Godot Engine](https://godotengine.org) 4.8 (licence MIT).
+Certains modèles et images partent de packs **CC0** (domaine public : utilisation libre, même dans un jeu vendu,
+sans obligation de citer l'auteur). Nous les citons quand même, avec nos remerciements. Ils ont été retravaillés
+(assemblés, allégés, recolorés) par les scripts du dossier `outils/`.
+
+| Auteur | Pack ou modèle | Dans le jeu | Licence |
+| --- | --- | --- | --- |
+| [Quaternius](https://quaternius.com) | Stylized Nature MegaKit | arbres, buissons, fleurs, fougères, rochers | CC0 |
+| [Quaternius](https://quaternius.com) | Medieval Village MegaKit | l'image de la pierre des murs | CC0 |
+| [Quaternius](https://quaternius.com) | Astronaute animé | silhouette et gestes des colons | CC0 |
+| [ambientCG](https://ambientcg.com) | Ground067, Rock030 | grain et relief du sol | CC0 |
+
+Moteur : [Godot Engine](https://godotengine.org) (licence MIT).
+
+## Police
+- **Fredoka**, de The Fredoka Project Authors, licence SIL Open Font License 1.1 (`polices/OFL-Fredoka.txt`), Google Fonts.
+
+## Voix
+Les phrases sont dites par une voix de synthèse, fabriquées à l'avance par `outils/voix/enregistrer.py` :
+- **Kokoro-82M**, de hexgrad, licence Apache 2.0 ;
+- timbre français tiré du **corpus SIWIS** (Université d'Édimbourg, Idiap), licence CC BY 4.0, mélangé à d'autres timbres de Kokoro.

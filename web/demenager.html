@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bloomfall : emporter ma partie</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#241a22;color:#fff3dc;font:19px/1.5 system-ui,sans-serif;text-align:center}main{max-width:30em;padding:1.5em}
+button,a.b{display:inline-block;margin:.5em;border:0;border-radius:2em;padding:.7em 1.4em;background:#f5b860;color:#211a21;font:inherit;font-weight:600;text-decoration:none;cursor:pointer}</style></head>
+<body><main><h1>Emporter ma partie</h1><p id="t"></p><p id="b"></p></main>
+<script>
+// La version d'essai (adresse privée) donne les sauvegardes à la version publique, d'une fenêtre à l'autre. Rien ne passe par un serveur.
+const PUBLIC='https://serveur.tail43c9a7.ts.net', PRIVE=PUBLIC+':8443';
+const publique=PUBLIC, privee=PRIVE;
+const t=document.getElementById('t'), b=document.getElementById('b');
+const dire=x=>t.textContent=x;
+const bouton=(x,f)=>{b.textContent='';const n=document.createElement('button');n.textContent=x;n.onclick=f;b.append(n)};
+const lien=(x,u)=>{b.textContent='';const n=document.createElement('a');n.className='b';n.textContent=x;n.href=u;b.append(n)};
+const ouvrir=()=>new Promise((ok,non)=>{const r=indexedDB.open('/userfs',21);
+  r.onupgradeneeded=()=>{const d=r.result;if(!d.objectStoreNames.contains('FILE_DATA')){d.createObjectStore('FILE_DATA').createIndex('timestamp','timestamp',{unique:false})}};
+  r.onsuccess=()=>ok(r.result);r.onerror=()=>non(r.error)});
+const fini=r=>new Promise((ok,non)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>non(r.error)});
+async function lire(){const d=await ouvrir(),s=d.transaction('FILE_DATA').objectStore('FILE_DATA');const c=await fini(s.getAllKeys()),v=await fini(s.getAll());d.close();return c.map((k,i)=>[k,v[i]])}
+const partie=l=>l.some(([k])=>k.endsWith('/sauvegarde2.dat'));
+async function ecrire(l){const d=await ouvrir(),x=d.transaction('FILE_DATA','readwrite'),s=x.objectStore('FILE_DATA');
+  for(const [k,v] of l) if(typeof k==='string'&&k.startsWith('/userfs')&&v&&v.timestamp instanceof Date) s.put(v,k);
+  await new Promise((ok,non)=>{x.oncomplete=ok;x.onerror=()=>non(x.error)});d.close()}
+if(window.opener&&location.origin===publique){
+  dire('Réception de ta partie…');
+  addEventListener('message',async e=>{ if(e.origin!==privee||!Array.isArray(e.data?.parties))return;
+    try{ if(partie(await lire())&&!confirm('Il y a déjà une partie ici. La remplacer par celle de la version d\'essai ?')){dire('Rien n\'a changé.');lien('Jouer','./');return}
+      await ecrire(e.data.parties);dire('Ta partie est arrivée !');lien('Continuer à jouer','./');e.source.postMessage('merci',e.origin);
+    }catch(x){dire('Ça n\'a pas marché : '+x)}});
+  window.opener.postMessage('pret',privee);
+}else (async()=>{const l=await lire();
+  if(!partie(l)){dire('Je ne trouve aucune partie dans ce navigateur, à cette adresse.');lien('Jouer','./');return}
+  dire('Bloomfall a une nouvelle adresse. Ta partie peut te suivre. Ferme d\'abord les autres onglets du jeu.');
+  bouton('Emporter ma partie',()=>{const w=open(publique+'/bloomfall/demenager.html','_blank');if(!w)dire('Ton navigateur a bloqué la nouvelle fenêtre : autorise-la, puis réessaie.')});
+  addEventListener('message',e=>{if(e.origin!==publique)return;if(e.data==='pret')e.source.postMessage({parties:l},publique);if(e.data==='merci'){dire('C\'est fait. Ta partie est aussi restée ici, au cas où.');b.textContent=''}});
+})().catch(x=>dire('Ça n\'a pas marché : '+x));
+</script></body></html>
