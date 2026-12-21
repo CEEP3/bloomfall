@@ -48,7 +48,7 @@ var vitrine := Node3D.new()          # les véhicules rangés au garage
 var interieur := Interieur.new()     # la pièce du QG
 var anciens := Anciens.new()           # les vestiges, le grand jardin, l'Arbre-Monde
 var voix := Voix.new()
-var btn_voix: Button
+var reglages := Reglages.new()
 var recit := Recit.new()             # la caméra et les sous-titres des scènes
 var scenes := Scenes.new()
 var semeur := Semeur.new()
@@ -110,8 +110,6 @@ var baisse := 0.0                    # le dirigeable garé descend près du sol
 var btn_vehicule: Button
 var en_marche := false
 var sons := Sons.new()
-var btn_sons: Button
-var btn_coin: Button                  # version à installer seulement
 var btn_agrandir: Button
 var coin_ecran := false              # petite fenêtre toujours visible, dans un coin
 var fenetre_avant := Rect2i()
@@ -144,12 +142,9 @@ var souris_prise := false            # la souris est capturée : elle tourne la 
 var tactile := false                 # sur un écran tactile, on garde « toucher pour marcher »
 var premiere := false                # vue à la première personne
 var tangage := -8.0                  # première personne : regard vers le haut ou le bas (degrés)
-var sensibilite := 1                 # 0 douce, 1 normale, 2 vive
 var _pousse_cachee := false
 var _lance_vue := MeshInstance3D.new()   # la lance de Pousse, vue par ses yeux
 var _perdue := 0.0
-var btn_vue: Button
-var btn_souris: Button
 var tourne := false
 var pas_de_pousse := 0.0
 var espace := false                  # vue de la planète depuis le Semeur, ouverte au QG
@@ -157,7 +152,6 @@ var orbite := Basis.IDENTITY         # y = le point du globe face à la caméra,
 var elan := Vector2.ZERO
 var repere_qg: Label3D
 var btn_retour: Button
-var btn_qualite: Button
 var qualite := 2
 var qualite_auto := true
 var temps_images := 0.0
@@ -166,9 +160,7 @@ var soleil_sans_ombre := 2.5
 const JOURNEE := 840.0                 # 14 minutes, dont 2 et demie de soirée
 var soirees := true
 var heure := 60.0
-var btn_soirees: Button
 var carte := ""                       # la carte graphique utilisée
-var lbl_carte: Label
 var btn_rendre := {}                     # confier un robot aux colons
 var lbl_drones: Label
 
@@ -204,6 +196,7 @@ func _ready() -> void:
 	eco.suit = equipage.en_jeu and equipage.invite()
 	eco.quand_verse = equipage.arrose
 	get_tree().auto_accept_quit = false
+	Reglages.charger()
 	add_child(sons)
 	_ciel()
 	add_child(constructions)
@@ -247,6 +240,9 @@ func _ready() -> void:
 	add_child(accueil)
 	accueil.preparer(self)
 	accueil.choisi.connect(_choix_accueil)
+	add_child(reglages)
+	reglages.preparer(self)
+	reglages.accueil.connect(_retour_accueil)
 	add_child(anciens)
 	anciens.preparer(eco, planete)
 	anciens.bruit = func(k: int):
@@ -280,6 +276,9 @@ func _ready() -> void:
 	if eco.releve > 0.0:
 		ecran.text = _pourcent(eco.releve)
 	carte = _nom_carte()
+	qualite_auto = Reglages.v.qualite < 0
+	qualite = 2 if qualite_auto else Reglages.v.qualite
+	reglages.appliquer()
 	_appliquer_qualite()
 	get_window().size_changed.connect(_appliquer_qualite)
 	if demo:
@@ -823,7 +822,7 @@ func _capturer() -> void:
 			print("ESSAI QG à distance : ", qg.visible)
 			_basculer_qg()
 			_basculer_qg()
-			for id in ["etabli", "villages", "plan", "radio", "planete"]:      # Pousse rejoint chaque objet à pied
+			for id in ["etabli", "villages", "plan", "planete"]:      # Pousse rejoint chaque objet à pied
 				interieur.vers_meuble = id
 				var temps_ := 0.0
 				while interieur.ouvert != id and temps_ < 12.0:
@@ -1124,6 +1123,9 @@ func _capturer() -> void:
 			for n in 30:
 				accueil.animer(0.1)
 				recit.animer(0.1)
+		elif args[3].begins_with("reglages"):    # reglagesSon, reglagesImage, reglagesPause…
+			inclinaison = 62.0
+			reglages.ouvrir(args[3].substr(8))
 		elif args[3].begins_with("salle"):       # salle : la pièce ; salletir, sallehockey… : en pleine partie
 			eco.salle = true
 			eco.jeux = ["hockey", "course", "borne"]
@@ -1867,41 +1869,11 @@ func _faire_qg() -> void:
 	m.custom_minimum_size.x = 420
 	lbl_paliers = _texte(m, 16)
 	btn_module = _bouton(m, "", _ameliorer_qg)
-	# Le poste de commande.
-	var c := _ecran_qg("radio", "Réglages")
-	c.custom_minimum_size.x = 400
-	btn_sons = _bouton(c, "", _changer_sons)
-	_bouton(c, "Retour à l'accueil", _retour_accueil)
-	btn_coin = _bouton(c, "Mettre le jeu dans un coin de l'écran", _basculer_coin)
-	btn_coin.visible = not OS.has_feature("web")
 	btn_agrandir = _bouton(ui, "Agrandir (Échap)", _basculer_coin)
 	btn_agrandir.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 14)
 	btn_agrandir.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	btn_agrandir.add_theme_font_size_override("font_size", 30)
 	btn_agrandir.visible = false
-	var reglages := ConfigFile.new()
-	if reglages.load("user://reglages.cfg") == OK:
-		sons.actifs = reglages.get_value("jeu", "sons", true)
-		Voix.actives = reglages.get_value("jeu", "voix", true)
-		premiere = reglages.get_value("jeu", "premiere", false)
-		sensibilite = clampi(int(reglages.get_value("jeu", "souris", 1)), 0, 2)
-		soirees = reglages.get_value("jeu", "soirees", true)
-	btn_voix = _bouton(c, "", func():
-		Voix.actives = not Voix.actives
-		voix.taire()
-		_garder_reglages())
-	btn_vue = _bouton(c, "", _changer_vue)
-	btn_souris = _bouton(c, "", func():
-		sensibilite = (sensibilite + 1) % 3
-		_garder_reglages())
-	btn_qualite = _bouton(c, "", _changer_qualite)
-	btn_soirees = _bouton(c, "", func():
-		soirees = not soirees
-		_garder_reglages())
-	lbl_carte = _texte(c, 12, Color(1, 1, 1, 0.5))
-	lbl_carte.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var aide := _texte(c, 13, Color(1, 1, 1, 0.6))
-	aide.text = "ZQSD : marcher  ·  Souris : tourner la vue  ·  Clic ou Espace : arroser\nV : première personne  ·  Molette : s'éloigner  ·  Échap : libérer la souris\nE : utiliser  ·  F : véhicule  ·  Tab : tablette  ·  G : saluer"
 	# L'étagère des souvenirs.
 	var s := _ecran_qg("souvenirs", "Les anciens jardiniers")
 	lbl_souvenirs = _texte(s, 16, Color(0.72, 1.0, 0.94))
@@ -1934,6 +1906,10 @@ func _ouvrir_meuble(id: String) -> void:
 			return
 		"espace":
 			_ouvrir_espace()
+			return
+		"radio":
+			interieur.vers_meuble = ""
+			reglages.ouvrir("Son")
 			return
 	_fermer_meuble()
 	interieur.ouvert = id
@@ -2648,20 +2624,6 @@ func _quitter_espace() -> void:
 			interieur.ou = interieur.devant("espace")
 		temps_ui = 1.0
 
-func _changer_sons() -> void:
-	sons.actifs = not sons.actifs
-	_garder_reglages()
-
-func _garder_reglages() -> void:
-	var reglages := ConfigFile.new()
-	reglages.set_value("jeu", "sons", sons.actifs)
-	reglages.set_value("jeu", "soirees", soirees)
-	reglages.set_value("jeu", "premiere", premiere)
-	reglages.set_value("jeu", "voix", Voix.actives)
-	reglages.set_value("jeu", "souris", sensibilite)
-	reglages.save("user://reglages.cfg")
-	temps_ui = 1.0
-
 ## Une petite fenêtre toujours visible en bas à droite : la planète verdit pendant qu'on fait autre chose.
 func _basculer_coin() -> void:
 	var f := get_window()
@@ -2687,21 +2649,8 @@ func _basculer_coin() -> void:
 		f.size = fenetre_avant.size
 		f.position = fenetre_avant.position
 		f.mode = mode_avant as Window.Mode
-		Engine.max_fps = 0
+		Engine.max_fps = Reglages.v.images_max
 	btn_agrandir.visible = coin_ecran
-	temps_ui = 1.0
-
-## Belle, moyenne ou légère. En « auto », le jeu baisse tout seul si l'ordinateur peine.
-func _changer_qualite() -> void:
-	if qualite_auto:
-		qualite_auto = false
-		qualite = 2
-	elif qualite > 0:
-		qualite -= 1
-	else:
-		qualite_auto = true
-		qualite = 2
-	_appliquer_qualite()
 	temps_ui = 1.0
 
 func _appliquer_qualite() -> void:
@@ -2798,7 +2747,7 @@ func _message(t: String, duree := 6.0) -> void:
 	p.add_theme_stylebox_override("panel", _style(Color(0.07, 0.1, 0.12, 0.85)))
 	cadre.add_child(p)
 	var l := _texte(p, 18)
-	l.text = Recit.lier(t)
+	l.text = Reglages.lettres(Recit.lier(t))
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size.x = 560
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -2819,14 +2768,6 @@ func _rafraichir_ui() -> void:
 	for l in lbl_seves:
 		l.text = texte
 	var part := eco.reserve / eco.capacite()
-	btn_soirees.text = "Soirées : %s" % ("oui" if soirees else "non, toujours le jour")
-	btn_qualite.text = "Graphismes : %s%s  ·  %d images/s" % ["auto, " if qualite_auto else "", NOMS_QUALITE[qualite], Engine.get_frames_per_second()]
-	lbl_carte.text = "Image : %.0f ms  ·  3D en %d x %d\nCarte : %s" % [Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
-		int(get_window().size.x * get_viewport().scaling_3d_scale), int(get_window().size.y * get_viewport().scaling_3d_scale), carte]
-	btn_voix.text = "Voix : oui" if Voix.actives else "Voix : non"
-	btn_vue.text = "Vue : %s  (V)" % ("par les yeux de Pousse" if premiere else "derrière Pousse")
-	btn_souris.text = "Souris : %s" % ["douce", "normale", "vive"][sensibilite]
-	btn_sons.text = "Sons : oui" if sons.actifs else "Sons : non"
 	var libre: bool = not (tablette.visible or qg.visible or garage.visible or village.visible or arche.visible or registre.visible or jardin.visible or espace or coin_ecran or recit.actif or pont.ouverte or salle.ouverte)
 	ui.visible = not recit.actif
 	bloc_eau.visible = libre and part < 0.995
@@ -2910,6 +2851,14 @@ func _rafraichir_ui() -> void:
 		_rencontres()
 		_raconter()
 	btn_tablette.visible = libre
+	btn_qg.text = "Entrer au QG (E)"
+	btn_tablette.text = "Tablette (Tab)"
+	btn_jardin.text = "Le grand jardin (E)"
+	btn_rocher.text = "Casser le rocher (E)"
+	for b: Button in btn_tablette.get_parent().get_children():
+		b.text = Reglages.lettres(b.text)
+	lbl_objet.text = Reglages.lettres(lbl_objet.text)
+	lbl_distance.text = lbl_distance.text.replace("R : rentrer", Reglages.nom_de("rentrer") + " : rentrer")
 	btn_registre.visible = not eco.villages.is_empty()
 	atelier.visible = not eco.drones.is_empty() or eco.rendus.drone > 0
 	if tablette.visible:
@@ -2949,24 +2898,25 @@ func _rafraichir_ui() -> void:
 # --- Jeu -----------------------------------------------------------------------------------------
 
 func _unhandled_key_input(e: InputEvent) -> void:
-	if e is InputEventKey and e.pressed and not e.echo:
+	if e is InputEventKey and e.pressed and not e.echo and not reglages.visible:
+		var touche := Reglages.traduire(e.physical_keycode)
 		if accueil.visible:
-			if e.physical_keycode == KEY_ESCAPE:
+			if touche == KEY_ESCAPE:
 				accueil.reculer()
 			return
 		if recit.actif:
-			if e.physical_keycode == KEY_ESCAPE:
+			if touche == KEY_ESCAPE:
 				recit.passer()
-			elif e.physical_keycode in [KEY_E, KEY_SPACE, KEY_ENTER]:
+			elif touche in [KEY_E, KEY_SPACE, KEY_ENTER]:
 				recit.suivant()
 			return
 		if pont.ouverte:
-			match e.physical_keycode:
+			match touche:
 				KEY_E, KEY_ENTER: _utiliser_pont(pont.proche)
 				KEY_G: saluer()
 			return
 		if salle.ouverte:
-			match e.physical_keycode:
+			match touche:
 				KEY_E, KEY_ENTER:
 					if salle.actuel == null:
 						if salle.proche != "":
@@ -2980,7 +2930,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 						salle.quitter()
 				KEY_G: saluer()
 			return
-		match e.physical_keycode:
+		match touche:
 			KEY_G: saluer()
 			KEY_TAB: _basculer_tablette()
 			KEY_R: _teleporter()
@@ -3025,7 +2975,9 @@ func _unhandled_key_input(e: InputEvent) -> void:
 				if garage.visible and hangar.ouvert != "":
 					_fermer_fiche()
 					return
-				souris_prise = souris_prise and _ecran_ouvert()      # rien à fermer : la souris est rendue
+				if not _ecran_ouvert() and not coin_ecran:
+					reglages.ouvrir("Pause", true)
+					return
 				registre.visible = false
 				if coin_ecran:
 					_basculer_coin()
@@ -3076,7 +3028,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			elan = e.relative
 			_tourner_planete(elan)
 	elif e is InputEventMouseMotion and (tourne or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED):
-		_tourner_vue(e.relative.limit_length(400.0) * [0.55, 1.0, 1.7][sensibilite])
+		_tourner_vue(e.relative.limit_length(400.0) * Reglages.v.souris * Vector2(1.0, -1.0 if Reglages.v.inverser else 1.0))
 	elif e is InputEventMagnifyGesture:
 		zoom_voulu = _borner(zoom_voulu / e.factor)
 
@@ -3103,7 +3055,8 @@ func _changer_vue() -> void:
 	zoom_voulu = ZOOM_MIN if premiere else 18.0
 	if not premiere:
 		zoom = ZOOM_MIN
-	_garder_reglages()
+	Reglages.v.premiere = premiere
+	Reglages.garder()
 
 ## Dehors, à pied ou en trottinette, on peut voir par les yeux de Pousse. Au volant, la vue passe derrière le véhicule.
 func _en_premiere() -> bool:
@@ -3116,7 +3069,7 @@ func _ecran_ouvert() -> bool:
 	return tablette.visible or registre.visible or village.visible or arche.visible or jardin.visible or qg.visible or garage.visible
 
 func _jouable(avec_ecran := false) -> bool:
-	return not (recit.actif or accueil.visible or espace or coin_ecran or _dedans()) and (avec_ecran or not _ecran_ouvert())
+	return not ((reglages.visible and not avec_ecran) or recit.actif or accueil.visible or espace or coin_ecran or _dedans()) and (avec_ecran or not _ecran_ouvert())
 
 ## Prend ou rend la souris selon ce qui se passe à l'écran.
 func _tenir_souris(dt: float) -> void:
@@ -3134,6 +3087,8 @@ func _tenir_souris(dt: float) -> void:
 	if _perdue > 0.5:                    # le navigateur l'a reprise (Échap) : il faudra cliquer à nouveau
 		souris_prise = false
 		_perdue = 0.0
+		if OS.has_feature("web"):            # Échap a été avalé par le navigateur : c'était pour la pause
+			reglages.ouvrir("Pause", true)
 
 func _borner(z: float) -> float:
 	return clampf(z, ESPACE_MIN, ESPACE_MAX) if espace else clampf(z, ZOOM_MIN, ZOOM_MAX)
@@ -3159,7 +3114,7 @@ func _zone_arrosee() -> Vector3:
 	return Globe.avancer(ici, regard, eco.devant())
 
 func _touche(a: Key, b: Key) -> float:
-	return 1.0 if Input.is_physical_key_pressed(a) or Input.is_key_pressed(b) else 0.0
+	return 1.0 if not reglages.visible and (Input.is_physical_key_pressed(Reglages.physique(a)) or Input.is_key_pressed(b)) else 0.0
 
 func _process(dt: float) -> void:
 	dt = minf(dt, 0.1)
@@ -3167,7 +3122,7 @@ func _process(dt: float) -> void:
 	accueil.animer(dt)
 	if semeur.visible:
 		semeur.animer(dt, 0.6)
-	var arrose := not recit.actif and not espace and not _dedans() and (clic or Input.is_physical_key_pressed(KEY_SPACE))
+	var arrose := not recit.actif and not espace and not _dedans() and not reglages.visible and (clic or Input.is_physical_key_pressed(Reglages.physique(KEY_SPACE)))
 	var vers := Vector3.ZERO
 	var loin := INF
 	if recit.actif:
@@ -3240,6 +3195,7 @@ func _process(dt: float) -> void:
 	var zone := _zone_arrosee()
 	var coule := arrose and eco.arroser(zone, dt)
 	sons.sourdine = voix.parle()
+	sons.arcade = salle.ouverte
 	sons.ambiance(1.0 if coule else 0.0, clampf(eco.planete_vivante() * 3.0, 0.0, 1.0), dt)
 	force_jet = move_toward(force_jet, 1.0 if coule or (demo and not recit.actif) else 0.0, dt * (5.0 if not recit.actif else 60.0))
 	planete.reactif = coule
@@ -3377,6 +3333,7 @@ func _placer_camera(dt: float) -> void:
 			oeil = oeil.normalized() * sol
 		camera.look_at_from_position(oeil, p + ici * lerpf(1.0, 2.6, smoothstep(60.0, 79.0, inclinaison)), avant)
 	var yeux := _en_premiere()
+	camera.fov = Reglages.v.champ_yeux if yeux else (48.0 if recit.actif or espace else float(Reglages.v.champ))
 	if yeux:
 		var oeil_ := Globe.point(ici) + ici * (1.62 + _assise() + (absf(sin(pas_de_pousse * 0.5)) * 0.035 if en_marche else 0.0))
 		camera.look_at_from_position(oeil_, oeil_ + avant * cos(deg_to_rad(tangage)) + ici * sin(deg_to_rad(tangage)), ici)
@@ -3405,7 +3362,7 @@ func _placer_camera(dt: float) -> void:
 	soleil.directional_shadow_max_distance = 70.0 if yeux else clampf(zoom * 2.2, 40.0, 110.0)
 	if recit.actif:
 		soleil.directional_shadow_max_distance = 190.0
-	soleil.shadow_enabled = zoom < 220.0 and qualite > 0
+	soleil.shadow_enabled = zoom < 220.0 and qualite > 0 and Reglages.v.ombres
 	# Sans ombres, le moteur additionne la lumière autrement et l'image serait plus sombre : on compense.
 	soleil.light_energy = 0.95 * (1.0 if soleil.shadow_enabled else (1.5 if zoom > 220.0 else soleil_sans_ombre)) * lerpf(1.0, 0.30, soir)
 	soleil.light_color = Color(1.0, 0.90, 0.72).lerp(Color(1.0, 0.62, 0.40), crepuscule * 0.6).lerp(Color(0.62, 0.74, 1.0), soir * soir)

@@ -88,6 +88,46 @@ func _essais() -> void:
 	touche(KEY_TAB, true)
 	await dors(0.3)
 	dit(j.tablette.visible and not j._jouable(), "Tab : la souris est libre pour la tablette")
+	j.tablette.visible = false
+	# Les réglages.
+	touche(KEY_ESCAPE, true)
+	await dors(0.2)
+	dit(j.reglages.visible and j.reglages._pages.Pause.visible, "Échap : le menu de pause")
+	j.reglages._montrer("Commandes")
+	j.reglages._capture = "avancer"
+	touche(KEY_T, true)
+	touche(KEY_T, false)
+	await dors(0.1)
+	j.reglages.fermer()
+	var ou: Vector3 = j.ici
+	touche(KEY_W, true)
+	await dors(0.4)
+	touche(KEY_W, false)
+	var ancienne := Globe.distance(ou, j.ici)
+	touche(KEY_T, true)
+	await dors(0.4)
+	touche(KEY_T, false)
+	dit(ancienne < 0.01 and Globe.distance(ou, j.ici) > 0.5, "touche changée : T avance (%.1f m), l'ancienne ne fait plus rien" % Globe.distance(ou, j.ici))
+	j.reglages._capture = "saluer"
+	j.reglages.visible = true
+	touche(KEY_E, true)
+	touche(KEY_E, false)
+	await dors(0.1)
+	dit(Reglages.traduire(KEY_G) == KEY_E and Reglages.traduire(KEY_E) == KEY_G and Reglages.lettres("Entrer (E)") == "Entrer (G)", "touche déjà prise : les deux s'échangent, et les boutons suivent")
+	Reglages.touches.clear()
+	Reglages.pistes.Musique = [false, 1.0]
+	Reglages.pistes.Voix = [true, 0.5]
+	j.reglages._change("souris", 2.0)
+	dit(AudioServer.is_bus_mute(AudioServer.get_bus_index("Musique")) and AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Voix")) < -8.0, "musique coupée, voix à moitié")
+	Reglages._lu = false
+	Reglages.v = Reglages.DEFAUTS.duplicate()
+	Reglages.charger()
+	dit(not Reglages.pistes.Musique[0] and Reglages.pistes.Voix[1] == 0.5 and Reglages.v.souris == 2.0, "réglages gardés sur le disque")
+	for id in ["Son", "Image", "Commandes", "Jeu"]:
+		j.reglages._montrer(id)
+		j.reglages._remettre()
+	dit(Reglages.v == Reglages.DEFAUTS and Reglages.pistes.Musique == [true, 1.0], "tout se remet comme au début")
+	j.reglages.fermer()
 	var e: Economie = j.eco
 	for debit in [0, 6, 12]:             # combien de secondes sur place avant que tout soit bu
 		e.niveaux.debit = debit
