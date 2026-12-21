@@ -1,6 +1,13 @@
 # Journal des versions
 
 ## Lot 1 (en cours)
+- **Freins naturels** : la **cendre épaisse** boit trois fois plus d'eau, la **glace** ne verdit qu'après la pose d'une
+  balise chaude, qui la fait fondre en eau. L'herbe gagne un peu de terrain toute seule près des points d'eau.
+- **90 gros rochers à casser** (E), avec une surprise dessous : une source, une poche de sève ou une graine ancienne.
+- **Les colons** : à 30 % de planète vivante, une première capsule atterrit et quatre colons s'installent sous leur dôme
+  (+10 % de sève). Un nouveau groupe arrive ensuite tous les 5 %.
+- Corrigé : le sol de certaines régions restait gris alors qu'il était arrosé, quand le travail continuait près de la base.
+- Un arbre placé devant la caméra devient transparent. Plantes et rochers lointains non dessinés.
 - **L'eau sort de l'arrosoir** : un jet en arc part du bec et tombe dans la zone, qui est maintenant devant Pousse (et
   plus tout autour). Le cercle au sol montre exactement cette zone.
 - **Drones jardiniers** : construits au QG, ils partent arroser seuls au bord de la zone verte, jusqu'à 200 m d'un point
@@ -8,7 +15,7 @@
 - **5 plantes** à poser depuis la tablette (fleurs, buisson, bouleau, pommier, chêne) : elles grandissent et donnent
   bien plus de sève que l'herbe.
 - Tablette sur le côté pour voir où l'on plante ; réglages graphiques et rappel des commandes déplacés au QG.
-- Rythme (joueur robot) : premier drone avant 40 min, 6 % en 1 h, 30 % vers 1 h 45.
+- Rythme (joueur robot) : premier drone avant 40 min, 6 % en 1 h, premiers colons (30 %) à 1 h 48.
 - **Beaucoup moins de travail pour la carte graphique** : 592 000 → 101 000 triangles par image, sol et rochers cachés
   par l'horizon non dessinés, 3D limitée en nombre de points sur les grands écrans. La tablette indique la carte
   utilisée, et le jeu prévient si le navigateur ne s'en sert pas.

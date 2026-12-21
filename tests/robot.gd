@@ -20,6 +20,8 @@ func _init() -> void:
 	var visite := -240.0
 	var releve := 600.0
 	var achats := 0
+	var cassees := 0
+	var arrivee := -1.0
 	while t < DUREE:
 		var but := _spirale(ecart, angle)
 		if eco.reserve <= 0.01 and not retour:
@@ -49,6 +51,15 @@ func _init() -> void:
 			if angle > TAU:
 				angle -= TAU
 				ecart += eco.rayon_arrosoir() * 1.6
+		var roc := eco.rocher_proche(ici)
+		if roc >= 0:
+			eco.avancer(Economie.DUREE_ROCHER)
+			t += Economie.DUREE_ROCHER
+			eco.casser(roc)
+			cassees += 1
+		if not eco.colonies.is_empty() and arrivee < 0.0:
+			arrivee = t
+			print("Premiers colons à %d min" % int(t / 60.0))
 		eco.avancer(pas)
 		if Globe.distance(ici, eco.eau_proche(ici)) > 25.0 and eco.acheter("puits", ici):
 			achats += 1
@@ -69,6 +80,7 @@ func _init() -> void:
 			print("%3d min : planète %.2f %%, %d cases vertes, %.1f sève/s, %d achats, %d plantes, %d drones (%d en attente) %s" % [int(t / 60.0),
 				eco.planete_vivante() * 100.0, eco.cases_vertes(), eco.production(), achats, eco.plantes.size(), eco.drones.size(), eco.drones_en_attente(), eco.niveaux])
 			releve += 600.0
+	print("OK fin : %d rochers cassés, %d colonies" % [cassees, eco.colonies.size()])
 	quit(0 if globe_ok else 1)
 
 func _spirale(ecart: float, angle: float) -> Vector3:

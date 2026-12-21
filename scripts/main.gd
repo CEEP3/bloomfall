@@ -68,6 +68,10 @@ var temps_ui := 1.0
 var demo := false
 var derniere_image := 0
 var fleche: Polygon2D
+var btn_rocher: Button
+var colonies_vues := 0
+var rocher := -1                     # le gros rocher à portée
+var effort := -1.0                   # secondes passées à casser ce rocher, -1 = pas commencé
 
 func _ready() -> void:
 	demo = "capture" in OS.get_cmdline_user_args()
@@ -90,6 +94,12 @@ func _ready() -> void:
 		_poser(_puits(), p)
 	for a in eco.arroseurs:
 		_poser(_arroseur(), a)
+	for b in eco.balises:
+		_poser(_balise(), b)
+	for c in eco.colonies:
+		_poser(_colonie(), c)
+	planete.colonies_posees = eco.colonies.size()
+	colonies_vues = eco.colonies.size()
 	if eco.releve > 0.0:
 		ecran.text = _pourcent(eco.releve)
 	carte = _nom_carte()
@@ -188,6 +198,43 @@ func _capturer() -> void:
 				ici = Globe.avancer(ici, Vector3(0.9, 0, -0.5), 0.2)
 				eco.reserve = 30.0
 				eco.arroser(ici, 0.1)
+		elif args[3] == "rocher":
+			ici = Globe.avancer(eco.rochers[0], Vector3(0.4, 0, 1), 5.0)
+			eco.decouvertes = {}
+		elif args[3] == "glace":
+			for k in eco.terrain.size():
+				var d := Economie._centre_bloc(k)
+				if eco.terrain[k] == Economie.GLACE and Globe.distance(d, Economie.BASE) < 190.0:
+					ici = d
+					break
+			eco.seve = 1e6
+			_acheter("balise")
+			for k in 300:
+				eco._tic(0.1)
+			ici = Globe.avancer(ici, Vector3(0.1, 0, 1), 16.0)
+		elif args[3] == "epaisse":
+			for k in eco.terrain.size():
+				var d := Economie._centre_bloc(k)
+				if eco.terrain[k] == Economie.EPAISSE and Globe.distance(d, Economie.BASE) < 90.0:
+					ici = d
+					break
+		elif args[3] == "evenements":        # un rocher cassé pour de vrai, puis une capsule qui atterrit
+			ici = Globe.avancer(eco.rochers[0], Vector3(0.4, 0, 1), 5.0)
+			for k in 6:
+				await get_tree().process_frame
+			_casser_rocher()
+			while eco.casses[0] == 0:
+				await get_tree().process_frame
+			eco.colonies.append(eco._lieu_colonie())
+			ici = Globe.avancer(eco.colonies[0], Vector3(0.6, 0, 1), 9.0)
+			for k in 40:
+				await get_tree().process_frame
+		elif args[3] == "colons":
+			eco.colonies.append(eco._lieu_colonie())
+			ici = Globe.avancer(eco.colonies[0], Vector3(0.6, 0, 1), 9.0)
+			_poser(_colonie(), eco.colonies[0])
+			colonies_vues = 1
+			planete.colonies_posees = 1
 		elif args[3] == "espace":
 			_ouvrir_espace()
 			zoom = zoom_voulu
@@ -438,6 +485,104 @@ func _puits() -> Node3D:
 	_piece(b, _cyl(0.0, 1.5, 0.8, 4), _matiere(Color(0.75, 0.38, 0.22), 0.8), Vector3(0, 2.8, 0), Vector3(0, 45, 0))
 	return b
 
+func _balise() -> Node3D:
+	var b := Node3D.new()
+	_piece(b, _cyl(0.5, 0.75, 0.4, 8), _matiere(Color(0.25, 0.27, 0.32), 0.6), Vector3(0, 0.2, 0))
+	_piece(b, _cyl(0.12, 0.16, 1.8, 8), _matiere(Color(0.6, 0.62, 0.66), 0.5), Vector3(0, 1.2, 0))
+	_piece(b, _boule(0.42, 0.9), _matiere(Color(1.0, 0.5, 0.2), 0.4, 1.8), Vector3(0, 2.4, 0))
+	return b
+
+func _colonie() -> Node3D:
+	var n := MeshInstance3D.new()
+	n.mesh = Formes.colonie()
+	return n
+
+## Une capsule du Semeur descend, ralentie par ses moteurs ; les colons sortent une fois posée.
+func _atterrir(k: int) -> void:
+	var n := _colonie()
+	var d := eco.colonies[k]
+	_poser(n, d)
+	var feu := _piece(n, _cyl(1.1, 0.0, 5.0, 12), _matiere(Color(1.0, 0.7, 0.3), 0.5, 2.5), Vector3(0, -2.4, 0))
+	feu.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.position = Globe.point(d) + d * 90.0
+	var t := n.create_tween()
+	t.tween_property(n, "position", Globe.point(d), 8.0).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	t.tween_callback(func():
+		feu.queue_free()
+		planete.colonies_posees = maxi(planete.colonies_posees, k + 1))
+	var loin := int(Globe.distance(ici, d))
+	_message("Le Semeur : « L'air est respirable. Je réveille %s. » Une capsule se pose à %d m d'ici.
+(+10 %% de sève grâce à leur aide)" % ["les premiers colons" if k == 0 else "un nouveau groupe de colons", loin], 14.0)
+
+## Des éclats qui volent quand le rocher cède.
+func _eclats(d: Vector3) -> void:
+	var p := CPUParticles3D.new()
+	p.mesh = _boite(0.35, 0.3, 0.4)
+	p.material_override = _matiere(Color(0.42, 0.4, 0.44), 1.0)
+	p.amount = 36
+	p.lifetime = 1.3
+	p.one_shot = true
+	p.explosiveness = 1.0
+	p.local_coords = true
+	p.direction = Vector3.UP
+	p.spread = 70.0
+	p.gravity = Vector3(0, -14, 0)
+	p.initial_velocity_min = 4.0
+	p.initial_velocity_max = 10.0
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 1.6
+	p.scale_amount_min = 0.5
+	p.scale_amount_max = 1.6
+	add_child(p)
+	p.transform = Transform3D(Planete.repere(d), Globe.point(d) + d)
+	p.emitting = true
+	p.finished.connect(p.queue_free)
+
+func _casser_rocher() -> void:
+	if rocher >= 0 and effort < 0.0:
+		effort = 0.0
+
+func _travailler(dt: float) -> void:
+	var k := eco.rocher_proche(ici)
+	if k != rocher:
+		if rocher >= 0 and effort >= 0.0:
+			planete.secouer_rocher(rocher, 0.0)
+		rocher = k
+		effort = -1.0
+	if effort < 0.0:
+		return
+	effort += dt
+	planete.secouer_rocher(k, sin(effort * 38.0) * (0.4 + effort / Economie.DUREE_ROCHER))
+	if effort < Economie.DUREE_ROCHER:
+		return
+	var d := eco.rochers[k]
+	var r := eco.casser(k)
+	rocher = -1
+	effort = -1.0
+	planete.montrer_rochers()
+	_eclats(d)
+	match r.quoi:
+		"source":
+			_poser(_puits(), d)
+			_message("Une source était coincée sous le rocher ! Tu peux y remplir ton réservoir.", 7.0)
+		"seve": _message("Une poche de sève ancienne : + %s de sève !" % _nombre(r.gain), 7.0)
+		"graine": _message("Une graine dormait là depuis très longtemps… Elle germe : %s ! Qui l'avait plantée ?" % r.nom.to_lower(), 9.0)
+
+## Chaque obstacle s'explique la première fois qu'on le rencontre.
+func _rencontres() -> void:
+	var sol := eco.terrain_en(_zone_arrosee())
+	if sol == Economie.EPAISSE:
+		_decouvrir("epaisse", "De la cendre épaisse : elle boit trois fois plus d'eau avant de verdir.")
+	elif sol == Economie.GLACE:
+		_decouvrir("glace", "Le sol est gelé, l'eau n'y fait rien. Une balise chaude (tablette) ferait fondre la glace.")
+	if rocher >= 0:
+		_decouvrir("rocher", "Ce rocher brille… On dirait que quelque chose est caché dessous.")
+
+func _decouvrir(quoi: String, texte: String) -> void:
+	if not eco.decouvertes.has(quoi) and not demo:
+		eco.decouvertes[quoi] = true
+		_message(texte, 8.0)
+
 func _arroseur() -> Node3D:
 	var b := Node3D.new()
 	_piece(b, _cyl(0.1, 0.3, 1.1, 10), _matiere(Color(0.3, 0.55, 0.8), 0.4), Vector3(0, 0.55, 0))
@@ -554,6 +699,7 @@ func _interface() -> void:
 	coin.offset_right = -14
 	coin.offset_bottom = -14
 	ui.add_child(coin)
+	btn_rocher = _bouton(coin, "Casser le rocher (E)", _casser_rocher)
 	btn_qg = _bouton(coin, "Entrer au QG (E)", _basculer_qg)
 	btn_tablette = _bouton(coin, "Tablette (Tab)", _basculer_tablette)
 	btn_retour = _bouton(ui, "Revenir au QG (Échap)", _quitter_espace)
@@ -576,11 +722,13 @@ func _interface() -> void:
 	tablette.anchor_left = 0.62              # sur le côté : on voit ce qu'on plante
 	for id in Economie.SUR_PLACE:
 		_bouton_achat(a[1], id)
+		_serrer(boutons[id])
 	for e in Economie.PLANTES.size():
 		var b := _bouton(a[1], "", _planter.bind(e))
 		b.custom_minimum_size = Vector2(330, 54)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		boutons_plantes.append(b)
+		_serrer(b)
 	var note := _texte(a[1], 13, Color(1, 1, 1, 0.6))
 	note.text = "Améliorations, état de la planète et réglages : au QG."
 	a[1].add_theme_constant_override("separation", 7)
@@ -614,6 +762,14 @@ func _interface() -> void:
 	for id in Economie.AMELIORATIONS:
 		if not id in Economie.SUR_PLACE:
 			_bouton_achat(etabli, id)
+
+## Moins de marge : la tablette doit tenir dans la hauteur de l'écran.
+func _serrer(b: Button) -> void:
+	b.custom_minimum_size.y = 0
+	for etat in ["normal", "hover", "pressed", "disabled"]:
+		var s: StyleBoxFlat = b.get_theme_stylebox(etat)
+		s.content_margin_top = 5
+		s.content_margin_bottom = 5
 
 func _basculer_tablette() -> void:
 	if espace:
@@ -729,6 +885,8 @@ func _acheter(id: String) -> void:
 	if eco.acheter(id, ici):
 		if id == "puits":
 			_poser(_puits(), ici)
+		elif id == "balise":
+			_poser(_balise(), ici)
 		elif id == "arroseur":
 			_poser(_arroseur(), ici)
 		temps_ui = 1.0
@@ -785,11 +943,15 @@ func _rafraichir_ui() -> void:
 		var vers := source - ici * source.dot(ici)
 		fleche.rotation = atan2(vers.dot(avant.cross(ici)), vers.dot(avant))
 	btn_qg.visible = libre and _pres_du_qg()
+	btn_rocher.visible = libre and rocher >= 0 and effort < 0.0
+	if libre:
+		_rencontres()
 	btn_tablette.visible = libre
 	if qg.visible and not _pres_du_qg():
 		qg.visible = false
 	atelier.visible = not eco.drones.is_empty()
 	if tablette.visible:
+		boutons["balise"].visible = eco.glace_proche(ici)
 		var ou := _ou_planter()
 		for e in boutons_plantes.size():
 			boutons_plantes[e].visible = eco.plante_connue(e)
@@ -815,7 +977,11 @@ func _unhandled_key_input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo:
 		match e.physical_keycode:
 			KEY_TAB: _basculer_tablette()
-			KEY_E: _basculer_qg()
+			KEY_E:
+				if rocher >= 0 and not qg.visible and not espace:
+					_casser_rocher()
+				else:
+					_basculer_qg()
 			KEY_ESCAPE:
 				_quitter_espace()
 				tablette.visible = false
@@ -903,6 +1069,8 @@ func _process(dt: float) -> void:
 		var neuf := Globe.avancer(ici, vers, minf(eco.vitesse() * dt, loin))
 		if Globe.distance(neuf, Economie.BASE) < 2.9:      # la capsule est solide : on la contourne
 			neuf = Globe.avancer(Economie.BASE, neuf - Economie.BASE * neuf.dot(Economie.BASE), 2.9)
+		if rocher >= 0 and Globe.distance(neuf, eco.rochers[rocher]) < 3.4:
+			neuf = Globe.avancer(eco.rochers[rocher], neuf - eco.rochers[rocher] * neuf.dot(eco.rochers[rocher]), 3.4)
 		# La vue et le regard glissent avec le sol pour ne jamais basculer, même aux pôles.
 		var q := Quaternion(ici, neuf) if ici.dot(neuf) < 0.9999999999 else Quaternion.IDENTITY
 		ici = neuf
@@ -912,6 +1080,7 @@ func _process(dt: float) -> void:
 	avant = (avant - ici * avant.dot(ici)).normalized()
 	regard = (regard - ici * regard.dot(ici)).normalized()
 	eco.remplir(ici, dt)
+	_travailler(dt)
 	var zone := _zone_arrosee()
 	var coule := arrose and eco.arroser(zone, dt)
 	force_jet = move_toward(force_jet, 1.0 if coule or demo else 0.0, dt * 5.0)
@@ -932,6 +1101,9 @@ func _process(dt: float) -> void:
 		eco.rattraper(ecoule)
 	else:
 		eco.avancer(dt if demo else ecoule)
+	if colonies_vues < eco.colonies.size():
+		_atterrir(colonies_vues)
+		colonies_vues += 1
 	_placer_pousse(marche)
 	_placer_camera(dt)
 	planete.actualiser(ici, zoom < 160.0, dt)

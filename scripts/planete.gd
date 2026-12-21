@@ -7,6 +7,7 @@ const TUILES := 4                    # … découpé en 4 x 4 tuiles, pour ne de
 const CARRE := 8                     # l'herbe est posée par carrés de 8 x 8 cases, gardés en mémoire
 const BRINS := 9
 const FLEURS_PAR_CARRE := 9
+const COLONS_PAR_COLONIE := 4
 const MEMOIRE := 140                 # carrés gardés au plus
 const VERTS := [Color(0.36, 0.58, 0.23), Color(0.43, 0.65, 0.26), Color(0.53, 0.72, 0.31)]
 const FLEURS := [Color(0.98, 0.85, 0.35), Color(0.95, 0.55, 0.62), Color(0.93, 0.93, 0.98), Color(0.66, 0.56, 0.95)]
@@ -18,6 +19,11 @@ var _tuiles: Array = []               # [direction, nœud] : morceaux de sol et 
 var densite := 1.0                   # part des brins d'herbe affichés
 var _sols: Array[ShaderMaterial] = []
 var _vies: Array[ImageTexture] = []  # une par face
+var _terrains: Array[ImageTexture] = []
+var _gros := MultiMesh.new()         # gros rochers à casser
+var _debout: Array[int] = []
+var _colons := MultiMesh.new()
+var colonies_posees := 0             # colonies dont la capsule a fini d'atterrir
 var _grain: ImageTexture
 var _brin: Mesh
 var _fleur: Mesh
@@ -33,6 +39,7 @@ var _vols: Array[Vector3] = []       # position affichée de chaque drone (liss�
 var _caps: Array[Vector3] = []
 var _centre := Vector3.ZERO
 var _attente := 0.0
+var _face := 0                       # dernière face relue par la carte graphique
 
 func preparer(e: Economie) -> void:
 	eco = e
@@ -46,16 +53,77 @@ func preparer(e: Economie) -> void:
 	g.generate_mipmaps()
 	_grain = ImageTexture.create_from_image(g)
 	for f in 6:
+		_terrains.append(ImageTexture.create_from_image(_image_terrain(f)))
 		_faire_face(f)
 	_faire_herbe()
 	_faire_rochers()
 	for espece in Economie.PLANTES.size():
 		_especes.append(_groupe(Formes.plante(espece), 64, true))
+		var mat: StandardMaterial3D = _especes[espece].mesh.surface_get_material(0)
+		mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_DITHER   # un arbre devant la caméra s'efface
+		mat.distance_fade_min_distance = 5.0
+		mat.distance_fade_max_distance = 12.0
 	_faire_drones()
+	_gros = _groupe(Formes.rocher(), Economie.NB_ROCHERS, true)
+	_colons = _groupe(Formes.colon(), Economie.MAX_COLONIES * COLONS_PAR_COLONIE, true)
 
 func _image(f: int) -> Image:
 	var k := Globe.N * Globe.N * 2
 	return Image.create_from_data(Globe.N, Globe.N, false, Image.FORMAT_RG8, eco.octets.slice(f * k, (f + 1) * k))
+
+func _image_terrain(f: int) -> Image:
+	var o := PackedByteArray()
+	o.resize(8192)
+	for k in 4096:
+		var t := eco.terrain[f * 4096 + k]
+		o[k * 2] = 255 if t == Economie.EPAISSE else 0
+		o[k * 2 + 1] = 255 if t == Economie.GLACE else 0
+	return Image.create_from_data(64, 64, false, Image.FORMAT_RG8, o)
+
+## Les gros rochers encore debout, seulement ceux des environs.
+func montrer_rochers() -> void:
+	_debout.clear()
+	for k in eco.rochers.size():
+		if eco.casses[k] == 0 and (_centre == Vector3.ZERO or Globe.distance(eco.rochers[k], _centre) < 170.0):
+			_gros.set_instance_transform(_debout.size(), _pose_rocher(k))
+			_debout.append(k)
+	_gros.visible_instance_count = _debout.size()
+
+func _pose_rocher(k: int, tremble := 0.0) -> Transform3D:
+	var d := eco.rochers[k]
+	var t := 0.85 + 0.35 * fposmod(k * 0.618, 1.0)
+	var b := repere(d, k * 1.3 + tremble * 0.05).scaled_local(Vector3(t, t * (1.0 - absf(tremble) * 0.05), t))
+	return Transform3D(b, Globe.point(d) - d * 0.4)
+
+func secouer_rocher(k: int, tremble: float) -> void:
+	var n := _debout.find(k)
+	if n >= 0:
+		_gros.set_instance_transform(n, _pose_rocher(k, tremble))
+
+## Quatre colons par colonie : ils se promènent autour de leur dôme, toujours sur l'herbe.
+func _animer_colons() -> void:
+	var temps := Time.get_ticks_msec() / 1000.0
+	var n := 0
+	for c in colonies_posees:
+		var d := eco.colonies[c]
+		if _centre == Vector3.ZERO or Globe.distance(d, _centre) > 130.0:
+			continue
+		for k in COLONS_PAR_COLONIE:
+			var o := _promenade(temps, c * 7 + k, k)
+			var o2 := _promenade(temps + 0.2, c * 7 + k, k)
+			var t := Globe.tangente(d)
+			var b := d.cross(t)
+			var p := (d + (t * o.x + b * o.y) / Globe.RAYON).normalized()
+			var cap := (t * (o2.x - o.x) + b * (o2.y - o.y))
+			cap = (cap - p * cap.dot(p)).normalized()
+			var saut := absf(sin(temps * 5.0 + k)) * 0.06
+			_colons.set_instance_transform(n, Transform3D(Basis(cap.cross(p), p, -cap), Globe.point(p) + p * saut))
+			n += 1
+	_colons.visible_instance_count = n
+
+func _promenade(t: float, graine: int, k: int) -> Vector2:
+	var a := k * TAU / COLONS_PAR_COLONIE + 1.3 * sin(t * 0.09 + graine * 1.7) + 0.04 * t
+	return Vector2.from_angle(a) * (5.4 + 1.5 * sin(t * 0.17 + graine))
 
 func _faire_face(f: int) -> void:
 	var pts := PackedVector3Array()
@@ -80,6 +148,7 @@ func _faire_face(f: int) -> void:
 	m.shader = preload("res://shaders/sol.gdshader")
 	m.set_shader_parameter("vie", _vies[f])
 	m.set_shader_parameter("grain", _grain)
+	m.set_shader_parameter("terrain", _terrains[f])
 	_sols.append(m)
 	@warning_ignore("integer_division")
 	var c := MAILLES / TUILES
@@ -252,14 +321,17 @@ func _montrer_plantes(dt: float) -> void:
 	_attente_plantes = 0.0
 	eco.plantes_changees = false
 	var nb := [0, 0, 0, 0, 0]
-	for p in eco.plantes:
-		nb[p.e] += 1
+	var vues: Array[int] = []            # seulement celles des environs (toutes, vu de l'espace)
+	for k in eco.plantes.size():
+		if _centre == Vector3.ZERO or eco.plantes[k].d.dot(_centre) > 0.90:
+			vues.append(k)
+			nb[eco.plantes[k].e] += 1
 	for e in nb.size():
 		if nb[e] > _especes[e].instance_count:
 			_especes[e].instance_count = nb[e] * 2
 		_especes[e].visible_instance_count = nb[e]
 	nb.fill(0)
-	for k in eco.plantes.size():
+	for k in vues:
 		var p := eco.plantes[k]
 		var t := 0.12 + 0.88 * smoothstep(0.0, 1.0, eco.taille_plante(p))
 		t *= 0.85 + 0.3 * fposmod(k * 0.618, 1.0)
@@ -270,14 +342,20 @@ func _montrer_plantes(dt: float) -> void:
 func actualiser(ici: Vector3, pres: bool, dt: float) -> void:
 	_montrer_plantes(dt)
 	animer_drones(dt)
+	_animer_colons()
+	for f in 6:
+		if eco.terrain_change[f]:
+			eco.terrain_change[f] = false
+			_terrains[f].update(_image_terrain(f))
 	_attente += dt
 	if _attente > (0.12 if reactif else 0.4):
 		_attente = 0.0
-		for f in 6:
-			if eco.change[f]:
-				eco.change[f] = false
-				_vies[f].update(_image(f))
-				break                        # une face à la fois
+		for n in 6:                          # une face à la fois, chacune à son tour
+			_face = (_face + 1) % 6
+			if eco.change[_face]:
+				eco.change[_face] = false
+				_vies[_face].update(_image(_face))
+				break
 	if not pres:
 		if _centre != Vector3.ZERO:
 			_centre = Vector3.ZERO
@@ -285,12 +363,16 @@ func actualiser(ici: Vector3, pres: bool, dt: float) -> void:
 				c.visible = false
 			for t in _tuiles:
 				t[1].visible = true
+			montrer_rochers()
+			eco.plantes_changees = true
 		return
 	if _centre == Vector3.ZERO or Globe.distance(ici, _centre) > 4.0:
 		_centre = ici
 		_choisir_carres()
 		for t in _tuiles:                    # au-delà de l'horizon, rien n'est visible
-			t[1].visible = ici.dot(t[0]) > 0.62
+			t[1].visible = ici.dot(t[0]) > (0.82 if t[1] is MultiMeshInstance3D else 0.62)
+		montrer_rochers()
+		eco.plantes_changees = true
 	for k in _voulus:
 		if not _carres.has(k):
 			var c := _planter(k)

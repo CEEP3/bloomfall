@@ -8,7 +8,7 @@ const DUREE_POUSSE := 100.0              # secondes entre l'arrosage et l'herbe 
 const TIC := 0.1                         # à chaque tic, une part des cases avance : jamais de gros à-coup
 const PARTS := 8
 const PORTEE_RECHARGE := 6.0
-const SUR_PLACE := ["puits", "arroseur"]  # se construisent avec la tablette ; le reste s'achète au QG
+const SUR_PLACE := ["puits", "arroseur", "balise"]  # se construisent avec la tablette ; le reste s'achète au QG
 const PORTEE_QG := 9.0
 const BASE := Vector3.UP                 # où la capsule est tombée
 
@@ -20,6 +20,7 @@ const AMELIORATIONS := {
 	"rendement": {"nom": "Herbe plus riche",      "aide": "+20 % de sève",                  "base": 50.0,  "facteur": 1.9, "max": 20},
 	"puits":     {"nom": "Creuser un puits ici",  "aide": "remplit le réservoir, loin de la base", "base": 60.0, "facteur": 1.5, "max": 60},
 	"arroseur":  {"nom": "Poser un arroseur ici", "aide": "arrose tout seul autour de lui", "base": 90.0,  "facteur": 1.3, "max": 80},
+	"balise":    {"nom": "Poser une balise chaude", "aide": "fait fondre la glace autour",   "base": 2500.0, "facteur": 1.3, "max": 60},
 	"portee":    {"nom": "Arroseurs plus forts",  "aide": "tous les arroseurs vont plus loin", "base": 400.0, "facteur": 2.6, "max": 8},
 	"drone":     {"nom": "Construire un drone",   "aide": "arrose seul la cendre",          "base": 1500.0, "facteur": 1.36, "max": 40},
 	"drone_jet": {"nom": "Drones plus rapides",   "aide": "arrosent plus vite",             "base": 6000.0, "facteur": 2.3, "max": 10},
@@ -36,6 +37,25 @@ const PLANTES := [
 ]
 const PORTEE_DRONE := 200.0              # un drone ne s'éloigne pas plus d'un point d'eau : les puits lui ouvrent la route
 
+# Le terrain, par blocs de 4 x 4 cases (environ 7 m). Les freins naturels de la planète.
+const BLOCS := 6 * 64 * 64
+const EPAISSE := 1                       # cendre épaisse : boit 3 fois plus d'eau
+const GLACE := 2                         # rien ne pousse avant qu'une balise chaude la fasse fondre
+const SOUS_ROCHER := 3
+const NB_ROCHERS := 90
+const PORTEE_ROCHER := 7.0
+const PORTEE_BALISE := 20.0
+const DUREE_ROCHER := 4.0                # secondes pour casser un gros rocher
+const SEUIL_COLONS := 0.30               # les premiers colons se réveillent, puis d'autres tous les 5 %
+const MAX_COLONIES := 14
+
+var terrain := PackedByteArray()
+var terrain_change := [true, true, true, true, true, true]
+var rochers: Array[Vector3] = []
+var casses := PackedByteArray()          # 1 = rocher déjà cassé
+var balises: Array[Vector3] = []
+var colonies: Array[Vector3] = []
+var decouvertes := {}                    # ce que Pousse a déjà rencontré (messages montrés une seule fois)
 var vie := PackedFloat32Array()          # 0 = cendre, 1 = herbe haute
 var eau := PackedFloat32Array()          # eau bue par la case, pas encore transformée en herbe
 var octets := PackedByteArray()          # deux nombres par case (vie, eau) en 0..255, pour la carte graphique
@@ -60,6 +80,7 @@ var _somme_prod := 0.0
 var _reste := 0.0
 var _prod_plantes := 0.0
 var _recherches := 0
+var _pas_nature := 0
 
 func _init() -> void:
 	vie.resize(Globe.CASES)
@@ -69,6 +90,7 @@ func _init() -> void:
 		niveaux[id] = 0
 	for k in PARTS:
 		_actives.append({})
+	_preparer_terrain()
 
 func rayon_arrosoir() -> float: return 2.2 + 0.7 * niveaux.rayon
 func debit() -> float: return 0.7 * pow(1.25, niveaux.debit)       # part d'eau donnée à une case par seconde
@@ -76,7 +98,7 @@ func capacite() -> float: return 30.0 * pow(1.3, niveaux.reservoir)
 func vitesse() -> float: return 3.0 * pow(1.12, niveaux.vitesse)
 func rendement() -> float: return pow(1.2, niveaux.rendement)
 func portee_arroseur() -> float: return 7.0 * pow(1.3, niveaux.portee)
-func production() -> float: return (_somme_prod * PROD_HERBE + _prod_plantes) * rendement()
+func production() -> float: return (_somme_prod * PROD_HERBE + _prod_plantes) * rendement() * (1.0 + 0.1 * colonies.size())
 func rayon_drone() -> float: return 4.0 * pow(1.16, niveaux.drone_zone)
 func temps_drone() -> float: return 11.0 / pow(1.2, niveaux.drone_jet)   # pour bien mouiller une zone
 func devant() -> float: return rayon_arrosoir() + 0.9    # de Pousse au centre de la zone arrosée
@@ -116,6 +138,159 @@ func cout(id: String) -> float:
 	var a: Dictionary = AMELIORATIONS[id]
 	return ceil(a.base * pow(a.facteur, niveaux[id]))
 
+# --- Terrain ---
+
+static func bloc_de(i: int) -> int:
+	return ((i >> 10) << 6) | ((i >> 2) & 63)
+
+static func _centre_bloc(b: int) -> Vector3:
+	return Globe.centre(((b >> 6) << 10) + 2 * Globe.N + ((b & 63) << 2) + 2)
+
+func terrain_en(d: Vector3) -> int:
+	return terrain[bloc_de(Globe.case_de(d))]
+
+func _preparer_terrain() -> void:
+	terrain.resize(BLOCS)
+	var b := FastNoiseLite.new()
+	b.seed = 41
+	b.frequency = 0.011
+	b.fractal_octaves = 2
+	for k in BLOCS:
+		var d := _centre_bloc(k)
+		var loin := Globe.distance(d, BASE)
+		var n := b.get_noise_3dv(d * Globe.RAYON)
+		var g := b.get_noise_3dv(d * Globe.RAYON + Vector3(900, 0, 0))
+		if d.y < -0.74 + g * 0.3 or (loin > 130.0 and g > 0.34):
+			terrain[k] = GLACE
+		elif loin > 26.0 and n > 0.16:
+			terrain[k] = EPAISSE
+	var alea := RandomNumberGenerator.new()
+	alea.seed = 303
+	casses.resize(NB_ROCHERS)
+	while rochers.size() < NB_ROCHERS:
+		var d := Vector3(alea.randfn(), alea.randfn(), alea.randfn()).normalized()
+		if rochers.size() < 9:           # quelques-uns pas trop loin de la capsule
+			d = Globe.avancer(BASE, Vector3.RIGHT.rotated(BASE, rochers.size() * 2.4), 32.0 + 11.0 * rochers.size())
+		var k := bloc_de(Globe.case_de(d))
+		if terrain[k] != SOUS_ROCHER:
+			terrain[k] = SOUS_ROCHER
+			rochers.append(_centre_bloc(k))
+
+func _changer_bloc(b: int, t: int) -> void:
+	terrain[b] = t
+	terrain_change[b >> 12] = true
+
+## La glace fond en eau : tout ce qu'elle couvrait se met à pousser.
+func _degeler(d: Vector3) -> void:
+	var cases := Globe.autour(d, PORTEE_BALISE)
+	for i in cases:
+		if terrain[bloc_de(i)] == GLACE:
+			_changer_bloc(bloc_de(i), 0)
+	for i in cases:
+		_mouiller(i, 1.0)
+	_revoir_zones(d)
+
+func _revoir_zones(d: Vector3) -> void:
+	for k in arroseurs.size():
+		if Globe.distance(arroseurs[k], d) < portee_arroseur() + 30.0:
+			_zones[k] = _zone(arroseurs[k])
+
+func glace_proche(d: Vector3) -> bool:
+	var t := Globe.tangente(d)
+	for r in [0.0, 7.0, 14.0, 19.0]:
+		for j in 10:
+			if terrain_en(Globe.avancer(d, t.rotated(d, j * TAU / 10.0), r)) == GLACE:
+				return true
+	return false
+
+## Le gros rocher à portée de main, ou -1.
+func rocher_proche(d: Vector3) -> int:
+	for k in rochers.size():
+		if casses[k] == 0 and d.dot(rochers[k]) > 0.999 and Globe.distance(d, rochers[k]) < PORTEE_ROCHER:
+			return k
+	return -1
+
+## Sous chaque rocher, une surprise. Renvoie ce qu'on y trouve : "source", "seve" ou "graine", et combien.
+func casser(k: int) -> Dictionary:
+	var d := rochers[k]
+	casses[k] = 1
+	_changer_bloc(bloc_de(Globe.case_de(d)), 0)
+	_revoir_zones(d)
+	match k % 3:
+		0:
+			puits.append(d)
+			for i in Globe.autour(d, 5.0):
+				_mouiller(i, 1.0)
+			return {"quoi": "source"}
+		1:
+			var gain := 80.0 + production() * 90.0
+			seve += gain
+			total_seve += gain
+			return {"quoi": "seve", "gain": gain}
+	var e := clampi(int(Globe.distance(d, BASE) / 90.0) + 1, 1, 4)
+	plantes.append({"e": e, "d": d, "age": 0.0, "cadeau": true})
+	plantes_changees = true
+	return {"quoi": "graine", "nom": PLANTES[e].nom}
+
+## Près de l'eau, l'herbe gagne un peu de terrain toute seule : une case de temps en temps.
+func _etendre() -> void:
+	_pas_nature += 1
+	if _pas_nature % 3 != 0:
+		return
+	var n := _pas_nature / 3.0
+	var source: Vector3 = BASE if puits.is_empty() else puits[int(n) % puits.size()]
+	var t := Globe.tangente(source)
+	var p := Globe.avancer(source, t.rotated(source, n * 2.4), 16.0 * sqrt(fposmod(n * 0.618, 1.0)) + 1.0)
+	var i := Globe.case_de(p)
+	if vie[i] + eau[i] > 0.1 or terrain[bloc_de(i)] != 0:
+		return
+	for j in 4:
+		if vie[Globe.case_de(Globe.avancer(p, t.rotated(source, j * PI / 2.0), 2.0))] > 0.9:
+			_mouiller(i, 1.0)
+			return
+
+# --- Colons ---
+
+func _accueillir() -> void:
+	while colonies.size() < MAX_COLONIES and planete_vivante() >= SEUIL_COLONS + 0.05 * colonies.size():
+		var d := _lieu_colonie()
+		if d == Vector3.ZERO:
+			return
+		colonies.append(d)
+
+## Un pré bien vert et dégagé, le plus près possible de la capsule.
+func _lieu_colonie() -> Vector3:
+	var r := 24.0
+	while r < 450.0:
+		for j in 12:
+			var d := Globe.avancer(BASE, Vector3.RIGHT.rotated(BASE, j * TAU / 12.0 + r), r)
+			if _pre_libre(d):
+				return d
+		r += 7.0
+	return Vector3.ZERO
+
+func _pre_libre(d: Vector3) -> bool:
+	var t := Globe.tangente(d)
+	if vie[Globe.case_de(d)] < 0.95:
+		return false
+	for j in 6:
+		if vie[Globe.case_de(Globe.avancer(d, t.rotated(d, j * TAU / 6.0), 8.0))] < 0.9:
+			return false
+	for c in colonies:
+		if Globe.distance(d, c) < 55.0:
+			return false
+	for liste in [puits, arroseurs, balises]:
+		for p in liste:
+			if Globe.distance(d, p) < 7.0:
+				return false
+	for p in plantes:
+		if d.dot(p.d) > 0.999 and Globe.distance(d, p.d) < 7.0:
+			return false
+	for k in rochers.size():
+		if casses[k] == 0 and Globe.distance(d, rochers[k]) < 12.0:
+			return false
+	return true
+
 func peut_acheter(id: String) -> bool:
 	return niveaux[id] < AMELIORATIONS[id].max and seve >= cout(id)
 
@@ -130,6 +305,9 @@ func acheter(id: String, ici := BASE) -> bool:
 		"arroseur":
 			arroseurs.append(ici)
 			_zones.append(_zone(ici))
+		"balise":
+			balises.append(ici)
+			_degeler(ici)
 		"drone": _nouveau_drone()
 		"portee":
 			for k in arroseurs.size():
@@ -166,6 +344,11 @@ func arroser(d: Vector3, dt: float) -> bool:
 	return true
 
 func _mouiller(i: int, q: float) -> bool:
+	var sol := terrain[((i >> 10) << 6) | ((i >> 2) & 63)]
+	if sol != 0:
+		if sol != EPAISSE:
+			return true                      # la glace et les rochers ne boivent pas
+		q *= 0.34
 	var manque := 1.0 - vie[i] - eau[i]
 	if manque > 0.0:
 		eau[i] += minf(q, manque)
@@ -190,6 +373,8 @@ func _tic(dt: float) -> void:
 	_pousser(_part, dt * PARTS)
 	if _part == 0:
 		_grandir(dt * PARTS)
+		_etendre()
+		_accueillir()
 	_recolter(dt)
 
 func _arroser_zone(k: int, dt: float) -> void:
@@ -250,7 +435,7 @@ func _piloter(k: int, dt: float) -> void:
 	var q := dt / temps_drone()
 	for i in Globe.autour(v.ici, rayon_drone()):
 		_mouiller(i, q)
-	if v.travail >= temps_drone():
+	if v.travail >= temps_drone() * (3.0 if terrain_en(v.ici) == EPAISSE else 1.0):
 		v.travail = 0.0
 		v.but = Vector3.ZERO
 
@@ -266,7 +451,7 @@ func _chercher(k: int, d: Vector3) -> Vector3:
 			var a := angle + j * TAU / 12.0
 			var p := Globe.avancer(d, t * cos(a) + b * sin(a), r)
 			var c := Globe.case_de(p)
-			if vie[c] + eau[c] < 0.4 and Globe.distance(p, eau_proche(p)) < PORTEE_DRONE:
+			if vie[c] + eau[c] < 0.4 and terrain[bloc_de(c)] < GLACE and Globe.distance(p, eau_proche(p)) < PORTEE_DRONE:
 				return p
 		angle += 0.26
 		r += maxf(5.0, r * 0.12)
@@ -278,7 +463,7 @@ func drones_en_attente() -> int:
 # --- Plantes ---
 
 func nombre_plantes(e: int) -> int:
-	return plantes.reduce(func(n, p): return n + int(p.e == e), 0)
+	return plantes.reduce(func(n, p): return n + int(p.e == e and not p.has("cadeau")), 0)
 
 func cout_plante(e: int) -> float:
 	return ceil(PLANTES[e].cout * pow(PLANTES[e].facteur, nombre_plantes(e)))
@@ -293,6 +478,12 @@ func refus_plante(e: int, d: Vector3) -> String:
 		return "il faut de l'herbe haute"
 	if Globe.distance(d, BASE) < 6.0:
 		return "trop près de la capsule"
+	for k in rochers.size():
+		if casses[k] == 0 and d.dot(rochers[k]) > 0.999 and Globe.distance(d, rochers[k]) < 5.0:
+			return "trop près d'un rocher"
+	for c in colonies:
+		if d.dot(c) > 0.999 and Globe.distance(d, c) < 8.0:
+			return "les colons vivent ici"
 	var limite := cos(0.5 * PLANTES[4].ecart * 2.0 / Globe.RAYON)
 	for p in plantes:
 		if d.dot(p.d) > limite and Globe.distance(d, p.d) < (PLANTES[e].ecart + PLANTES[p.e].ecart) * 0.5:
@@ -340,6 +531,7 @@ func sauver(ici: Vector3) -> Dictionary:
 		"eau": eau.to_byte_array().compress(FileAccess.COMPRESSION_ZSTD),
 		"seve": seve, "total": total_seve, "reserve": reserve, "niveaux": niveaux.duplicate(),
 		"releve": releve, "puits": puits.duplicate(), "plantes": plantes.duplicate(true), "arroseurs": arroseurs.duplicate(), "ici": ici,
+		"casses": casses, "balises": balises.duplicate(), "colonies": colonies.duplicate(), "decouvertes": decouvertes.duplicate(),
 		"heure": Time.get_unix_time_from_system()}
 
 ## Recharge une sauvegarde ; renvoie la sève gagnée pendant l'absence (12 h au plus).
@@ -373,6 +565,22 @@ func charger(d: Dictionary) -> float:
 	arroseurs.assign(d.arroseurs)
 	plantes.assign(d.get("plantes", []))
 	plantes_changees = true
+	balises.assign(d.get("balises", []))
+	colonies.assign(d.get("colonies", []))
+	decouvertes = d.get("decouvertes", {})
+	casses = d.get("casses", casses)
+	for k in rochers.size():             # partie commencée avant les rochers : ceux déjà recouverts disparaissent
+		if vie[Globe.case_de(rochers[k])] > 0.0 or casses[k] == 1:
+			casses[k] = 1
+			terrain[bloc_de(Globe.case_de(rochers[k]))] = 0
+	for b in balises:
+		for i in Globe.autour(b, PORTEE_BALISE):
+			if terrain[bloc_de(i)] == GLACE:
+				terrain[bloc_de(i)] = 0
+	for i in Globe.CASES:
+		if vie[i] > 0.0 and terrain[bloc_de(i)] == GLACE:
+			terrain[bloc_de(i)] = 0
+	terrain_change.fill(true)
 	drones.clear()
 	for k in niveaux.drone:
 		_nouveau_drone()
@@ -405,6 +613,7 @@ func rattraper(secondes: float) -> float:
 		_grand_pas(pas)
 		_grandir(pas)
 		t += pas
+	_accueillir()
 	var gain := production() * (absence - t)
 	seve += gain
 	total_seve += gain
