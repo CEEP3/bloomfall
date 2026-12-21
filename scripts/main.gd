@@ -18,6 +18,7 @@ var env := Environment.new()
 var soleil := DirectionalLight3D.new()
 var etoiles: MultiMeshInstance3D
 var air: ShaderMaterial
+var halo := MeshInstance3D.new()
 var constructions := Node3D.new()
 
 var ici := Globe.avancer(Economie.BASE, Vector3.BACK, 7.0)   # où se trouve Pousse
@@ -38,6 +39,8 @@ var qualite := 2
 var qualite_auto := true
 var temps_images := 0.0
 var nb_images := 0
+var carte := ""                       # la carte graphique utilisée
+var lbl_carte: Label
 
 var ui := CanvasLayer.new()
 var lbl_seves: Array[Label] = []      # la sève, affichée sur la tablette et au QG
@@ -80,6 +83,9 @@ func _ready() -> void:
 		_poser(_arroseur(), a)
 	if eco.releve > 0.0:
 		ecran.text = _pourcent(eco.releve)
+	carte = _nom_carte()
+	_appliquer_qualite()
+	get_window().size_changed.connect(_appliquer_qualite)
 	if demo:
 		_capturer.call_deferred()
 	derniere_image = Time.get_ticks_msec()
@@ -163,10 +169,39 @@ func _capturer() -> void:
 			_basculer_qg()
 		elif args[3] == "tablette":
 			_basculer_tablette()
-	for k in 12:
+	for k in (45 if args.size() > 3 and args[3] == "banc" else 12):
 		await get_tree().process_frame
+	if args.size() > 3 and args[3] == "banc":
+		await _banc()
+		get_tree().quit()
+		return
 	get_viewport().get_texture().get_image().save_png(args[1] if args.size() > 1 else "user://capture.png")
 	get_tree().quit()
+
+## Mesure le coût d'affichage de chaque élément en le cachant (rendu logiciel : seuls les écarts comptent).
+func _banc() -> void:
+	var essais := {"tout": func(): pass}
+	for n in planete.get_children():
+		n.set_meta("vu", n.visible)
+	essais["sans herbe"] = func():
+		for c in planete._carres.values(): c.visible = false
+	essais["et sans rochers"] = func():
+		for n in planete.get_children():
+			if n is MultiMeshInstance3D or n.name.begins_with("Roc"): n.visible = false
+	essais["et sans halo"] = func():
+		for n in get_children():
+			if n is MeshInstance3D: n.visible = false
+	essais["et sans ombres"] = func(): soleil.visible = false
+	essais["et sans sol"] = func(): planete.visible = false
+	for nom in essais:
+		essais[nom].call()
+		for k in 4:
+			await get_tree().process_frame
+		var t := Time.get_ticks_msec()
+		for k in 8:
+			await get_tree().process_frame
+		print("BANC %s : %d ms, %d triangles, %d dessins" % [nom, (Time.get_ticks_msec() - t) / 8.0,
+			Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
 
 # --- Décor -----------------------------------------------------------------------------------
 
@@ -210,7 +245,6 @@ func _ciel() -> void:
 	etoiles.multimesh = mm
 	etoiles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(etoiles)
-	var halo := MeshInstance3D.new()
 	var b := SphereMesh.new()
 	b.radius = Globe.RAYON * 1.09
 	b.height = Globe.RAYON * 2.18
@@ -254,6 +288,8 @@ func _boule(r: float, h := 0.0) -> SphereMesh:
 	var s := SphereMesh.new()
 	s.radius = r
 	s.height = h if h > 0.0 else r * 2.0
+	s.radial_segments = 20 if r > 0.4 else 10
+	s.rings = 10 if r > 0.4 else 5
 	return s
 
 func _boite(x: float, y: float, z: float) -> BoxMesh:
@@ -492,6 +528,9 @@ func _interface() -> void:
 	var aide := _texte(a[1], 13, Color(1, 1, 1, 0.5))
 	aide.text = "Clic maintenu : avancer et arroser\nZQSD : marcher  ·  Espace : arroser\nClic droit : tourner la vue  ·  Molette : s'éloigner un peu"
 	btn_qualite = _bouton(a[1], "", _changer_qualite)
+	lbl_carte = _texte(a[1], 12, Color(1, 1, 1, 0.5))
+	lbl_carte.custom_minimum_size.x = 330
+	lbl_carte.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	# Le QG : l'écran de la planète à gauche, l'établi à droite.
 	var q := _appareil("QG du Semeur", _basculer_qg)
 	qg = q[0]
@@ -577,12 +616,28 @@ func _changer_qualite() -> void:
 
 func _appliquer_qualite() -> void:
 	var vp := get_viewport()
-	vp.scaling_3d_scale = [0.6, 0.8, 1.0][qualite]
-	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][qualite]
-	planete.vue_herbe = [24.0, 33.0, 42.0][qualite]
-	soleil.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if qualite == 2 else DirectionalLight3D.SHADOW_ORTHOGONAL
+	# La 3D a un nombre de points limité, même sur un très grand écran ; l'interface, elle, reste nette.
+	var taille := get_window().size
+	var points := float(maxi(taille.x * taille.y, 1))
+	vp.scaling_3d_scale = clampf(sqrt([480000.0, 950000.0, 2100000.0][qualite] / points), 0.3, 1.0)
+	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_2X][qualite]
+	planete.regler_herbe([22.0, 32.0, 42.0][qualite], [0.45, 0.75, 1.0][qualite])
+	soleil.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	RenderingServer.directional_shadow_atlas_set_size([1024, 1024, 2048][qualite], true)
 	temps_images = 0.0
 	nb_images = 0
+
+## Dans un navigateur, demande le vrai nom de la carte et prévient si elle n'est pas utilisée.
+func _nom_carte() -> String:
+	var nom := RenderingServer.get_video_adapter_name()
+	if OS.has_feature("web"):
+		var vrai = JavaScriptBridge.eval("(()=>{try{const g=document.createElement('canvas').getContext('webgl2');const e=g.getExtension('WEBGL_debug_renderer_info');return String(g.getParameter(e?e.UNMASKED_RENDERER_WEBGL:g.RENDERER))}catch(x){return ''}})()", true)
+		if vrai:
+			nom = str(vrai)
+		for mot in ["SwiftShader", "Basic Render", "llvmpipe", "Software"]:
+			if nom.contains(mot):
+				_message.call_deferred("Ton navigateur n'utilise pas ta carte graphique, le jeu va ramer. Active « l'accélération matérielle » dans ses réglages, ou prends la version Windows.", 20.0)
+	return nom
 
 func _surveiller_images(ecoule: float) -> void:
 	if ecoule > 0.5:                     # onglet caché ou chargement : ne compte pas
@@ -649,6 +704,8 @@ func _rafraichir_ui() -> void:
 		l.text = texte
 	var part := eco.reserve / eco.capacite()
 	btn_qualite.text = "Graphismes : %s%s  ·  %d images/s" % ["auto, " if qualite_auto else "", NOMS_QUALITE[qualite], Engine.get_frames_per_second()]
+	lbl_carte.text = "Calculs : %.0f ms  ·  3D en %d x %d\nCarte : %s" % [Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
+		int(get_window().size.x * get_viewport().scaling_3d_scale), int(get_window().size.y * get_viewport().scaling_3d_scale), carte]
 	var libre: bool = not (tablette.visible or qg.visible or espace)
 	bloc_eau.visible = libre and part < 0.995
 	jauge_eau.value = part
@@ -829,7 +886,7 @@ func _placer_camera(dt: float) -> void:
 		lumiere = (camera.basis.z + camera.basis.x * 0.75 + camera.basis.y * 0.35).normalized()
 		haut = camera.basis.y
 	soleil.look_at_from_position(Vector3.ZERO, -lumiere, haut)
-	soleil.directional_shadow_max_distance = clampf(zoom * 4.0, 60.0, 260.0)
+	soleil.directional_shadow_max_distance = clampf(zoom * 2.2, 40.0, 110.0)
 	soleil.shadow_enabled = zoom < 220.0 and qualite > 0
 	var v := clampf(eco.planete_vivante() * 3.0, 0.0, 1.0)
 	var ciel := Color(0.55, 0.53, 0.52).lerp(Color(0.5, 0.74, 0.95), v)
@@ -837,5 +894,7 @@ func _placer_camera(dt: float) -> void:
 	env.fog_light_color = ciel
 	env.fog_density = lerpf(0.0075, 0.0025, v) * (1.0 - smoothstep(50.0, 260.0, zoom))
 	etoiles.visible = zoom > 200.0
+	halo.visible = zoom > 200.0
+	camera.far = 5000.0 if zoom > 60.0 else 420.0
 	air.set_shader_parameter("couleur", Color(0.42, 0.4, 0.42).lerp(Color(0.3, 0.6, 1.0), v))
 	air.set_shader_parameter("force", smoothstep(200.0, 500.0, zoom) * 0.8)

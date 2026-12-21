@@ -1,6 +1,9 @@
 # Journal des versions
 
 ## Lot 1 (en cours)
+- **Beaucoup moins de travail pour la carte graphique** : 592 000 → 101 000 triangles par image, sol et rochers cachés
+  par l'horizon non dessinés, 3D limitée en nombre de points sur les grands écrans. La tablette indique la carte
+  utilisée, et le jeu prévient si le navigateur ne s'en sert pas.
 - **Plus fluide** : l'herbe grandit sur la carte graphique au lieu d'être refaite 3 fois par seconde (25 ms de blocage
   supprimés), logique étalée dans le temps, sol moins coûteux, réglage « Graphismes » sur la tablette (auto par défaut).
 - **On voit ce qu'on arrose** : terre mouillée qui fonce aussitôt, cercle au sol à la taille exacte de l'arrosoir, pluie

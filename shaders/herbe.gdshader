@@ -2,7 +2,7 @@
 // et les fait grandir elle-même. INSTANCE_CUSTOM.xy : la case dans l'image `vie`, en points
 // (des entiers, car ces nombres sont stockés sur 16 bits).
 shader_type spatial;
-render_mode cull_disabled, specular_disabled;
+render_mode cull_disabled, specular_disabled, diffuse_lambert, shadows_disabled;
 uniform sampler2D vie : filter_nearest, repeat_disable;
 uniform float hauteur = 0.8;
 uniform float seuil = 0.45;             // vie à partir de laquelle ça sort de terre

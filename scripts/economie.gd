@@ -26,7 +26,7 @@ const AMELIORATIONS := {
 var vie := PackedFloat32Array()          # 0 = cendre, 1 = herbe haute
 var eau := PackedFloat32Array()          # eau bue par la case, pas encore transformée en herbe
 var octets := PackedByteArray()          # deux nombres par case (vie, eau) en 0..255, pour la carte graphique
-var change := true                       # la carte graphique doit relire `octets`
+var change := [true, true, true, true, true, true]   # faces que la carte graphique doit relire
 var seve := 0.0
 var total_seve := 0.0
 var reserve := 30.0
@@ -145,7 +145,8 @@ func _mouiller(i: int, q: float) -> bool:
 	if manque > 0.0:
 		eau[i] += minf(q, manque)
 		octets[i * 2 + 1] = int(eau[i] * 255.0)
-		change = true
+		@warning_ignore("integer_division")
+		change[i / (Globe.N * Globe.N)] = true
 		_actives[i % PARTS][i] = true
 	return manque <= q
 
@@ -192,7 +193,8 @@ func _pousser(part: int, dt: float) -> void:
 		var o := int(apres * 255.0)
 		if octets[i * 2] != o:
 			octets[i * 2] = o
-			change = true
+			@warning_ignore("integer_division")
+			change[i / (Globe.N * Globe.N)] = true
 		octets[i * 2 + 1] = int(eau[i] * 255.0)
 	for i in finies:
 		groupe.erase(i)
@@ -252,7 +254,7 @@ func charger(d: Dictionary) -> float:
 	_zones.clear()
 	for a in arroseurs:
 		_zones.append(_zone(a))
-	change = true
+	change.fill(true)
 	return rattraper(Time.get_unix_time_from_system() - float(d.heure))
 
 ## Fait passer d'un coup un long moment (jeu fermé ou onglet caché) ; renvoie la sève gagnée.

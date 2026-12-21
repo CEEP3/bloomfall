@@ -2,7 +2,8 @@
 class_name Planete
 extends Node3D
 
-const MAILLES := 96                  # quadrillage 3D de chaque face
+const MAILLES := 96                  # quadrillage 3D de chaque face…
+const TUILES := 4                    # … découpé en 4 x 4 tuiles, pour ne dessiner que celles qu'on voit
 const CARRE := 8                     # l'herbe est posée par carrés de 8 x 8 cases, gardés en mémoire
 const BRINS := 9
 const FLEURS_PAR_CARRE := 9
@@ -13,14 +14,15 @@ const FLEURS := [Color(0.98, 0.85, 0.35), Color(0.95, 0.55, 0.62), Color(0.93, 0
 var eco: Economie
 var vue_herbe := 42.0
 var reactif := false                 # Pousse arrose : le sol mouillé doit se voir aussitôt
-var _image: Image
+var _tuiles: Array = []               # [direction, nœud] : morceaux de sol et groupes de rochers
+var densite := 1.0                   # part des brins d'herbe affichés
 var _sols: Array[ShaderMaterial] = []
-var _vie: ImageTexture
+var _vies: Array[ImageTexture] = []  # une par face
 var _grain: ImageTexture
 var _brin: Mesh
 var _fleur: Mesh
-var _mat_herbe: ShaderMaterial
-var _mat_fleur: ShaderMaterial
+var _mats_herbe: Array[ShaderMaterial] = []
+var _mats_fleur: Array[ShaderMaterial] = []
 var _carres := {}                    # numéro du carré : ses deux nœuds
 var _voulus: Array = []              # carrés visibles, du plus proche au plus lointain
 var _centre := Vector3.ZERO
@@ -28,8 +30,8 @@ var _attente := 0.0
 
 func preparer(e: Economie) -> void:
 	eco = e
-	_image = Image.create_from_data(Globe.N, Globe.N * 6, false, Image.FORMAT_RG8, eco.octets)
-	_vie = ImageTexture.create_from_image(_image)
+	for f in 6:
+		_vies.append(ImageTexture.create_from_image(_image(f)))
 	var b := FastNoiseLite.new()
 	b.seed = 12
 	b.frequency = 0.05
@@ -42,11 +44,14 @@ func preparer(e: Economie) -> void:
 	_faire_herbe()
 	_faire_rochers()
 
+func _image(f: int) -> Image:
+	var k := Globe.N * Globe.N * 2
+	return Image.create_from_data(Globe.N, Globe.N, false, Image.FORMAT_RG8, eco.octets.slice(f * k, (f + 1) * k))
+
 func _faire_face(f: int) -> void:
 	var pts := PackedVector3Array()
 	var normales := PackedVector3Array()
 	var uvs := PackedVector2Array()
-	var idx := PackedInt32Array()
 	var e := 0.006
 	for y in MAILLES + 1:
 		for x in MAILLES + 1:
@@ -62,32 +67,43 @@ func _faire_face(f: int) -> void:
 	var l := MAILLES + 1
 	# Godot affiche les triangles qui tournent dans le sens des aiguilles d'une montre.
 	var envers := (pts[1] - pts[0]).cross(pts[l] - pts[0]).dot(pts[0]) > 0.0
-	for y in MAILLES:
-		for x in MAILLES:
-			var a := y * l + x
-			if envers:
-				idx.append_array([a, a + l, a + 1, a + 1, a + l, a + l + 1])
-			else:
-				idx.append_array([a, a + 1, a + l, a + 1, a + l + 1, a + l])
-	var t := []
-	t.resize(Mesh.ARRAY_MAX)
-	t[Mesh.ARRAY_VERTEX] = pts
-	t[Mesh.ARRAY_NORMAL] = normales
-	t[Mesh.ARRAY_TEX_UV] = uvs
-	t[Mesh.ARRAY_INDEX] = idx
-	var maille := ArrayMesh.new()
-	maille.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, t)
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://shaders/sol.gdshader")
-	m.set_shader_parameter("vie", _vie)
+	m.set_shader_parameter("vie", _vies[f])
 	m.set_shader_parameter("grain", _grain)
-	m.set_shader_parameter("face", float(f))
 	_sols.append(m)
-	maille.surface_set_material(0, m)
-	var n := MeshInstance3D.new()
-	n.mesh = maille
-	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(n)
+	@warning_ignore("integer_division")
+	var c := MAILLES / TUILES
+	for ty in TUILES:
+		for tx in TUILES:
+			var tp := PackedVector3Array()
+			var tn := PackedVector3Array()
+			var tu := PackedVector2Array()
+			var idx := PackedInt32Array()
+			for y in c + 1:
+				for x in c + 1:
+					var k := (ty * c + y) * l + tx * c + x
+					tp.append(pts[k])
+					tn.append(normales[k])
+					tu.append(uvs[k])
+					if x < c and y < c:
+						var a := y * (c + 1) + x
+						var b := a + c + 1
+						idx.append_array([a, b, a + 1, a + 1, b, b + 1] if envers else [a, a + 1, b, a + 1, b + 1, b])
+			var t := []
+			t.resize(Mesh.ARRAY_MAX)
+			t[Mesh.ARRAY_VERTEX] = tp
+			t[Mesh.ARRAY_NORMAL] = tn
+			t[Mesh.ARRAY_TEX_UV] = tu
+			t[Mesh.ARRAY_INDEX] = idx
+			var maille := ArrayMesh.new()
+			maille.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, t)
+			maille.surface_set_material(0, m)
+			var n := MeshInstance3D.new()
+			n.mesh = maille
+			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			add_child(n)
+			_tuiles.append([Globe.direction(f, (tx + 0.5) / TUILES * 2.0 - 1.0, (ty + 0.5) / TUILES * 2.0 - 1.0), n])
 
 func _faire_herbe() -> void:
 	var s := SurfaceTool.new()
@@ -105,42 +121,55 @@ func _faire_herbe() -> void:
 			f.set_normal(Vector3.UP)
 			f.add_vertex(v)
 	_fleur = f.commit()
-	_mat_herbe = _matiere(0.45)
-	_mat_fleur = _matiere(0.97)
+	for f_ in _vies.size():
+		_mats_herbe.append(_matiere(f_, 0.45))
+		_mats_fleur.append(_matiere(f_, 0.97))
 
-func _matiere(seuil: float) -> ShaderMaterial:
+func _matiere(face: int, seuil: float) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://shaders/herbe.gdshader")
-	m.set_shader_parameter("vie", _vie)
+	m.set_shader_parameter("vie", _vies[face])
 	m.set_shader_parameter("seuil", seuil)
 	return m
 
+## Les rochers sont groupés par région : seules les régions en vue sont dessinées.
 func _faire_rochers() -> void:
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
 	var r := SphereMesh.new()
 	r.radius = 1.0
 	r.height = 1.5
 	r.radial_segments = 6
-	r.rings = 3
+	r.rings = 2
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(0.36, 0.35, 0.37)
 	mat.roughness = 1.0
+	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	r.material = mat
-	mm.mesh = r
-	mm.instance_count = 2600
+	var regions := {}
 	var alea := RandomNumberGenerator.new()
 	alea.seed = 77
-	for i in mm.instance_count:
+	for i in 2600:
 		var d := Vector3(alea.randfn(), alea.randfn(), alea.randfn()).normalized()
 		var t := pow(alea.randf(), 3.0) * 2.2 + 0.25
 		if Globe.distance(d, Economie.BASE) < 12.0:
 			t = 0.2
 		var b := repere(d, alea.randf() * TAU).scaled_local(Vector3(t, t * alea.randf_range(0.6, 1.2), t * alea.randf_range(0.7, 1.1)))
-		mm.set_instance_transform(i, Transform3D(b, Globe.point(d)))
-	var n := MultiMeshInstance3D.new()
-	n.multimesh = mm
-	add_child(n)
+		var k := Globe.case_de(d)
+		@warning_ignore("integer_division")
+		var region := Vector3i(k / (Globe.N * Globe.N), (k % Globe.N) * TUILES / Globe.N, (k / Globe.N % Globe.N) * TUILES / Globe.N)
+		if not regions.has(region):
+			regions[region] = []
+		regions[region].append(Transform3D(b, Globe.point(d)))
+	for v in regions:
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = r
+		mm.instance_count = regions[v].size()
+		for i in mm.instance_count:
+			mm.set_instance_transform(i, regions[v][i])
+		var n := MultiMeshInstance3D.new()
+		n.multimesh = mm
+		add_child(n)
+		_tuiles.append([Globe.direction(v.x, (v.y + 0.5) / TUILES * 2.0 - 1.0, (v.z + 0.5) / TUILES * 2.0 - 1.0), n])
 
 ## Un repère debout sur le sol au point d, tourné de `angle`.
 static func repere(d: Vector3, angle := 0.0) -> Basis:
@@ -150,20 +179,26 @@ static func repere(d: Vector3, angle := 0.0) -> Basis:
 ## Appelé à chaque image : au plus un carré d'herbe préparé à la fois, pour ne jamais bloquer le jeu.
 func actualiser(ici: Vector3, pres: bool, dt: float) -> void:
 	_attente += dt
-	if _attente > (0.12 if reactif else 0.4) and eco.change:
+	if _attente > (0.12 if reactif else 0.4):
 		_attente = 0.0
-		eco.change = false
-		_image.set_data(Globe.N, Globe.N * 6, false, Image.FORMAT_RG8, eco.octets)
-		_vie.update(_image)
+		for f in 6:
+			if eco.change[f]:
+				eco.change[f] = false
+				_vies[f].update(_image(f))
+				break                        # une face à la fois
 	if not pres:
 		if _centre != Vector3.ZERO:
 			_centre = Vector3.ZERO
 			for c in _carres.values():
 				c.visible = false
+			for t in _tuiles:
+				t[1].visible = true
 		return
 	if _centre == Vector3.ZERO or Globe.distance(ici, _centre) > 4.0:
 		_centre = ici
 		_choisir_carres()
+		for t in _tuiles:                    # au-delà de l'horizon, rien n'est visible
+			t[1].visible = ici.dot(t[0]) > 0.62
 	for k in _voulus:
 		if not _carres.has(k):
 			var c := _planter(k)
@@ -228,25 +263,29 @@ func _planter(k: int) -> Node3D:
 			var b := t.cross(d)
 			var p := Globe.point(d) - origine
 			@warning_ignore("integer_division")
-			var u := Vector2(i % Globe.N, i / Globe.N)
+			var u := Vector2(i % Globe.N, i / Globe.N % Globe.N)
 			for q in BRINS:
 				var a := fposmod(sin(float(i % 9973 * 7 + q) * 12.9898) * 43758.5453, 1.0)
 				var c := fposmod(sin(float(i % 9973 * 7 + q) * 78.233) * 24634.6345, 1.0)
 				var ax := t * cos(a * TAU) + b * sin(a * TAU)
 				var az := ax.cross(d)
 				var o := p + t * (a - 0.5) * 2.0 + b * (c - 0.5) * 2.0
-				_ecrire(brins, n, ax * (0.8 + a * 0.6), d * (0.6 + 0.8 * c), az, o, _teintes[q % 3], u, c)
-				n += 1
+				_ecrire(brins, q * CARRE * CARRE + n, ax * (0.8 + a * 0.6), d * (0.6 + 0.8 * c), az, o, _teintes[q % 3], u, c)
 				if q == 0 and c > 0.86 and nf < FLEURS_PAR_CARRE:
 					var g := 1.0 + a * 0.5
 					_ecrire(fleurs, nf, ax * g, d * g, az * g, o, _teintes[3 + int(a * 3.99)], u, c)
 					nf += 1
+			n += 1
 	var carre := Node3D.new()
 	carre.position = origine
-	carre.add_child(_multi(_brin, _mat_herbe, brins, nb))
+	@warning_ignore("integer_division")
+	var face := k / (Globe.N * Globe.N)
+	var herbe := _multi(_brin, _mats_herbe[face] if face < _mats_herbe.size() else null, brins, nb)
+	herbe.multimesh.visible_instance_count = int(nb * densite)
+	carre.add_child(herbe)
 	if nf > 0:
 		fleurs.resize(nf * 20)
-		carre.add_child(_multi(_fleur, _mat_fleur, fleurs, nf))
+		carre.add_child(_multi(_fleur, _mats_fleur[face] if face < _mats_fleur.size() else null, fleurs, nf))
 	return carre
 
 static var _teintes := _lineaires()
@@ -275,6 +314,15 @@ func _multi(maille: Mesh, m: Material, donnees: PackedFloat32Array, nombre: int)
 	n.material_override = m
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return n
+
+## Change la quantité d'herbe : distance et part des brins.
+func regler_herbe(vue: float, part: float) -> void:
+	vue_herbe = vue
+	densite = part
+	for c in _carres.values():
+		c.get_child(0).multimesh.visible_instance_count = int(CARRE * CARRE * BRINS * part)
+	if _centre != Vector3.ZERO:
+		_choisir_carres()
 
 ## Pour tests/perf.gd : le coût d'un carré d'herbe.
 func mesurer_herbe() -> void:

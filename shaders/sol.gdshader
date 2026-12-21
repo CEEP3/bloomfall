@@ -1,9 +1,8 @@
-// Le sol d'une face du globe. `vie` : une image de 256 x (6 x 256), une case = un point, les 6 faces empilées.
+// Le sol d'une face du globe. `vie` : une image de 256 x 256, une case = un point (rouge : vie, vert : eau).
 shader_type spatial;
-render_mode specular_disabled;
+render_mode specular_disabled, diffuse_lambert;
 uniform sampler2D vie : filter_linear, repeat_disable;
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;     // bruit précalculé : bien moins cher
-uniform float face = 0.0;
 uniform vec3 pousse = vec3(0.0);        // où est Pousse
 uniform float rayon = 0.0;              // le cercle dessiné au sol (0 = aucun)
 uniform vec3 couleur_cercle : source_color = vec3(0.55, 0.85, 1.0);
@@ -22,7 +21,7 @@ void fragment() {
 	float moyen = texture(grain, UV * 13.0).r;
 	float fin = texture(grain, UV * 61.0).r;
 	vec2 uv = clamp(UV, vec2(0.5 / 256.0), vec2(1.0 - 0.5 / 256.0));
-	vec2 ve = texture(vie, vec2(uv.x, (uv.y + face) / 6.0)).rg;
+	vec2 ve = texture(vie, uv).rg;
 	float v = ve.r;
 	float mouille = smoothstep(0.02, 0.45, ve.g + (fin - 0.5) * 0.12 * step(0.01, ve.g));
 	// Le bruit casse le bord des cases : la verdure avance en taches naturelles.
