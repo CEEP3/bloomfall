@@ -39,6 +39,7 @@ var qualite := 2
 var qualite_auto := true
 var temps_images := 0.0
 var nb_images := 0
+var soleil_sans_ombre := 2.5
 var carte := ""                       # la carte graphique utilisée
 var lbl_carte: Label
 
@@ -155,7 +156,12 @@ func _capturer() -> void:
 	if args.size() > 3:
 		ici = Globe.avancer(Economie.BASE, Vector3(0.3, 0, 1).normalized(), 7.0)
 		avant = Vector3.FORWARD
-		if args[3] == "arrose":
+		if args[3].begins_with("qualite"):    # qualite0:1.4 = niveau 0, soleil x 1.4 (pour régler la lumière)
+			qualite = int(args[3].substr(7, 1))
+			if args[3].contains(":"):
+				soleil_sans_ombre = float(args[3].get_slice(":", 1))
+			_appliquer_qualite()
+		elif args[3] == "arrose":
 			ici = Globe.avancer(Economie.BASE, Vector3(1, 0, 0.05).normalized(), 130.0)
 			for k in 60:
 				ici = Globe.avancer(ici, Vector3(0.9, 0, -0.5), 0.2)
@@ -175,6 +181,11 @@ func _capturer() -> void:
 		await _banc()
 		get_tree().quit()
 		return
+	var petit := get_viewport().get_texture().get_image()
+	var somme := Color(0, 0, 0)
+	for k in 2000:
+		somme += petit.get_pixel(60 + (k * 37) % 800, 250 + (k * 53) % 380)
+	print("COULEUR MOYENNE ", somme / 2000.0)
 	get_viewport().get_texture().get_image().save_png(args[1] if args.size() > 1 else "user://capture.png")
 	get_tree().quit()
 
@@ -704,7 +715,7 @@ func _rafraichir_ui() -> void:
 		l.text = texte
 	var part := eco.reserve / eco.capacite()
 	btn_qualite.text = "Graphismes : %s%s  ·  %d images/s" % ["auto, " if qualite_auto else "", NOMS_QUALITE[qualite], Engine.get_frames_per_second()]
-	lbl_carte.text = "Calculs : %.0f ms  ·  3D en %d x %d\nCarte : %s" % [Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
+	lbl_carte.text = "Image : %.0f ms  ·  3D en %d x %d\nCarte : %s" % [Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
 		int(get_window().size.x * get_viewport().scaling_3d_scale), int(get_window().size.y * get_viewport().scaling_3d_scale), carte]
 	var libre: bool = not (tablette.visible or qg.visible or espace)
 	bloc_eau.visible = libre and part < 0.995
@@ -888,6 +899,8 @@ func _placer_camera(dt: float) -> void:
 	soleil.look_at_from_position(Vector3.ZERO, -lumiere, haut)
 	soleil.directional_shadow_max_distance = clampf(zoom * 2.2, 40.0, 110.0)
 	soleil.shadow_enabled = zoom < 220.0 and qualite > 0
+	# Sans ombres, le moteur additionne la lumière autrement et l'image serait plus sombre : on compense.
+	soleil.light_energy = 0.85 * (1.0 if soleil.shadow_enabled else (1.5 if zoom > 220.0 else soleil_sans_ombre))
 	var v := clampf(eco.planete_vivante() * 3.0, 0.0, 1.0)
 	var ciel := Color(0.55, 0.53, 0.52).lerp(Color(0.5, 0.74, 0.95), v)
 	env.background_color = ciel.lerp(Color(0.015, 0.02, 0.045), smoothstep(90.0, 420.0, zoom))
