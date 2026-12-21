@@ -9,6 +9,8 @@ const CASES := 6 * N * N
 const RELIEF := 5.0
 const PAS_CASE := 1.05               # plus petit que la plus petite case, pour n'en oublier aucune
 
+const CENTRE := Vector3(0, 0.99920011, 0.03998933)     # la place, 12 m devant le QG
+
 static var _bruit: FastNoiseLite
 
 static func hauteur(d: Vector3) -> float:
@@ -17,7 +19,11 @@ static func hauteur(d: Vector3) -> float:
 		_bruit.seed = 2026
 		_bruit.frequency = 0.011
 		_bruit.fractal_octaves = 2
-	return _bruit.get_noise_3dv(d * RAYON) * RELIEF
+	var h := _bruit.get_noise_3dv(d * RAYON) * RELIEF
+	var c := d.dot(CENTRE)
+	if c > 0.9918:                       # le campement est bâti sur du plat, à moins de 25 m de la place
+		h = lerpf(_bruit.get_noise_3dv(Vector3.UP * RAYON) * RELIEF, h, smoothstep(22.0, 38.0, acos(minf(c, 1.0)) * RAYON))
+	return h
 
 static func point(d: Vector3) -> Vector3:
 	return d * (RAYON + hauteur(d))

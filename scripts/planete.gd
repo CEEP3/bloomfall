@@ -436,7 +436,7 @@ func _faire_rochers() -> void:
 	regions = {}
 	for i in 700:
 		var d := Vector3(alea.randfn(), alea.randfn(), alea.randfn()).normalized()
-		if Globe.distance(d, Economie.BASE) > 15.0 and Globe.distance(d, Economie.lieu_garage()) > 9.0 and Globe.distance(d, Arche.lieu()) > 9.0:
+		if Globe.distance(d, Economie.BASE) > 15.0 and not Economie.au_centre(d, 3.0):
 			var t := alea.randf_range(0.45, 1.05)
 			_ranger(regions, d, repere(d, alea.randf() * TAU).rotated(Globe.tangente(d), alea.randf_range(-0.12, 0.12)).scaled_local(Vector3.ONE * t), 0.1)
 	_semer_regions(regions, ["mort_a", "mort_b"], "", 2)

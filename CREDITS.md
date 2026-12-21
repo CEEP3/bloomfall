@@ -16,3 +16,6 @@ sans obligation de citer l'auteur). Nous les citons quand même, avec nos remerc
 | [ambientCG](https://ambientcg.com) | Ground067, Rock030 | grain et relief du sol | CC0 |
 
 Moteur : [Godot Engine](https://godotengine.org) (licence MIT).
+
+## Police
+- **Fredoka**, de The Fredoka Project Authors, licence SIL Open Font License 1.1 (`polices/OFL-Fredoka.txt`), Google Fonts.

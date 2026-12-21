@@ -188,6 +188,9 @@ func _verifier_histoire(eco: Economie) -> void:
 	copie = Economie.new()
 	copie.charger(eco.sauver(Economie.BASE))
 	print("%s fin rechargée : %d rochers debout, %d villages" % ["OK" if copie.histoire.fini and copie.casses.count(0) == eco.casses.count(0) and copie.planete_vivante() > 0.98 else "ÉCHEC", copie.casses.count(0), copie.villages.size()])
+	for n in 45 * 90:
+		copie._finir_les_rochers()
+	print("%s derniers rochers : planète %.3f %%, %d debout" % ["OK" if copie.planete_vivante() == 1.0 and copie.rochers_restants() == 0 else "ÉCHEC", copie.planete_vivante() * 100.0, copie.rochers_restants()])
 	eco.villages[0].habitants -= 60
 
 func _spirale(ecart: float, angle: float) -> Vector3:

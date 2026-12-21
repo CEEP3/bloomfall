@@ -1,6 +1,13 @@
 # Journal des versions
 
 ## Lot 1 (en cours)
+- **Nouvel accueil** : Pousse assis au soleil couchant sur ta propre planète, le nom du jeu redessiné, un menu discret.
+  Tout le jeu a maintenant une police plus ronde.
+- **Un centre pour le campement** : le QG, le garage et l'Arche se font face autour d'une petite place ronde, avec un arbre,
+  des bancs et des lampes. Une place est gardée au sud. Dans une partie déjà commencée, ce qui gênait est déplacé ou remboursé.
+- Corrigé : après la fin, la planète restait bloquée vers 99,78 %, parce que l'herbe manquait sous les gros rochers. La flèche
+  les montre, l'herbe revient dès qu'ils sont cassés, et les colons en cassent aussi jusqu'à 100 %.
+- Corrigé : la capsule était déjà posée sur la planète pendant l'ouverture.
 - **Page d'accueil et cinématique d'ouverture** (étape 9) : ta planète vue de l'espace, avec Continuer, Nouvelle partie,
   Réglages et Crédits. Une nouvelle partie met l'ancienne de côté, et on peut la retrouver. L'ouverture dure une minute (Échap
   pour passer) : le Semeur, le grand vaisseau des colons, la planète couverte de cendre, la capsule en feu, et Pousse.

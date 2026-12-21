@@ -3,6 +3,7 @@
 extends Node3D
 
 const CHEMIN := "user://sauvegarde2.dat"
+const CHEMIN_EQUIPE := "user://sauvegarde2.equipe.dat"
 const DE_COTE := "user://sauvegarde2.cote.dat"      # la partie d'avant, gardée quand on en commence une autre
 static var depart := ""                 # après un rechargement : "neuve" (l'ouverture) ou "reprendre"
 const ZOOM_MIN := 9.0
@@ -23,6 +24,7 @@ var btn_foret: Button
 var arche: Control
 var btn_arche: Button
 var boutons_especes: Array[Button] = []
+var place := MeshInstance3D.new()     # la place ronde, au milieu du campement
 var labo := MeshInstance3D.new()      # l'Arche, ou sa dalle en attendant
 var faune := Faune.new()
 var ambres := MultiMeshInstance3D.new()
@@ -49,9 +51,12 @@ var recit := Recit.new()             # la caméra et les sous-titres des scènes
 var scenes := Scenes.new()
 var semeur := Semeur.new()
 var accueil := Accueil.new()
+var equipage := Equipage.new()
 var attente := 0.0                    # temps passé à l'accueil : la planète le rattrape quand on continue
 var retour := ""                      # ce que la planète a produit pendant l'absence, à dire en entrant
 var allure_forcee := 0.0
+var soir_force := -1.0                # l'accueil choisit son heure et son soleil
+var lumiere_forcee := Vector3.ZERO
 var pied_force := Vector3.ZERO        # pendant une scène, Pousse se tient exactement là
 var vestige := -1                    # le vestige à portée
 var nom_piste := ""
@@ -183,7 +188,8 @@ func _ready() -> void:
 	mat_ciel.set_shader_parameter("grain", planete._grain)
 	atelier = _atelier()
 	_poser(batisse_qg, Economie.BASE, -PI / 2.0)
-	_poser(labo, Arche.lieu(), 0.9)
+	_poser(labo, Arche.lieu(), 0.0)
+	_poser(place, Economie.place(), -PI / 2.0)
 	add_child(faune)
 	faune.preparer(eco, planete)
 	_faire_echantillons()
@@ -199,22 +205,17 @@ func _ready() -> void:
 	anciens.bruit = func(k: int):
 		sons.jouer("casse", -9.0)
 		_message("%s sort de la cendre. Approche-toi : quelque chose brille à l'intérieur." % Histoire.NOMS[k] if k != Histoire.GARDIEN else "Le Gardien se dégage de la cendre. Il serre quelque chose dans ses mains…", 8.0)
-	_poser(batiment, Economie.lieu_garage(), 2.2)
+	_poser(batiment, Economie.lieu_garage(), PI)
 	add_child(monture)
 	_monter()
-	_poser(vitrine, Economie.lieu_garage(), 2.2)
+	_poser(vitrine, Economie.lieu_garage(), PI)
 	_grandir()
 	add_child(interieur)
 	interieur.preparer(planete)
 	add_child(hangar)
 	hangar.preparer(planete)
 	_poser(atelier, Globe.avancer(Economie.BASE, Vector3(-0.9, 0, -0.5).normalized(), 10.0), 0.9)
-	for p in eco.puits:
-		_poser(_puits(), p)
-	for a in eco.arroseurs:
-		_poser(_arroseur(), a)
-	for b in eco.balises:
-		_poser(_balise(), b)
+	_montrer_constructions()
 	for c in eco.colonies:
 		_poser(_colonie(), c)
 	planete.colonies_posees = eco.colonies.size()
@@ -276,6 +277,7 @@ func _retour_accueil() -> void:
 
 func _choix_accueil(quoi: String) -> void:
 	accueil.visible = false
+	scenes.quitter_accueil()
 	match quoi:
 		"continuer":
 			semeur.visible = false
@@ -460,6 +462,18 @@ func _capturer() -> void:
 			_grandir()
 			ici = Globe.avancer(Economie.BASE, Vector3(-0.4, 0, 1).normalized(), 18.0)
 			inclinaison = 60.0
+		elif args[3].begins_with("centre"):      # le campement au complet
+			eco.modules = 5
+			eco.garage = true
+			eco.achetes = 9
+			eco.arche.construite = true
+			for k in 5:
+				eco.arche.etats[k].etat = Arche.LIBRE
+			eco.plantes = eco.plantes.filter(func(p): return not Economie.au_centre(p.d, 0.5))
+			eco.plantes_changees = true
+			_grandir()
+			ici = Globe.avancer(Economie.BASE, Vector3.BACK, 16.0)
+			inclinaison = float(args[3].substr(6)) if args[3].length() > 6 else 50.0
 		elif args[3] == "essai":             # le parcours complet : garage, dix véhicules, QG, retour
 			ici = Globe.avancer(Economie.lieu_garage(), Vector3(0.3, 0, 1), 5.0)
 			eco.garage = false
@@ -1050,6 +1064,7 @@ func _grandir() -> void:
 	batisse_qg.mesh = Nature.construction("qg%d" % clampi(eco.modules, 0, 5), 0)
 	labo.mesh = Nature.construction("arche%d" % eco.arche.palier(), 0)
 	batiment.mesh = Nature.construction("garage%d" % garage_, 0)
+	place.mesh = Nature.construction("place%d" % (1 if eco.garage and eco.arche.construite else 0), 0)
 	for n in vitrine.get_children():
 		n.queue_free()
 	var libres := range(mini(eco.achetes, 9)).filter(func(k): return k != eco.vehicule and k != eco.gare)
@@ -1076,6 +1091,15 @@ func _colonie() -> Node3D:
 	var n := Vaisseau.new()
 	n.pose()
 	return n
+
+## Pose les modèles des puits, arroseurs et balises qui ne sont pas encore dans le monde.
+var _poses := {"puits": 0, "arroseurs": 0, "balises": 0}
+func _montrer_constructions() -> void:
+	for quoi in _poses:
+		var liste: Array[Vector3] = eco.get(quoi)
+		while _poses[quoi] < liste.size():
+			_poser(_puits() if quoi == "puits" else (_arroseur() if quoi == "arroseurs" else _balise()), liste[_poses[quoi]])
+			_poses[quoi] += 1
 
 ## Une capsule du Semeur descend, ralentie par ses moteurs ; les colons sortent une fois la rampe ouverte.
 func _atterrir(k: int) -> void:
@@ -1145,13 +1169,17 @@ func _travailler(dt: float) -> void:
 	sons.jouer("decouverte")
 	match r.quoi:
 		"source":
-			_poser(_puits(), d)
+			_montrer_constructions()
 			_message("Une source était coincée sous le rocher ! Tu peux y remplir ton réservoir.", 7.0)
 		"seve": _message("Une poche de sève ancienne : + %s de sève !" % _nombre(r.gain), 7.0)
 		"graine": _message("Une graine dormait là depuis très longtemps… Elle germe : %s ! Qui l'avait plantée ?" % r.nom.to_lower(), 9.0)
 
 ## Chaque obstacle s'explique la première fois qu'on le rencontre.
 func _rencontres() -> void:
+	if eco.rochers_changes:
+		eco.rochers_changes = false
+		planete.montrer_rochers()
+		_montrer_constructions()
 	if not eco.nouvelles.is_empty() and not demo:
 		_message(eco.nouvelles[-1], 7.0)
 		sons.jouer("colons", -6.0)
@@ -2295,17 +2323,12 @@ func _ou_planter() -> Vector3:
 	return Globe.avancer(ici, regard, 1.5 + Economie.PLANTES[2].ecart * 0.5)
 
 func _acheter(id: String) -> void:
-	if (id == "puits" or id == "arroseur") and Globe.distance(ici, Economie.BASE) < 7.0:
-		_message("Trop près de la capsule : éloigne-toi un peu avant de construire.", 4.0)
+	if id in Economie.SUR_PLACE and (Globe.distance(ici, Economie.BASE) < 7.0 or Economie.au_centre(ici, 0.5)):
+		_message("Trop près du campement : éloigne-toi un peu avant de construire.", 4.0)
 		return
 	if eco.acheter(id, ici):
 		sons.jouer("achat")
-		if id == "puits":
-			_poser(_puits(), ici)
-		elif id == "balise":
-			_poser(_balise(), ici)
-		elif id == "arroseur":
-			_poser(_arroseur(), ici)
+		_montrer_constructions()
 		temps_ui = 1.0
 
 func _message(t: String, duree := 6.0) -> void:
@@ -2643,6 +2666,9 @@ func _process(dt: float) -> void:
 			neuf = Globe.avancer(Economie.BASE, neuf - Economie.BASE * neuf.dot(Economie.BASE), 2.9)
 		if rocher >= 0 and Globe.distance(neuf, eco.rochers[rocher]) < 3.4:
 			neuf = Globe.avancer(eco.rochers[rocher], neuf - eco.rochers[rocher] * neuf.dot(eco.rochers[rocher]), 3.4)
+		for o in [[Economie.place(), 1.7, true], [Economie.lieu_garage(), 4.4, eco.garage], [Arche.lieu(), 4.6, eco.arche.construite]]:
+			if o[2] and neuf.dot(o[0]) > 0.9998 and Globe.distance(neuf, o[0]) < o[1]:
+				neuf = Globe.avancer(o[0], neuf - o[0] * neuf.dot(o[0]), o[1])
 		var mur := anciens.obstacle(neuf)
 		if not mur.is_empty():
 			neuf = Globe.avancer(mur[0], neuf - mur[0] * neuf.dot(mur[0]), mur[1])
@@ -2743,6 +2769,8 @@ func _placer_pousse(marche: bool, dt: float) -> void:
 
 ## 0 = plein jour, 1 = le soir. Vu de haut ou de l'espace, il fait toujours jour.
 func _soir(dt: float) -> float:
+	if soir_force >= 0.0:
+		return soir_force
 	heure = fmod(heure + dt, JOURNEE)
 	if not soirees:
 		return 0.0
@@ -2793,6 +2821,8 @@ func _placer_camera(dt: float) -> void:
 	if espace or (recit.actif and zoom > 200.0):
 		lumiere = (camera.basis.z + camera.basis.x * 0.75 + camera.basis.y * 0.35).normalized()
 		haut = camera.basis.y
+	if lumiere_forcee != Vector3.ZERO:
+		lumiere = lumiere_forcee
 	soleil.look_at_from_position(Vector3.ZERO, -lumiere, haut)
 	soleil.directional_shadow_max_distance = clampf(zoom * 2.2, 40.0, 110.0)
 	if recit.actif:

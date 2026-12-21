@@ -137,6 +137,8 @@ var _prod_plantes := 0.0
 var _recherches := 0
 var _pas_nature := 0
 var _pause_colons := 0
+var _pause_rochers := 0
+var rochers_changes := false              # les colons en ont cassé un : la planète doit le montrer
 
 func _init() -> void:
 	vie.resize(Globe.CASES)
@@ -147,6 +149,7 @@ func _init() -> void:
 	for k in PARTS:
 		_actives.append({})
 	_preparer_terrain()
+	_degager_le_centre()
 	arche.preparer(self)
 	histoire.preparer(self)
 
@@ -165,8 +168,31 @@ func devant() -> float: return rayon_arrosoir() + (0.9 if vehicule < 0 else VEHI
 func _atout(quoi: String) -> float: return 1.0 if vehicule < 0 else VEHICULES[vehicule][quoi]
 func _sait(quoi: String) -> bool: return vehicule >= 0 and VEHICULES[vehicule].has(quoi)
 
-static func lieu_garage() -> Vector3:
-	return Globe.avancer(BASE, Vector3(0.8, 0, -0.6), 17.0)
+## Le centre du campement : une petite place ronde. Le QG au nord, le garage à l'est, l'Arche à l'ouest, et une place
+## gardée au sud. Toutes les façades se regardent.
+static func place() -> Vector3: return Globe.avancer(BASE, Vector3.BACK, 12.0)
+static func lieu_garage() -> Vector3: return Globe.avancer(place(), Vector3.RIGHT, 9.6)
+static func lieu_salle() -> Vector3: return Globe.avancer(BASE, Vector3.BACK, 22.4)
+
+## d est-il sur la place, ou à moins de `large` mètres d'un de ses bâtiments ?
+static func au_centre(d: Vector3, large: float) -> bool:
+	return Globe.distance(d, place()) < 6.0 + large or Globe.distance(d, lieu_garage()) < 6.0 + large or Globe.distance(d, Arche.lieu()) < 6.0 + large or Globe.distance(d, lieu_salle()) < 6.0 + large
+
+func _degager_le_centre() -> void:
+	nettoyer(place(), 6.0)
+	nettoyer(lieu_garage(), 5.0)
+	nettoyer(Arche.lieu(), 5.6)
+
+## Les parties commencées quand les bâtiments étaient éparpillés : on libère la place.
+func _faire_le_centre() -> void:
+	for p in plantes.filter(func(x): return au_centre(x.d, 0.5)):
+		seve += PLANTES[p.e].cout
+		plantes.erase(p)
+	for liste: Array[Vector3] in [puits, arroseurs, balises]:
+		for k in liste.size():
+			if au_centre(liste[k], 0.5):
+				var vers := liste[k] - place() * liste[k].dot(place())
+				liste[k] = Globe.avancer(place(), vers if vers.length() > 0.0001 else Vector3(1, 0, 1), 18.5)
 
 func ameliorer_qg() -> bool:
 	if modules >= MODULES.size() or seve < MODULES[modules].cout:
@@ -322,6 +348,8 @@ func casser(k: int) -> Dictionary:
 	casses[k] = 1
 	_changer_bloc(bloc_de(Globe.case_de(d)), 0)
 	_revoir_zones(d)
+	if histoire.fini:                    # tout est déjà vert autour : l'herbe reprend sa place tout de suite
+		_combler(bloc_de(Globe.case_de(d)))
 	match k % 3:
 		0:
 			puits.append(d)
@@ -337,6 +365,46 @@ func casser(k: int) -> Dictionary:
 	plantes.append({"e": e, "d": d, "age": 0.0, "cadeau": true})
 	plantes_changees = true
 	return {"quoi": "graine", "nom": PLANTES[e].nom}
+
+## Les seize cases d'un bloc.
+static func _cases_du_bloc(b: int) -> Array[int]:
+	var res: Array[int] = []
+	for j in 16:
+		@warning_ignore("integer_division")
+		res.append(((b >> 6) << 10) | ((j / 4) << 8) | ((b & 63) << 2) | (j % 4))
+	return res
+
+func _combler(b: int) -> void:
+	for i in _cases_du_bloc(b):
+		_somme_vie += 1.0 - vie[i]
+		_somme_prod += 1.0 - maxf(0.0, vie[i] * 2.0 - 1.0)
+		vie[i] = 1.0
+		eau[i] = 0.0
+		octets[i * 2] = 255
+		octets[i * 2 + 1] = 0
+		@warning_ignore("integer_division")
+		change[i / (Globe.N * Globe.N)] = true
+	if rochers_restants() == 0:
+		_somme_vie = Globe.CASES             # plus une seule case de cendre
+		_somme_prod = Globe.CASES
+
+func rochers_restants() -> int: return casses.count(0)
+
+## Après l'Arbre-Monde, les derniers rochers sont le seul endroit sans herbe : les colons s'y mettent aussi.
+func _finir_les_rochers() -> void:
+	var reste := rochers_restants()
+	if not histoire.fini or villages.is_empty() or reste == 0:
+		return
+	_pause_rochers += 1
+	if _pause_rochers % 45 != 0:
+		return
+	var k := casses.rfind(0)             # Pousse prend les plus proches, eux les plus lointains
+	casser(k)
+	rochers_changes = true
+	if reste == 1:
+		nouvelles.append("Le dernier rocher a cédé. Il ne reste plus un seul grain de cendre : la planète est verte à 100 % !")
+	elif reste % 10 == 1:
+		nouvelles.append("Les villages cassent les derniers gros rochers, là où l'herbe manque encore : plus que %d." % (reste - 1))
 
 ## Près de l'eau, l'herbe gagne un peu de terrain toute seule : une case de temps en temps.
 func _etendre(vite := false) -> void:
@@ -408,7 +476,7 @@ func sec(d: Vector3) -> bool:
 	return vie[i] + eau[i] < 0.4 and terrain[bloc_de(i)] < GLACE
 
 func terrain_libre(d: Vector3, large: float) -> bool:
-	if Globe.distance(d, BASE) < 12.0 + large or Globe.distance(d, lieu_garage()) < 6.0 + large or Globe.distance(d, Arche.lieu()) < 6.0 + large:
+	if Globe.distance(d, BASE) < 12.0 + large or au_centre(d, large):
 		return false
 	for liste in [puits, arroseurs, balises]:
 		for p in liste:
@@ -451,7 +519,7 @@ func _pre_libre(d: Vector3) -> bool:
 	for j in 6:
 		if vie[Globe.case_de(Globe.avancer(d, t.rotated(d, j * TAU / 6.0), 8.0))] < 0.9:
 			return false
-	if Globe.distance(d, lieu_garage()) < 14.0 or Globe.distance(d, Arche.lieu()) < 14.0:
+	if au_centre(d, 10.0):
 		return false
 	if histoire.occupe(d, 24.0):
 		return false
@@ -571,6 +639,7 @@ func _tic(dt: float) -> void:
 		_grandir(dt * PARTS)
 		_etendre()
 		_accueillir()
+		_finir_les_rochers()
 		_demonter()
 		arche.vivre(dt * PARTS)
 		histoire.vivre(dt * PARTS)
@@ -726,7 +795,7 @@ func refus_plante(e: int, d: Vector3, voisines := plantes) -> String:
 		return "il faut de l'herbe haute"
 	if Globe.distance(d, BASE) < 6.0:
 		return "trop près de la capsule"
-	if Globe.distance(d, lieu_garage()) < 7.0 or Globe.distance(d, Arche.lieu()) < 7.0:
+	if au_centre(d, 0.5):
 		return "trop près d'un bâtiment"
 	if histoire.occupe(d, 1.5):
 		return "ce lieu appartient aux anciens jardiniers" if histoire.jardin == Vector3.ZERO or Globe.distance(d, histoire.jardin) > 20.0 else "c'est la place du grand jardin"
@@ -892,9 +961,7 @@ func eveiller() -> void:
 	var sans := 0
 	for b in terrain.size():
 		if terrain[b] == SOUS_ROCHER:        # le numéro des seize cases du bloc
-			for j in 16:
-				@warning_ignore("integer_division")
-				var i := ((b >> 6) << 10) | ((j / 4) << 8) | ((b & 63) << 2) | (j % 4)
+			for i in _cases_du_bloc(b):
 				vie[i] = 0.0
 				octets[i * 2] = 0
 				sans += 1
@@ -913,7 +980,7 @@ func _calme() -> bool:
 	return _actives.all(func(g): return g.is_empty()) and _zones.all(func(z): return z.is_empty())
 
 func sauver(ici: Vector3) -> Dictionary:
-	return {"version": 2, "vie": vie.to_byte_array().compress(FileAccess.COMPRESSION_ZSTD),
+	return {"version": 2, "centre": true, "vie": vie.to_byte_array().compress(FileAccess.COMPRESSION_ZSTD),
 		"eau": eau.to_byte_array().compress(FileAccess.COMPRESSION_ZSTD),
 		"seve": seve, "total": total_seve, "reserve": reserve, "niveaux": niveaux.duplicate(),
 		"releve": releve, "puits": puits.duplicate(), "plantes": plantes.duplicate(true), "arroseurs": arroseurs.duplicate(), "ici": ici,
@@ -969,11 +1036,9 @@ func charger(d: Dictionary) -> float:
 		gare = -1
 	if d.has("arche"):
 		arche.charger(d.arche)
-	if not d.has("arche"):               # partie d'avant ces bâtiments : on dégage la place, plantes remboursées
-		for p in plantes.filter(func(x): return Globe.distance(x.d, lieu_garage()) < 7.0 or Globe.distance(x.d, Arche.lieu()) < 7.0):
-			seve += PLANTES[p.e].cout
-			plantes.erase(p)
 	balises.assign(d.get("balises", []))
+	if not d.has("centre"):
+		_faire_le_centre()
 	colonies.assign(d.get("colonies", []))
 	decouvertes = d.get("decouvertes", {})
 	casses = d.get("casses", casses)
@@ -1009,6 +1074,7 @@ func charger(d: Dictionary) -> float:
 				nettoyer(villages[k].lieu(q), 3.4)
 		for q in villages[k].chemin:
 			paver(q)
+	_degager_le_centre()
 	histoire.charger(d.get("histoire", {}))
 	if histoire.fini:
 		eveiller()
@@ -1046,6 +1112,10 @@ func rattraper(secondes: float) -> float:
 			if v.has("rend"):
 				v.etat = "rendu"
 		_demonter()
+		for n in int(absence / 0.8):
+			if not histoire.fini or rochers_restants() == 0:
+				break
+			_finir_les_rochers()
 		var tours := mini(int(absence / 15.0), 160)
 		for n in tours:
 			for v in villages:

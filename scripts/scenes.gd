@@ -154,20 +154,88 @@ func _apres() -> void:
 # --- L'accueil et les crédits ---------------------------------------------------------------------------------------------
 
 ## La planète du joueur tourne doucement à droite de l'image ; le Semeur passe devant.
+## Un coin dégagé de la planète du joueur, assez loin des villages et du campement.
+func _belvedere() -> Vector3:
+	var eco: Economie = jeu.eco
+	for r: float in [46.0, 60.0, 78.0, 34.0, 100.0]:
+		for k in 14:
+			var d := Globe.avancer(Economie.BASE, Vector3.BACK.rotated(Economie.BASE, k * 2.4), r)
+			if eco.terrain_en(d) != 0 or not eco.terrain_libre(d, 9.0) or eco.villages.any(func(v): return Globe.distance(d, v.centre) < 45.0):
+				continue
+			if eco.plantes.any(func(p): return p.e > 0 and Globe.distance(d, p.d) < 8.0):
+				continue
+			return d
+	return jeu.ici
+
+var _retour_accueil := {}
+var _decor: Node3D
+
+## L'accueil : Pousse est assis à côté d'une jeune pousse et regarde le soir tomber. Le Semeur passe dans le ciel.
 func accueil() -> void:
-	var haut := Globe.tangente(jeu.ici)
-	var depart: Vector3 = jeu.ici
+	var lieu := _belvedere()
+	_retour_accueil = {"ici": jeu.ici, "avant": jeu.avant, "regard": jeu.regard, "inclinaison": jeu.inclinaison}
+	jeu.ici = lieu
+	jeu.avant = Globe.tangente(lieu)
+	var haut := lieu
+	var fond := Globe.tangente(lieu)                 # vers l'horizon
+	var droite := fond.cross(haut).normalized()
+	jeu.regard = (-fond * 0.50 - droite * 0.86).normalized()
+	jeu.soir_force = 0.46
+	jeu.lumiere_forcee = (fond * 0.95 + droite * 0.42 + haut * 0.30).normalized()
 	jeu.semeur.visible = true
-	jeu.recit.jouer([{"duree": 1e9, "bloque": true, "sans_bandes": true, "noir": [1.2, 0.0],
+	jeu.monture.visible = false
+	jeu.pousse.assis = true
+	var sol := Globe.point(lieu)
+	_decor = Node3D.new()
+	jeu.add_child(_decor)
+	_decor.transform = Transform3D(Basis(droite, haut, -fond), sol)
+	var siege := MeshInstance3D.new()
+	siege.mesh = Nature.maille("rocher_b", 0)
+	siege.material_override = Nature.matiere("gros_rocher")
+	siege.scale = Vector3(0.62, 0.42, 0.62)
+	siege.position = Vector3(0.05, -0.12, 0)
+	_decor.add_child(siege)
+	for k in 13:                                     # le tout premier coin d'herbe
+		var n := MeshInstance3D.new()
+		var nom: String = ["touffe", "fleurs", "touffe", "fougere"][k % 4] if k else "pommier"
+		n.mesh = Nature.maille(nom, 0)
+		n.material_override = null
+		for i in n.mesh.get_surface_count():
+			n.set_surface_override_material(i, Nature.matiere(nom))
+		n.scale = Vector3.ONE * (0.20 if k == 0 else lerpf(0.35, 0.75, fposmod(k * 0.618, 1.0)))
+		var g := k * 2.4
+		n.position = Vector3(-1.75, 0, -0.35) + (Vector3(cos(g), 0, sin(g)) * (0.35 + 0.26 * sqrt(k) * 1.6) if k else Vector3.ZERO)
+		n.rotation.y = g
+		_decor.add_child(n)
+	jeu.recit.jouer([{"duree": 1e9, "bloque": true, "sans_bandes": true, "noir": [1.4, 0.0],
 		"pendant": func(t: float, _u: float):
-			var o := depart.rotated(haut, 0.25 + t * 0.012)
-			var droite := -haut.cross(o).normalized()
-			var devant := (droite * 0.02 - o).normalized()
-			_placer_semeur(o * 980.0 + devant * 250.0 - droite * (8.0 - 22.0 * sin(t * 0.05)) + haut * (58.0 + 5.0 * sin(t * 0.23)), droite * 1.0 - o * 0.35 + haut * 0.06, haut, 1.35),
+			jeu.pied_force = sol + haut * 0.36 + droite * 0.05
+			var q := sol + fond * 62.0 + haut * (25.0 + sin(t * 0.21) * 0.6) + droite * (4.0 + 9.0 * sin(t * 0.022))
+			_placer_semeur(q, droite * cos(t * 0.022) + fond * 0.35 + haut * 0.10, haut, 0.34),
 		"camera": func(t: float, _u: float) -> Array:
-			var o := depart.rotated(haut, 0.25 + t * 0.012)
-			return [o * 980.0, -haut.cross(o).normalized() * 265.0, haut, 700.0]}] as Array[Dictionary])
+			var e := get_window_ratio()
+			var glisse := sin(t * 0.09) * 0.22
+			return [sol - fond * 5.4 - droite * (1.9 * e + glisse) + haut * (1.25 + 0.06 * sin(t * 0.17)), sol + fond * 4.0 - droite * (2.4 * e + glisse * 0.6) + haut * 2.05, haut, 21.0]}] as Array[Dictionary])
 	jeu.recit.part = 1.0
+
+## Plus l'écran est large, plus Pousse est à droite.
+func get_window_ratio() -> float:
+	var e: Vector2 = jeu.get_viewport().get_visible_rect().size
+	return clampf(e.x / e.y / 1.78, 0.35, 1.25)
+
+func quitter_accueil() -> void:
+	if _retour_accueil.is_empty():
+		return
+	jeu.ici = _retour_accueil.ici
+	jeu.avant = _retour_accueil.avant
+	jeu.regard = _retour_accueil.regard
+	_retour_accueil = {}
+	jeu.soir_force = -1.0
+	jeu.lumiere_forcee = Vector3.ZERO
+	jeu.pied_force = Vector3.ZERO
+	jeu.semeur.visible = false
+	_decor.queue_free()
+	jeu._monter()                        # il se relève, ou reprend le volant
 
 func _placer_semeur(p: Vector3, vers: Vector3, haut: Vector3, taille: float) -> void:
 	var z := vers.normalized()
@@ -199,6 +267,9 @@ func ouverture() -> void:
 	jeu.pousse.visible = false
 	jeu.ecran.visible = false
 	jeu.semeur.visible = true
+	var campement: Array = jeu.constructions.get_children()      # rien n'est posé avant l'atterrissage
+	for n in campement:
+		n.visible = false
 	var vole := func(t: float, _u: float): _placer_semeur(p - d * t * 2.0, -d, haut, 1.0)
 	var plans: Array[Dictionary] = []
 	plans.append({"duree": 13.0, "noir": [2.2, 0.0], "pendant": vole,
@@ -277,7 +348,9 @@ func ouverture() -> void:
 			return [sol * Vector3(lerpf(3.4, -1.8, e), lerpf(1.2, 1.7, e), lerpf(13.0, 11.7, e)), sol * Vector3(0, lerpf(1.1, 1.0, e), lerpf(5.0, 7.0, smoothstep(0.0, 0.4, u))), b, 20.0],
 		"paroles": [[3.4, 6.4, SEMEUR, "Pousse ? Tu m'entends ?"], [7.0, 11.2, SEMEUR, "Tu as un arrosoir et tout ton temps. Réveille-la."]]})
 	jeu.recit.jouer(plans, func():
-		qg.visible = true
+		for n in campement:
+			if is_instance_valid(n):
+				n.visible = true
 		capsule.queue_free()
 		jeu.pousse.visible = true
 		jeu.ecran.visible = true
@@ -351,7 +424,7 @@ func _generique(partie := true) -> String:
 	var t := "[font_size=54][color=#ffe0a0]Bloomfall[/color][/font_size]\n\n"
 	for l in [["Une idée et une direction de", "CEEP3"], ["Studio", "CEEP3 Studio"], ["Conception, code, sons, planète, robots, animaux et villages", "le studio, avec Claude"],
 			["Arbres, buissons et rochers", "Quaternius, « Stylized Nature MegaKit »"], ["Silhouette et gestes des colons", "Quaternius"], ["Pierre des murs", "Quaternius, « Medieval Village MegaKit »"],
-			["Grain du sol", "ambientCG"], ["Moteur", "Godot Engine"]]:
+			["Grain du sol", "ambientCG"], ["Police", "Fredoka"], ["Moteur", "Godot Engine"]]:
 		t += "[color=#9fd8c8]%s[/color]\n[font_size=26]%s[/font_size]\n\n" % l
 	if not partie:
 		return t + "\n[font_size=26]Merci de jouer.[/font_size]"

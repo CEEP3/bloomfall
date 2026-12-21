@@ -35,7 +35,7 @@ func preparer(e) -> void:
 			lieux.append({"d": d, "e": k, "pris": false})
 
 static func lieu() -> Vector3:
-	return Globe.avancer(Economie.BASE, Vector3(-0.8, 0, 0.6), 21.0)
+	return Globe.avancer(Economie.place(), Vector3.LEFT, 10.8)
 
 func libre(k: int) -> bool: return etats[k].etat == LIBRE
 func relachees() -> int: return etats.filter(func(s): return s.etat == LIBRE).size()

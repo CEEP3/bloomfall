@@ -206,9 +206,14 @@ func vivre(dt: float) -> void:
 
 ## Où aller pour faire avancer l'histoire : [direction, nom], ou [Vector3.ZERO, ""].
 func piste(ici: Vector3) -> Array:
-	if jardin != Vector3.ZERO:
-		return [jardin, "grand jardin"] if not fini and chantier < 0.0 and Globe.distance(ici, jardin) > PORTEE_JARDIN else [Vector3.ZERO, ""]
+	if jardin != Vector3.ZERO and not fini:
+		return [jardin, "grand jardin"] if chantier < 0.0 and Globe.distance(ici, jardin) > PORTEE_JARDIN else [Vector3.ZERO, ""]
 	var res := Vector3.ZERO
+	if fini:
+		for k in eco.rochers.size():
+			if eco.casses[k] == 0 and (res == Vector3.ZERO or ici.dot(eco.rochers[k]) > ici.dot(res)):
+				res = eco.rochers[k]
+		return [res, "rocher à casser"]
 	if signal_recu:
 		for k in vestiges.size():
 			if not trouve(k) and (k != GARDIEN or trouves.size() >= GARDIEN) and (res == Vector3.ZERO or ici.dot(vestiges[k]) > ici.dot(res)):
@@ -218,7 +223,8 @@ func piste(ici: Vector3) -> Array:
 ## Une phrase : ce qu'il reste à faire.
 func but() -> String:
 	if fini:
-		return "L'Arbre-Monde a poussé. Ses graines voyagent vers d'autres mondes."
+		var n: int = eco.rochers_restants()
+		return "L'Arbre-Monde a poussé. Ses graines voyagent vers d'autres mondes." + ("" if n == 0 else "\nL'herbe manque encore sous %d gros rocher%s : la flèche t'y mène, et les colons en cassent aussi." % [n, "s" if n > 1 else ""])
 	if jardin != Vector3.ZERO:
 		return "Prochaine étape au grand jardin : %s." % PHASES[phase].nom.to_lower() if chantier < 0.0 else "Les villages travaillent au grand jardin."
 	if trouves.size() == GARDIEN:

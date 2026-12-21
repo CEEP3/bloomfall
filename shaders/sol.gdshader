@@ -42,7 +42,8 @@ void fragment() {
 	float glace = smoothstep(0.42, 0.58, te.g + (moyen - 0.5) * 0.5);
 	// La cendre épaisse : des dunes sombres et ridées.
 	float rides = 0.5 + 0.5 * sin((UV.x * 1.3 + UV.y) * 330.0 + moyen * 14.0);
-	c = mix(c, mix(vec3(0.115, 0.10, 0.125), vec3(0.20, 0.175, 0.20), rides * 0.7 + fin * 0.3), epais);
+	float espace = smoothstep(140.0, 420.0, -VERTEX.z);      // de très loin : des teintes plus douces, sans rides
+	c = mix(c, mix(vec3(0.115, 0.10, 0.125), vec3(0.20, 0.175, 0.20), mix(rides * 0.7 + fin * 0.3, 0.75, espace)), epais * (1.0 - 0.52 * espace));
 	// Le grain peint de la roche et de la terre, à deux échelles pour ne pas voir la répétition.
 	vec3 de = texture(detail, UV * 97.0).rgb;
 	vec3 de2 = texture(detail, UV.yx * 31.0).rgb;
@@ -53,7 +54,7 @@ void fragment() {
 	float pre = smoothstep(0.4, 0.8, vb + (de.r - 0.4) * 0.5 * (1.0 - smoothstep(0.7, 0.95, v)));
 	c = mix(c, couleur_pre(grand, moyen) * (0.80 + 0.35 * de2.b), pre);
 	float fissure = 1.0 - smoothstep(0.0, 0.05, abs(moyen - 0.5));
-	c = mix(c, mix(vec3(0.34, 0.55, 0.70), vec3(0.55, 0.74, 0.84), grand * 0.6 + fin * 0.4) * (1.0 - 0.28 * fissure), glace);
+	c = mix(c, mix(vec3(0.34, 0.55, 0.70), vec3(0.55, 0.74, 0.84), grand * 0.6 + fin * 0.4) * (1.0 - 0.28 * fissure * (1.0 - espace)), glace * (1.0 - 0.35 * espace));
 	// La terre mouillée fonce tout de suite, bien avant que l'herbe sorte.
 	c = mix(c, c * vec3(0.40, 0.42, 0.50), mouille * (1.0 - 0.75 * smoothstep(0.4, 0.9, v)));
 	if (rayon > 0.0) {

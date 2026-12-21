@@ -11,6 +11,11 @@ func _tout() -> void:
 		a = A.new(true)
 		_qg(n)
 		a.ecrire("qg%d_0" % n)
+	for n in 2:
+		a = A.new(true)
+		a.ombre_sol = false
+		_place_ronde(n)
+		a.ecrire("place%d_0" % n)
 	for n in 4:
 		a = A.new(true)
 		_arche(n)
@@ -81,6 +86,43 @@ func _pancarte(p: Vector3, c: Color) -> void:
 
 func _dalle(r: float) -> void:
 	a.tour([Vector2(r + 0.15, -0.7), Vector2(r + 0.1, 0.14), Vector2(r - 0.05, 0.2), Vector2(0, 0.2)], Vector3.ZERO, A.PIERRE, Color(0.9, 0.89, 0.92), 0.0, 40)
+
+## La place : un rond de dalles, un anneau, quatre allées. Une fois le campement bâti : un arbre, des bancs, des lampes.
+func _place_ronde(n: int) -> void:
+	a.tour([Vector2(5.6, -0.6), Vector2(5.5, 0.07), Vector2(5.2, 0.10)], Vector3.ZERO, A.PIERRE, Color(0.78, 0.74, 0.72), 0.0, 64)
+	a.tour([Vector2(5.2, 0.10), Vector2(3.9, 0.10)], Vector3.ZERO, A.UNIE, Color(0.84, 0.78, 0.70), 0.0, 64)
+	for k in 28:                                                  # les joints entre les dalles claires
+		var g := k * 360.0 / 28.0
+		a.rond(Vector3(0.05, 0.02, 1.30), 0.005, _p(g, 4.55, 0.10), A.UNIE, Color(0.60, 0.54, 0.50), 0.0, Vector3(0, 90 - g, 0))
+	for k in 14:
+		var g := (k + 0.5) * 360.0 / 14.0
+		a.rond(Vector3(0.05, 0.02, 1.75), 0.005, _p(g, 2.65, 0.10), A.UNIE, Color(0.60, 0.54, 0.50), 0.0, Vector3(0, 90 - g, 0))
+	a.tour([Vector2(3.9, 0.10), Vector2(3.55, 0.11)], Vector3.ZERO, A.UNIE, Color(0.93, 0.58, 0.30), 0.0, 64)
+	a.tour([Vector2(3.55, 0.10), Vector2(0, 0.10)], Vector3.ZERO, A.UNIE, Color(0.78, 0.71, 0.63), 0.0, 64)
+	for k in 4:                                                   # les allées, vers chaque bâtiment
+		a.rond(Vector3(2.0, 0.5, 2.4), 0.10, _p(k * 90.0, 5.9, -0.17), A.UNIE, Color(0.80, 0.73, 0.65), 0.0, Vector3(0, 90 - k * 90.0, 0))
+	if n == 0:                                                    # une lanterne sur sa caisse, en attendant mieux
+		a.caisse(Vector3(0, 0.1, 0), 0.8, 20)
+		a.tuyau([Vector3(0, 0.8, 0), Vector3(0, 1.9, 0)], 0.05, A.METAL, A.SOMBRE, 3.0, 8)
+		a.boule(Vector3(0.17, 0.21, 0.17), Vector3(0, 2.05, 0), A.UNIE, A.LAMPE, 2.0, 14)
+		a.tour([Vector2(0.24, 0.0), Vector2(0.10, 0.12), Vector2(0, 0.14)], Vector3(0, 2.2, 0), A.COQUE, A.ORANGE, 3.0, 16)
+		return
+	a.tour([Vector2(1.45, 0.05), Vector2(1.50, 0.42), Vector2(1.42, 0.50), Vector2(1.24, 0.50), Vector2(1.20, 0.40)], Vector3.ZERO, A.COQUE, A.BLANC, 3.0, 40)
+	a.tour([Vector2(1.53, 0.20), Vector2(1.53, 0.30)], Vector3.ZERO, A.UNIE, A.ORANGE, 3.0, 40)
+	a.tour([Vector2(1.24, 0.42), Vector2(0, 0.50)], Vector3.ZERO, A.TERRE, Color.WHITE, 0.0, 24)
+	for k in 26:
+		var r := 0.45 + 0.7 * fposmod(k * 0.618, 1.0)
+		a.touffe(_p(k * 137.5, r, 0.44), Vector3.UP, 0.26, k, [Color(1.0, 0.72, 0.36), Color(0.98, 0.95, 0.88), Color(0.95, 0.52, 0.48)][k % 3] if k % 2 else Color.TRANSPARENT)
+	_arbre(Vector3(0, 0.45, 0), 3.4)
+	for k in 4:
+		var g := 45.0 + k * 90.0
+		a.lampadaire(_p(g, 4.55, 0.10), 2.5)
+		for cote in [-17.0, 17.0]:                                # deux bancs autour de chaque lampe
+			var tourne := Vector3(0, 90.0 - g - cote, 0)
+			var p := _p(g + cote, 4.45, 0.10)
+			a.rond(Vector3(1.25, 0.09, 0.42), 0.03, p + Vector3(0, 0.42, 0), A.BOIS, A.MIEL, 0.0, tourne)
+			for x in [-0.45, 0.45]:
+				a.rond(Vector3(0.09, 0.42, 0.36), 0.03, p + Basis(Vector3.UP, deg_to_rad(tourne.y)) * Vector3(x, 0.21, 0), A.METAL, A.SOMBRE, 3.0, tourne)
 
 # --- Le QG, dehors ------------------------------------------------------------------------------------------
 
