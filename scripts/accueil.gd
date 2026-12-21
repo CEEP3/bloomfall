@@ -18,7 +18,6 @@ var _pages := {}                         # menu, neuve, ensemble, reglages
 var _boutons := {}
 var _page := "menu"
 var _pastilles: Array[Button] = []
-var _attente := 1.0
 var _force := 0.0
 var _glisse := 0.0
 
@@ -36,7 +35,7 @@ func preparer(j) -> void:
 	_ombre.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_ombre)
 	add_child(logo)
-	for id in ["menu", "neuve", "ensemble", "reglages"]:
+	for id in ["menu", "neuve", "ensemble"]:
 		var b := VBoxContainer.new()
 		b.add_theme_constant_override("separation", 4)
 		add_child(b)
@@ -97,11 +96,6 @@ func preparer(j) -> void:
 	_ecrire(etat, 17, MIEL)
 	e.add_child(etat)
 	_bouton(e, "retour2", "Retour", false, 19)
-	var r: Control = _pages.reglages
-	_ecrit(r, "Réglages", 27, MIEL)
-	for x in ["sons", "voix", "vue", "souris", "qualite", "soirees"]:
-		_bouton(r, x, "", false, 20)
-	_bouton(r, "retour3", "Retour", false, 19)
 
 func _ecrire(l: Label, taille: int, c := CREME) -> void:
 	l.add_theme_font_size_override("font_size", taille)
@@ -202,13 +196,7 @@ func _ouvrir(quoi: String) -> void:
 
 func _clic(id: String) -> void:
 	match id:
-		"sons": jeu._changer_sons()
-		"qualite": jeu._changer_qualite()
-		"voix": jeu.btn_voix.pressed.emit()
-		"vue": jeu.btn_vue.pressed.emit()
-		"souris": jeu.btn_souris.pressed.emit()
-		"soirees": jeu.btn_soirees.pressed.emit()
-		"ouvrir_reglages": _ouvrir("reglages")
+		"ouvrir_reglages": jeu.reglages.ouvrir()
 		"ouvrir_ensemble":
 			etat.text = ""
 			_ouvrir("ensemble")
@@ -228,7 +216,6 @@ func _clic(id: String) -> void:
 			dire("Connexion…")
 			choisi.emit(id)
 		_: choisi.emit(id)
-	_attente = 1.0
 
 func dire(t: String) -> void:
 	etat.text = Recit.lier(t)
@@ -262,12 +249,3 @@ func animer(dt: float) -> void:
 		b.modulate.a = u * _glisse
 		b.position = Vector2(e.x * 0.065 - 6.0 - 14.0 * (1.0 - _glisse), e.y * (0.20 if serre else 0.38))
 		b.size = Vector2.ZERO
-	_attente += dt
-	if _attente > 0.25:
-		_attente = 0.0
-		_boutons.sons.text = jeu.btn_sons.text
-		_boutons.qualite.text = jeu.btn_qualite.text
-		_boutons.voix.text = jeu.btn_voix.text
-		_boutons.vue.text = jeu.btn_vue.text
-		_boutons.souris.text = jeu.btn_souris.text
-		_boutons.soirees.text = jeu.btn_soirees.text

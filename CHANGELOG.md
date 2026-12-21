@@ -1,6 +1,12 @@
 # Journal des versions
 
-## Lot 1 (en cours)
+## Réglages
+- **Un vrai menu de réglages**, sur l'accueil, au QG et en pleine partie (Échap : menu de pause). Son : un interrupteur et un
+  volume pour la musique, les voix, les actions, l'eau, le vent et la salle d'arcade. Image : qualité, plein écran, limite
+  d'images, ombres, luminosité, champ de vision. Commandes : vitesse de la souris, toutes les touches modifiables. Jeu : soirées,
+  taille de l'interface et des sous-titres.
+
+## Lot 1
 - **Voix off** : le conteur, le Semeur, les colons et les anciens jardiniers parlent. La musique baisse quand quelqu'un parle, et
   un réglage « Voix » permet de les couper.
 - **Le Semeur redessiné** : une grande graine ailée, avec des voiles en forme de feuilles, trois jardins sous verre, une passerelle

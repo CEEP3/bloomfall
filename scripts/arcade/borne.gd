@@ -45,7 +45,7 @@ func animer(dt: float) -> void:
 	elif Input.get_last_mouse_velocity().length() > 1.0:
 		var e := get_viewport().get_visible_rect().size
 		_ecran.x = 112.0 + (get_viewport().get_mouse_position().x - e.x * 0.5) / e.y * 330.0
-	_ecran.appuie = _ecran.tire or Input.is_physical_key_pressed(KEY_SPACE)
+	_ecran.appuie = _ecran.tire or Input.is_physical_key_pressed(Reglages.physique(KEY_SPACE))
 	_ecran.avancer(dt)
 	score = _ecran.points
 	if _ecran.vies <= 0:

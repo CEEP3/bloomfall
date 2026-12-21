@@ -4,7 +4,8 @@ extends Node
 
 const HZ := 22050
 
-var actifs := true
+var arcade := false                      # on joue dans la salle : ses bruits ont leur propre volume
+var _essais := {}                        # réglages : faire entendre un son quelques instants
 var _eau: AudioStreamPlayer
 var _vent: AudioStreamPlayer
 var _prets := {}
@@ -15,8 +16,8 @@ var _joue := false
 var _prete := false
 
 func _ready() -> void:
-	_eau = _lecteur(_souffle(1.6, 0.35, 0.9), -60.0)
-	_vent = _lecteur(_souffle(4.0, 0.02, 0.35), -60.0)
+	_eau = _lecteur(_souffle(1.6, 0.35, 0.9), -60.0, "Eau")
+	_vent = _lecteur(_souffle(4.0, 0.02, 0.35), -60.0, "Ambiance")
 	for k in 5:
 		_lecteurs.append(_lecteur(null, -12.0))
 	_prets = {
@@ -29,8 +30,9 @@ func _ready() -> void:
 		"casse": _choc(0.6, 60.0),
 	}
 
-func _lecteur(s: AudioStream, volume: float) -> AudioStreamPlayer:
+func _lecteur(s: AudioStream, volume: float, bus := "Effets") -> AudioStreamPlayer:
 	var l := AudioStreamPlayer.new()
+	l.bus = bus
 	l.stream = s
 	l.volume_db = volume
 	add_child(l)
@@ -103,7 +105,7 @@ func composer() -> void:
 		return
 	_prete = true
 	if _air:                             # déjà composée avant un rechargement
-		_chanson = _lecteur(_air, -60.0)
+		_chanson = _lecteur(_air, -60.0, "Musique")
 		if _joue:
 			chanson(true)
 		return
@@ -140,7 +142,7 @@ func composer() -> void:
 	var s := _onde(e, true)
 	s.mix_rate = hz
 	_air = s
-	_chanson = _lecteur(s, -60.0)
+	_chanson = _lecteur(s, -60.0, "Musique")
 	if _joue:
 		chanson(true)
 
@@ -148,26 +150,34 @@ func chanson(oui: bool) -> void:
 	_joue = oui
 	if oui:
 		composer()
-	if _chanson and oui and actifs:
+	if _chanson and oui:
 		_chanson.play()
 
-func jouer(nom: String, volume := -12.0) -> void:
-	if not actifs:
-		return
+func jouer(nom: String, volume := -12.0, bus := "") -> void:
 	_tour = (_tour + 1) % _lecteurs.size()
 	var l := _lecteurs[_tour]
 	l.stream = _prets[nom]
+	l.bus = bus if bus != "" else ("Arcade" if arcade else "Effets")
 	l.volume_db = volume
 	l.pitch_scale = 0.95 + 0.1 * fposmod(_tour * 0.618, 1.0)
 	l.play()
 
+func essayer(piste: String) -> void:
+	if piste == "Musique":
+		composer()
+	_essais[piste] = 2.5 if piste == "Musique" else 1.3
+
 ## Appelé à chaque image : l'eau suit le jet, le vent est plus fort sur une planète morte.
 var sourdine := false                    # quelqu'un parle : la musique se fait petite
 func ambiance(jet: float, vivant: float, dt: float) -> void:
+	for k in _essais.keys():
+		_essais[k] -= dt
+		if _essais[k] <= 0.0:
+			_essais.erase(k)
 	if _chanson:
-		_suivre(_chanson, (-9.0 if not sourdine else -17.0) if _joue and actifs else -60.0, dt * (40.0 if _joue else 12.0))
-	_suivre(_eau, -21.0 if actifs and jet > 0.05 else -60.0, dt * 160.0)
-	_suivre(_vent, lerpf(-24.0, -32.0, vivant) if actifs else -60.0, dt * 40.0)
+		_suivre(_chanson, (-9.0 if not sourdine else -17.0) if _joue or _essais.has("Musique") else -60.0, dt * (40.0 if _joue or _essais.has("Musique") else 12.0))
+	_suivre(_eau, -21.0 if jet > 0.05 or _essais.has("Eau") else -60.0, dt * 160.0)
+	_suivre(_vent, lerpf(-24.0, -32.0, vivant) + (8.0 if _essais.has("Ambiance") else 0.0), dt * 40.0)
 
 func _suivre(l: AudioStreamPlayer, volume: float, pas: float) -> void:
 	l.volume_db = move_toward(l.volume_db, volume, pas)

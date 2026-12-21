@@ -164,7 +164,7 @@ func _mettre_en_page(qui: String, texte: String, aide: String) -> void:
 	if not actif:
 		_noir.color.a = smoothstep(0.0, 1.0, voile)
 		_defile.visible = false
-	var grand := clampi(int(e.y / 28.0), 17, 34)
+	var grand := int(clampi(int(e.y / 28.0), 17, 34) * Reglages.v.sous_titres)
 	_texte.add_theme_font_size_override("font_size", grand)
 	_qui.add_theme_font_size_override("font_size", int(grand * 0.72))
 	_qui.add_theme_color_override("font_color", Color(1.0, 0.80, 0.50) if qui.begins_with("Le Semeur") else Color(0.55, 1.0, 0.92))

@@ -10,6 +10,7 @@ var _cherche := RegEx.create_from_string("(?:Le Semeur|Les colons|Les villages) 
 
 func _ready() -> void:
 	_lecteur.volume_db = -3.0
+	_lecteur.bus = "Voix"
 	add_child(_lecteur)
 
 static func chemin(texte: String) -> String:
