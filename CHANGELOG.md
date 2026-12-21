@@ -1,6 +1,11 @@
 # Journal des versions
 
 ## Lot 1 (en cours)
+- **Plus fluide** : l'herbe grandit sur la carte graphique au lieu d'être refaite 3 fois par seconde (25 ms de blocage
+  supprimés), logique étalée dans le temps, sol moins coûteux, réglage « Graphismes » sur la tablette (auto par défaut).
+- **On voit ce qu'on arrose** : terre mouillée qui fonce aussitôt, cercle au sol à la taille exacte de l'arrosoir, pluie
+  qui remplit le cercle, portée de l'arroseur affichée quand la tablette est ouverte, valeurs avant et après au QG.
+- **Vue de l'espace réservée au QG**, et on fait tourner la planète à la souris. Sur le terrain, le recul est limité.
 - **Écran de jeu épuré** (demande du patron humain) : plus de panneau permanent. La **tablette** (Tab) montre la sève et
   pose puits et arroseurs. Le **QG**, à la capsule (E), vend les améliorations et mesure la planète : le pourcentage
   n'est relevé qu'à chaque visite, avec le progrès depuis la précédente. En jeu, il ne reste que la jauge d'eau.

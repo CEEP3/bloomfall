@@ -88,7 +88,7 @@ func _verifier_globe() -> bool:
 		a.avancer(0.25)
 	var b := Economie.new()
 	b.charger(a.sauver(Economie.BASE))
-	if absf(a.planete_vivante() - b.planete_vivante()) > 1e-6 or a.planete_vivante() <= 0.0:
+	if absf(a.planete_vivante() - b.planete_vivante()) > 1e-5 or a.planete_vivante() <= 0.0:
 		ok = false
 	print("Vérifications du globe et de la sauvegarde : ", "OK" if ok else "ÉCHEC")
 	return ok

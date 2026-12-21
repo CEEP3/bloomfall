@@ -4,7 +4,10 @@ extends Node3D
 
 const CHEMIN := "user://sauvegarde2.dat"
 const ZOOM_MIN := 9.0
-const ZOOM_MAX := 1050.0
+const ZOOM_MAX := 55.0               # la planète entière ne se voit que depuis le QG
+const ESPACE_MIN := 420.0
+const ESPACE_MAX := 1100.0
+const NOMS_QUALITE := ["légère", "moyenne", "belle"]
 
 var eco := Economie.new()
 var planete := Planete.new()
@@ -25,6 +28,16 @@ var zoom_voulu := 20.0
 var clic := false
 var tourne := false
 var pas_de_pousse := 0.0
+var espace := false                  # vue de la planète depuis le Semeur, ouverte au QG
+var orbite := Basis.IDENTITY         # y = le point du globe face à la caméra, -z = le haut de l'écran
+var elan := Vector2.ZERO
+var repere_qg: Label3D
+var btn_retour: Button
+var btn_qualite: Button
+var qualite := 2
+var qualite_auto := true
+var temps_images := 0.0
+var nb_images := 0
 
 var ui := CanvasLayer.new()
 var lbl_seves: Array[Label] = []      # la sève, affichée sur la tablette et au QG
@@ -136,7 +149,17 @@ func _capturer() -> void:
 	if args.size() > 3:
 		ici = Globe.avancer(Economie.BASE, Vector3(0.3, 0, 1).normalized(), 7.0)
 		avant = Vector3.FORWARD
-		if args[3] == "qg":
+		if args[3] == "arrose":
+			ici = Globe.avancer(Economie.BASE, Vector3(1, 0, 0.05).normalized(), 130.0)
+			for k in 60:
+				ici = Globe.avancer(ici, Vector3(0.9, 0, -0.5), 0.2)
+				eco.reserve = 30.0
+				eco.arroser(ici, 0.1)
+		elif args[3] == "espace":
+			_ouvrir_espace()
+			zoom = zoom_voulu
+			_tourner_planete(Vector2(260, 120))
+		elif args[3] == "qg":
 			_basculer_qg()
 		elif args[3] == "tablette":
 			_basculer_tablette()
@@ -260,21 +283,23 @@ func _robot() -> Node3D:
 	var cuivre := _matiere(Color(0.75, 0.42, 0.22), 0.35)
 	_piece(r, _cyl(0.2, 0.24, 0.4), cuivre, Vector3(0.62, 0.85, -0.25))   # l'arrosoir
 	_piece(r, _cyl(0.04, 0.05, 0.55, 8), cuivre, Vector3(0.62, 1.0, -0.62), Vector3(-55, 0, 0))
-	gouttes = CPUParticles3D.new()
+	gouttes = CPUParticles3D.new()       # une pluie fine qui remplit exactement la zone arrosée
 	gouttes.emitting = false
-	gouttes.amount = 90
-	gouttes.lifetime = 0.6
+	gouttes.lifetime = 0.5
+	gouttes.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+	gouttes.emission_ring_axis = Vector3.UP
+	gouttes.emission_ring_height = 0.2
+	gouttes.emission_ring_inner_radius = 0.0
+	gouttes.position = Vector3(0, 2.2, 0)
+	gouttes.direction = Vector3.DOWN
+	gouttes.spread = 4.0
+	gouttes.initial_velocity_min = 2.0
+	gouttes.initial_velocity_max = 3.0
 	gouttes.local_coords = true
-	gouttes.position = Vector3(0.3, 1.25, -0.8)
-	gouttes.direction = Vector3(0, 0.6, -1)
-	gouttes.spread = 38.0
-	gouttes.initial_velocity_min = 1.5
-	gouttes.initial_velocity_max = 4.0
-	gouttes.gravity = Vector3(0, -9.0, 0)
-	gouttes.mesh = _boule(0.045)
-	gouttes.mesh.radial_segments = 6
-	gouttes.mesh.rings = 3
-	gouttes.mesh.material = _matiere(Color(0.55, 0.82, 1.0), 0.2, 0.4)
+	gouttes.gravity = Vector3(0, -7, 0)
+	var goutte := _cyl(0.012, 0.03, 0.22, 5)
+	goutte.material = _matiere(Color(0.6, 0.85, 1.0), 0.2, 0.5)
+	gouttes.mesh = goutte
 	r.add_child(gouttes)
 	return r
 
@@ -443,6 +468,20 @@ func _interface() -> void:
 	ui.add_child(coin)
 	btn_qg = _bouton(coin, "Entrer au QG (E)", _basculer_qg)
 	btn_tablette = _bouton(coin, "Tablette (Tab)", _basculer_tablette)
+	btn_retour = _bouton(ui, "Revenir au QG (Échap)", _quitter_espace)
+	btn_retour.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 20)
+	btn_retour.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	btn_retour.visible = false
+	repere_qg = Label3D.new()
+	repere_qg.text = "QG"
+	repere_qg.font_size = 64
+	repere_qg.pixel_size = 0.0008
+	repere_qg.fixed_size = true
+	repere_qg.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	repere_qg.outline_size = 20
+	repere_qg.position = Economie.BASE * (Globe.RAYON + 22.0)
+	repere_qg.visible = false
+	add_child(repere_qg)
 	# La tablette : ce qu'on fait sur le terrain.
 	var a := _appareil("Tablette de Pousse", _basculer_tablette)
 	tablette = a[0]
@@ -451,7 +490,8 @@ func _interface() -> void:
 	var note := _texte(a[1], 14, Color(1, 1, 1, 0.65))
 	note.text = "Les améliorations et l'état de la planète\nse consultent au QG, à la capsule."
 	var aide := _texte(a[1], 13, Color(1, 1, 1, 0.5))
-	aide.text = "Clic maintenu : avancer et arroser\nZQSD : marcher  ·  Espace : arroser\nClic droit : tourner la vue  ·  Molette : s'éloigner"
+	aide.text = "Clic maintenu : avancer et arroser\nZQSD : marcher  ·  Espace : arroser\nClic droit : tourner la vue  ·  Molette : s'éloigner un peu"
+	btn_qualite = _bouton(a[1], "", _changer_qualite)
 	# Le QG : l'écran de la planète à gauche, l'établi à droite.
 	var q := _appareil("QG du Semeur", _basculer_qg)
 	qg = q[0]
@@ -468,6 +508,7 @@ func _interface() -> void:
 	jauge_vie = _jauge(gauche, Color(0.45, 0.78, 0.35))
 	lbl_progres = _texte(gauche, 15, Color(1, 1, 1, 0.75))
 	lbl_progres.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_bouton(gauche, "Voir la planète depuis l'espace", _ouvrir_espace)
 	var etabli := VBoxContainer.new()
 	cotes.add_child(etabli)
 	for id in Economie.AMELIORATIONS:
@@ -475,6 +516,8 @@ func _interface() -> void:
 			_bouton_achat(etabli, id)
 
 func _basculer_tablette() -> void:
+	if espace:
+		return
 	get_tree().call_group("message", "queue_free")
 	qg.visible = false
 	tablette.visible = not tablette.visible
@@ -484,6 +527,9 @@ func _pres_du_qg() -> bool:
 	return Globe.distance(ici, Economie.BASE) < Economie.PORTEE_QG
 
 func _basculer_qg() -> void:
+	if espace:
+		_quitter_espace()
+		return
 	get_tree().call_group("message", "queue_free")
 	tablette.visible = false
 	if not qg.visible and not _pres_du_qg():
@@ -496,6 +542,59 @@ func _basculer_qg() -> void:
 		jauge_vie.value = eco.releve
 		lbl_progres.text = "Rien de neuf depuis ta dernière visite." if progres < 0.00005 else "+ %s depuis ta dernière visite" % _pourcent(progres)
 		ecran.text = _pourcent(eco.releve)
+
+func _ouvrir_espace() -> void:
+	qg.visible = false
+	espace = true
+	orbite = Basis(avant.cross(ici), ici, -avant)
+	elan = Vector2.ZERO
+	zoom_voulu = 820.0
+	btn_retour.visible = true
+	repere_qg.visible = true
+	temps_ui = 1.0
+
+func _quitter_espace() -> void:
+	if espace:
+		espace = false
+		clic = false
+		zoom_voulu = 20.0
+		btn_retour.visible = false
+		repere_qg.visible = false
+		temps_ui = 1.0
+
+## Belle, moyenne ou légère. En « auto », le jeu baisse tout seul si l'ordinateur peine.
+func _changer_qualite() -> void:
+	if qualite_auto:
+		qualite_auto = false
+		qualite = 2
+	elif qualite > 0:
+		qualite -= 1
+	else:
+		qualite_auto = true
+		qualite = 2
+	_appliquer_qualite()
+	temps_ui = 1.0
+
+func _appliquer_qualite() -> void:
+	var vp := get_viewport()
+	vp.scaling_3d_scale = [0.6, 0.8, 1.0][qualite]
+	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][qualite]
+	planete.vue_herbe = [24.0, 33.0, 42.0][qualite]
+	soleil.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if qualite == 2 else DirectionalLight3D.SHADOW_ORTHOGONAL
+	temps_images = 0.0
+	nb_images = 0
+
+func _surveiller_images(ecoule: float) -> void:
+	if ecoule > 0.5:                     # onglet caché ou chargement : ne compte pas
+		return
+	temps_images += ecoule
+	nb_images += 1
+	if temps_images > 6.0:
+		if qualite_auto and qualite > 0 and nb_images / temps_images < 42.0:
+			qualite -= 1
+			_appliquer_qualite()
+		temps_images = 0.0
+		nb_images = 0
 
 func _pourcent(x: float) -> String:
 	return ("%.2f %%" % (x * 100.0)).replace(".", ",")
@@ -549,7 +648,8 @@ func _rafraichir_ui() -> void:
 	for l in lbl_seves:
 		l.text = texte
 	var part := eco.reserve / eco.capacite()
-	var libre: bool = not (tablette.visible or qg.visible)
+	btn_qualite.text = "Graphismes : %s%s  ·  %d images/s" % ["auto, " if qualite_auto else "", NOMS_QUALITE[qualite], Engine.get_frames_per_second()]
+	var libre: bool = not (tablette.visible or qg.visible or espace)
 	bloc_eau.visible = libre and part < 0.995
 	jauge_eau.value = part
 	var source := eco.eau_proche(ici)
@@ -566,7 +666,7 @@ func _rafraichir_ui() -> void:
 	for id in boutons:
 		var a: Dictionary = Economie.AMELIORATIONS[id]
 		var fini: bool = eco.niveaux[id] >= a.max
-		boutons[id].text = "%s  (%d)  ·  %s\n%s" % [a.nom, eco.niveaux[id], "au maximum" if fini else _nombre(eco.cout(id)) + " de sève", a.aide]
+		boutons[id].text = "%s  (%d)  ·  %s\n%s" % [a.nom, eco.niveaux[id], "au maximum" if fini else _nombre(eco.cout(id)) + " de sève", eco.effet(id) if eco.effet(id) != "" else a.aide]
 		boutons[id].disabled = not eco.peut_acheter(id)
 
 # --- Jeu -----------------------------------------------------------------------------------------
@@ -577,6 +677,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 			KEY_TAB: _basculer_tablette()
 			KEY_E: _basculer_qg()
 			KEY_ESCAPE:
+				_quitter_espace()
 				tablette.visible = false
 				qg.visible = false
 				temps_ui = 1.0
@@ -586,12 +687,16 @@ func _unhandled_input(e: InputEvent) -> void:
 		match e.button_index:
 			MOUSE_BUTTON_LEFT: clic = e.pressed
 			MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE: tourne = e.pressed
-			MOUSE_BUTTON_WHEEL_UP: zoom_voulu = maxf(ZOOM_MIN, zoom_voulu / 1.15)
-			MOUSE_BUTTON_WHEEL_DOWN: zoom_voulu = minf(ZOOM_MAX, zoom_voulu * 1.15)
+			MOUSE_BUTTON_WHEEL_UP: zoom_voulu = _borner(zoom_voulu / 1.15)
+			MOUSE_BUTTON_WHEEL_DOWN: zoom_voulu = _borner(zoom_voulu * 1.15)
+	elif e is InputEventMouseMotion and espace:
+		if clic or tourne:               # on attrape la planète et on la fait tourner
+			elan = e.relative
+			_tourner_planete(elan)
 	elif e is InputEventMouseMotion and tourne:
 		avant = avant.rotated(ici, -e.relative.x * 0.006).normalized()
 	elif e is InputEventMagnifyGesture:
-		zoom_voulu = clampf(zoom_voulu / e.factor, ZOOM_MIN, ZOOM_MAX)
+		zoom_voulu = _borner(zoom_voulu / e.factor)
 
 func _input(e: InputEvent) -> void:
 	# Relâcher la souris au-dessus d'un bouton doit aussi arrêter Pousse.
@@ -600,6 +705,13 @@ func _input(e: InputEvent) -> void:
 			clic = false
 		elif e.button_index != MOUSE_BUTTON_WHEEL_UP and e.button_index != MOUSE_BUTTON_WHEEL_DOWN:
 			tourne = false
+
+func _borner(z: float) -> float:
+	return clampf(z, ESPACE_MIN, ESPACE_MAX) if espace else clampf(z, ZOOM_MIN, ZOOM_MAX)
+
+func _tourner_planete(m: Vector2) -> void:
+	var f := 0.0022 * zoom / 820.0
+	orbite = (orbite * Basis(Vector3.BACK, m.x * f) * Basis(Vector3.RIGHT, -m.y * f)).orthonormalized()
 
 ## Le point du globe sous la souris, ou Vector3.ZERO si elle vise le ciel.
 func _vise() -> Vector3:
@@ -613,20 +725,29 @@ func _vise() -> Vector3:
 		return Vector3.ZERO
 	return (o + d * (-b - sqrt(delta))).normalized()
 
+func _touche(a: Key, b: Key) -> float:
+	return 1.0 if Input.is_physical_key_pressed(a) or Input.is_key_pressed(b) else 0.0
+
 func _process(dt: float) -> void:
 	dt = minf(dt, 0.1)
-	var arrose := clic or Input.is_physical_key_pressed(KEY_SPACE)
+	var arrose := not espace and (clic or Input.is_physical_key_pressed(KEY_SPACE))
 	var vers := Vector3.ZERO
 	var loin := INF
-	if clic:
+	if espace:
+		if not (clic or tourne):         # la planète finit sa course en douceur
+			elan *= exp(-3.0 * dt)
+			_tourner_planete(elan * minf(1.0, dt * 60.0))
+		var f := 500.0 * dt
+		_tourner_planete(Vector2(_touche(KEY_A, KEY_LEFT) - _touche(KEY_D, KEY_RIGHT), _touche(KEY_W, KEY_UP) - _touche(KEY_S, KEY_DOWN)) * f)
+	elif clic:
 		var but := _vise()
 		if but != Vector3.ZERO:
 			loin = Globe.distance(ici, but)
 			vers = but - ici * but.dot(ici)
 	else:
 		var droite := avant.cross(ici)
-		vers += avant * (float(Input.is_physical_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP)) - float(Input.is_physical_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN)))
-		vers += droite * (float(Input.is_physical_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT)) - float(Input.is_physical_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT)))
+		vers += avant * (_touche(KEY_W, KEY_UP) - _touche(KEY_S, KEY_DOWN))
+		vers += droite * (_touche(KEY_D, KEY_RIGHT) - _touche(KEY_A, KEY_LEFT))
 	var marche := vers.length_squared() > 1e-12 and loin > 0.4
 	if marche:
 		vers = vers.normalized()
@@ -644,10 +765,19 @@ func _process(dt: float) -> void:
 	eco.remplir(ici, dt)
 	var coule := arrose and eco.arroser(ici, dt)
 	gouttes.emitting = coule or demo
+	planete.reactif = coule
+	if espace:
+		planete.cercle(ici, 0.0, Color.WHITE, 0.0)
+	elif tablette.visible:
+		planete.cercle(ici, eco.portee_arroseur(), Color(1.0, 0.8, 0.4), 0.9)
+	else:
+		planete.cercle(ici, eco.rayon_arrosoir(), Color(0.55, 0.85, 1.0), 0.85 if coule or demo else 0.35)
 	# Temps réel écoulé : si l'onglet était caché, la planète a continué de vivre.
 	var maintenant := Time.get_ticks_msec()
 	var ecoule := (maintenant - derniere_image) / 1000.0
 	derniere_image = maintenant
+	if not demo:
+		_surveiller_images(ecoule)
 	if ecoule > 2.0 and not demo:
 		eco.rattraper(ecoule)
 	else:
@@ -664,11 +794,15 @@ func _process(dt: float) -> void:
 		temps_ui = 0.0
 		_rafraichir_ui()
 	temps_sauve += ecoule
-	if temps_sauve > 15.0:
+	if temps_sauve > 25.0:
 		temps_sauve = 0.0
 		_sauver()
 
 func _placer_pousse(marche: bool) -> void:
+	var r := eco.rayon_arrosoir()
+	if not is_equal_approx(gouttes.emission_ring_radius, r):
+		gouttes.emission_ring_radius = r
+		gouttes.amount = clampi(int(r * r * 11.0), 40, 420)
 	pousse.transform = Transform3D(Basis(regard.cross(ici), ici, -regard), Globe.point(ici) + ici * (absf(sin(pas_de_pousse)) * 0.1 if marche else 0.0))
 	pousse.get_node("PiedG").position.z = sin(pas_de_pousse) * 0.2 if marche else 0.0
 	pousse.get_node("PiedD").position.z = -sin(pas_de_pousse) * 0.2 if marche else 0.0
@@ -678,13 +812,25 @@ func _placer_camera(dt: float) -> void:
 	var recul := smoothstep(60.0, 600.0, zoom)          # 0 = près du sol, 1 = depuis l'espace
 	var penche := lerpf(deg_to_rad(52.0), 0.0, recul)
 	var p := Globe.point(ici)
-	camera.look_at_from_position(p + (ici * cos(penche) - avant * sin(penche)) * zoom, p + ici * 1.0, avant)
+	# Au sol : au-dessus de Pousse. Dans l'espace : en face du point choisi, la planète au centre.
+	var haut := avant
+	if espace or zoom > 100.0:
+		var part := smoothstep(60.0, 380.0, zoom)
+		var cote := ici.slerp(orbite.y, part) if ici.dot(orbite.y) > -0.99 else orbite.y
+		haut = avant.lerp(-orbite.z, part)
+		haut = (haut - cote * haut.dot(cote)).normalized() if haut.cross(cote).length() > 0.01 else Globe.tangente(cote)
+		camera.look_at_from_position(p.lerp(Vector3.ZERO, part) + (cote * cos(penche) - haut * sin(penche)) * (zoom + Globe.RAYON * part), p.lerp(Vector3.ZERO, part), haut)
+	else:
+		camera.look_at_from_position(p + (ici * cos(penche) - avant * sin(penche)) * zoom, p + ici, avant)
 	# Le soleil accompagne la vue : l'endroit où l'on joue est toujours éclairé.
 	var droite := avant.cross(ici)
 	var lumiere := (ici * 1.0 + droite * 0.75 + avant * 0.35).normalized()
-	soleil.look_at_from_position(Vector3.ZERO, -lumiere, avant)
+	if espace:
+		lumiere = (camera.basis.z + camera.basis.x * 0.75 + camera.basis.y * 0.35).normalized()
+		haut = camera.basis.y
+	soleil.look_at_from_position(Vector3.ZERO, -lumiere, haut)
 	soleil.directional_shadow_max_distance = clampf(zoom * 4.0, 60.0, 260.0)
-	soleil.shadow_enabled = zoom < 220.0
+	soleil.shadow_enabled = zoom < 220.0 and qualite > 0
 	var v := clampf(eco.planete_vivante() * 3.0, 0.0, 1.0)
 	var ciel := Color(0.55, 0.53, 0.52).lerp(Color(0.5, 0.74, 0.95), v)
 	env.background_color = ciel.lerp(Color(0.015, 0.02, 0.045), smoothstep(90.0, 420.0, zoom))
