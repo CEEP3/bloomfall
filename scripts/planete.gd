@@ -27,14 +27,15 @@ var _debout: Array[int] = []
 var _colons := MultiMesh.new()
 var _ombres_colons: MultiMesh          # une silhouette toute simple suffit pour l'ombre
 var colons_vus: Array = []           # [village, numéro, direction] des colons affichés
-var _champs := MultiMesh.new()
-var _cultures: Array[MultiMesh] = []
+var _champs: Array[MultiMesh] = []         # la terre, de près puis de loin
+var _cultures: Array[MultiMesh] = []      # [culture * 4 + âge (3 : cagettes pleines) + 12 si loin]
 var _cabanes: Array[MultiMesh] = []
 var _maisons: Array[MultiMesh] = []   # [niveau de détail]
 var _batiments: Array[MultiMesh] = []
 var _voiles := MultiMesh.new()
 var _moulins: Array[Transform3D] = []
 var _attente_villages := 0.0
+var sorties := {}                     # colonie → quand ses colons ont commencé à descendre la rampe
 var colonies_posees := 0             # colonies dont la capsule a fini d'atterrir
 var _grain: ImageTexture
 var _brin: Mesh
@@ -97,9 +98,12 @@ func preparer(e: Economie) -> void:
 	for nom in ["cabane_a", "cabane_b", "cabane_c", "maison", "pompe", "eolienne", "ecole", "marche"]:
 		_ombres_murs.append(_ombre(Nature.maille(nom, 1), Nature.batisse()))
 	_voiles = _groupe(Nature.construction("pales", 0), Economie.MAX_COLONIES, false)
-	_champs = _groupe(Formes.champ(), Economie.MAX_COLONIES * Village.CHAMPS_MAX, false)
-	for k in 3:
-		_cultures.append(_groupe(Formes.culture(k), Economie.MAX_COLONIES * 2, false))
+	for niveau in 2:
+		_champs.append(_groupe(Nature.culture("champ", niveau), Economie.MAX_COLONIES * Village.CHAMPS_MAX, niveau == 0))
+		for k in 3:
+			for age in 4:
+				var nom := "culture_%d%d" % [k, age] if age < 3 else "recolte_%d" % k
+				_cultures.append(_groupe(Nature.culture(nom, niveau), Economie.MAX_COLONIES * Village.CHAMPS_MAX, niveau == 0))
 
 func _image(f: int) -> Image:
 	var k := Globe.N * Globe.N * 2
@@ -150,6 +154,15 @@ func _animer_colons() -> void:
 			var o2 := place_colon(v, k, temps + 0.25)
 			var p := Globe.avancer(v.centre, t.rotated(v.centre, o.x), o.y)
 			var q := Globe.avancer(v.centre, t.rotated(v.centre, o2.x), o2.y)
+			if sorties.has(c):                       # ils descendent la rampe un par un
+				var depuis: float = temps - sorties[c] - k * 1.1
+				if depuis > 7.0 and k == mini(v.habitants, COLONS_VUS) - 1:
+					sorties.erase(c)
+				if depuis < 0.0:
+					continue
+				var seuil := Globe.avancer(v.centre, repere(v.centre, 0.6).z, 3.2)
+				q = seuil.slerp(q, smoothstep(0.0, 6.0, depuis + 0.25)).normalized()
+				p = seuil.slerp(p, smoothstep(0.0, 6.0, depuis)).normalized()
 			var pas := Globe.distance(p, q)
 			var cap := q - p if pas > 0.02 else t.rotated(p, k * 1.9 + floorf(temps / 15.0))
 			cap = (cap - p * cap.dot(p)).normalized()
@@ -189,8 +202,10 @@ func _montrer_villages(dt: float) -> void:
 		return
 	_attente_villages = 0.0
 	eco.villages_changes = false
-	var nc := 0
-	var np := [0, 0, 0]
+	var nc := [0, 0]
+	var np := []
+	np.resize(24)
+	np.fill(0)
 	var nm := [0, 0, 0, 0, 0, 0]
 	var ng := [0, 0]
 	var nb := [0, 0, 0, 0, 0, 0, 0, 0]
@@ -202,11 +217,20 @@ func _montrer_villages(dt: float) -> void:
 		for c in v.champs:
 			var d := v.lieu(c)
 			var pose := Transform3D(repere(d, c.a), Globe.point(d))
-			_champs.set_instance_transform(nc, pose)
-			nc += 1
+			var loin := 0 if _centre != Vector3.ZERO and Globe.distance(d, _centre) < proche * 1.6 else 1
+			_champs[loin].set_instance_transform(nc[loin], pose)
+			nc[loin] += 1
 			var part := clampf(c.age / Village.DUREE_CULTURE[c.c], 0.0, 1.0)
-			_cultures[c.c].set_instance_transform(np[c.c], Transform3D(pose.basis.scaled_local(Vector3(1, 0.08 + 0.92 * part, 1)), pose.origin + d * 0.08))
-			np[c.c] += 1
+			var age := 0 if part < 0.30 else (1 if part < 0.72 else 2)      # pousse, jeune plant, mûr
+			var debut: float = [0.0, 0.30, 0.72][age]
+			var q: int = c.c * 4 + age + 12 * loin
+			var taille := 0.45 + 0.55 * clampf((part - debut) / 0.26, 0.0, 1.0)
+			_cultures[q].set_instance_transform(np[q], Transform3D(pose.basis.scaled_local(Vector3(1, taille, 1)), pose.origin))
+			np[q] += 1
+			if c.get("n", 0) > 0 and part < 0.55:      # la dernière récolte attend au bord du champ
+				q = c.c * 4 + 3 + 12 * loin
+				_cultures[q].set_instance_transform(np[q], pose)
+				np[q] += 1
 		for k in v.cabanes.size():
 			var m: Dictionary = v.cabanes[k]
 			var d := v.lieu(m)
@@ -242,8 +266,9 @@ func _montrer_villages(dt: float) -> void:
 		_remplir(_ombres_murs[k], portent[k])
 	for k in nb.size():
 		_batiments[k].visible_instance_count = nb[k]
-	_champs.visible_instance_count = nc
-	for k in 3:
+	for k in 2:
+		_champs[k].visible_instance_count = nc[k]
+	for k in 24:
 		_cultures[k].visible_instance_count = np[k]
 
 func _faire_face(f: int) -> void:

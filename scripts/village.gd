@@ -93,6 +93,7 @@ func _cultiver(dt: float, force: float) -> void:
 			c.age = minf(c.age, DUREE_CULTURE[c.c])
 		if c.age >= DUREE_CULTURE[c.c] + 6.0:      # quelques secondes de champ doré, puis la récolte
 			c.age = 0.0
+			c.n = c.get("n", 0) + 1
 			eco.nourriture += RECOLTE[c.c] * bras() * force * (1.5 if a_batiment(1) else 1.0)
 	_labour += dt * bras() * force
 	if champs.size() < CHAMPS_MAX and _labour > 30.0:

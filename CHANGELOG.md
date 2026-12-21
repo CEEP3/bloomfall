@@ -1,6 +1,10 @@
 # Journal des versions
 
 ## Lot 1 (en cours)
+- **L'arrivée des colons** (étape 3) : la capsule descend sur ses quatre moteurs, déplie ses pieds, soulève la cendre,
+  ouvre ses pétales en rampes ; les colons descendent un par un et leurs tentes se dressent.
+- **Vrais champs** (étape 3) : terre en sillons, conduite d'arrosage, épouvantail ; blé, tournesols, choux, carottes, tomates
+  et potirons qui passent par trois âges et ondulent au vent ; la récolte attend en cagettes au bord du champ.
 - **Dix véhicules refaits** (étape 5 de la même proposition) : roues qui tournent et braquent, suspension, chenilles, foret
   et hélices animés, poussière sur la cendre, phares le soir, Pousse assis au volant.
 - **Descendre n'importe où, même en roulant** (demande du patron humain) : F ou le bouton « Descendre ». Le véhicule finit

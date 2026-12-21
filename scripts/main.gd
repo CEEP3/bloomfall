@@ -470,6 +470,14 @@ func _capturer() -> void:
 				inclinaison = 35.0
 				ici = v.chemin[v.chemin.size() / 2]
 				avant = (v.centre - ici * ici.dot(v.centre)).normalized()
+			if args[3] == "villagechamp":
+				for k in v.champs.size():
+					v.champs[k].age = Village.DUREE_CULTURE[v.champs[k].c] * [0.98, 0.98, 0.98, 0.5, 0.1, 0.6][k]
+					v.champs[k].n = 1
+				eco.villages_changes = true
+				ici = Globe.avancer(v.lieu(v.champs[1]), v.lieu(v.champs[0]) - v.lieu(v.champs[1]), 6.0)
+				avant = (v.lieu(v.champs[1]) - ici * ici.dot(v.lieu(v.champs[1]))).normalized()
+				inclinaison = 58.0
 			if args[3] == "village2":
 				for k in 3:
 					await get_tree().process_frame
@@ -490,6 +498,22 @@ func _capturer() -> void:
 				if eco.terrain[k] == Economie.EPAISSE and Globe.distance(d, Economie.BASE) < 90.0:
 					ici = d
 					break
+		elif args[3].begins_with("arrivee"):  # arrivee8 : la capsule à la 8e seconde de sa descente
+			eco.colonies.append(eco._lieu_colonie())
+			eco.avancer(0.1)
+			ici = Globe.avancer(eco.colonies[0], Vector3(0.6, 0, 1), 11.0)
+			var va := Vaisseau.new()
+			_poser(va, eco.colonies[0])
+			colonies_vues = 1
+			va.descendre()
+			va.posee.connect(func():
+				planete.sorties[0] = Time.get_ticks_msec() / 1000.0 - 4.0
+				planete.colonies_posees = 1)
+			for n in int(float(args[3].substr(7)) / 0.1):
+				va._avancer(0.1)
+				va._nuage.request_particles_process(0.1) if va._nuage.emitting else null
+			va.set_process(false)
+			inclinaison = 66.0
 		elif args[3] == "evenements":        # un rocher cassé pour de vrai, puis une capsule qui atterrit
 			ici = Globe.avancer(eco.rochers[0], Vector3(0.4, 0, 1), 5.0)
 			for k in 6:
@@ -788,23 +812,20 @@ func _balise() -> Node3D:
 	return b
 
 func _colonie() -> Node3D:
-	var n := MeshInstance3D.new()
-	n.mesh = Nature.construction("colonie", 0)
+	var n := Vaisseau.new()
+	n.pose()
 	return n
 
-## Une capsule du Semeur descend, ralentie par ses moteurs ; les colons sortent une fois posée.
+## Une capsule du Semeur descend, ralentie par ses moteurs ; les colons sortent une fois la rampe ouverte.
 func _atterrir(k: int) -> void:
-	var n := _colonie()
 	var d := eco.colonies[k]
+	var n := Vaisseau.new()
 	_poser(n, d)
-	var feu := _piece(n, _cyl(1.1, 0.0, 5.0, 12), _matiere(Color(1.0, 0.7, 0.3), 0.5, 2.5), Vector3(0, -2.4, 0))
-	feu.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	n.position = Globe.point(d) + d * 90.0
-	var t := n.create_tween()
-	t.tween_property(n, "position", Globe.point(d), 8.0).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
-	t.tween_callback(func():
-		feu.queue_free()
-		planete.colonies_posees = maxi(planete.colonies_posees, k + 1))
+	n.descendre()
+	n.posee.connect(func():
+		planete.sorties[k] = Time.get_ticks_msec() / 1000.0
+		planete.colonies_posees = maxi(planete.colonies_posees, k + 1)
+		sons.jouer("colons", -4.0))
 	sons.jouer("colons", -9.0)
 	var loin := int(Globe.distance(ici, d))
 	_message("Le Semeur : « L'air est respirable. Je réveille %s. » Une capsule se pose à %d m d'ici.

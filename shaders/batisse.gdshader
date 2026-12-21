@@ -5,12 +5,18 @@ render_mode cull_disabled;
 uniform sampler2DArray pile : source_color, filter_linear_mipmap, repeat_enable;
 uniform float nuit = 0.0;
 uniform float efface = 1.0;              // 1 : s'efface tout près de la caméra
+uniform float vent = 0.0;                // les cultures ondulent
 uniform vec3 ciel : source_color = vec3(0.62, 0.74, 0.86);
 varying flat vec2 sorte;
 varying vec3 teinte;
 varying vec3 haut;
 void vertex() {
 	sorte = UV2;
+	if (vent > 0.0) {
+		vec3 lieu = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		float souffle = sin(TIME * 1.7 + dot(lieu, vec3(0.55, 0.35, 0.6))) + 0.4 * sin(TIME * 4.3 + dot(lieu, vec3(2.3, 1.7, 1.9)));
+		VERTEX.xz += vec2(0.8, 0.5) * souffle * vent * pow(max(VERTEX.y - 0.14, 0.0), 1.4);
+	}
 	teinte = mix(COLOR.rgb / 12.92, pow((COLOR.rgb + 0.055) / 1.055, vec3(2.4)), step(0.04045, COLOR.rgb));
 	haut = normalize((MODELVIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
 }

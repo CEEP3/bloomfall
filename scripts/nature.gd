@@ -62,12 +62,24 @@ static func verre_proche() -> ShaderMaterial:
 		_verre_proche.set_shader_parameter("efface", 0.0)
 	return _verre_proche
 
+static var _culture: ShaderMaterial
+
+## Ce qui pousse dans les champs : la même matière, avec du vent.
+static func culture(nom: String, niveau: int) -> ArrayMesh:
+	if _culture == null:
+		_culture = batisse().duplicate()
+		_culture.set_shader_parameter("vent", 0.07)
+		_culture.set_shader_parameter("efface", 0.0)
+	var m: ArrayMesh = maille(nom, niveau)
+	m.surface_set_material(0, _culture if nom.begins_with("culture") else batisse_proche())
+	return m
+
 ## 0 = jour, 1 = soir : fenêtres, lampes et reflets.
 static var nuit := 0.0
 
 static func soir(n: float) -> void:
 	nuit = n
-	for m in [batisse(), batisse_proche(), verre(), verre_proche()]:
+	for m in [batisse(), batisse_proche(), verre(), verre_proche()] + ([_culture] if _culture else []):
 		m.set_shader_parameter("nuit", n)
 
 static func construction(nom: String, niveau: int) -> ArrayMesh:

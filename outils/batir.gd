@@ -12,9 +12,9 @@ func _init() -> void:
 	_peindre()
 	for niveau in 2:
 		fin = niveau == 0
-		for nom in ["cabane_a", "cabane_b", "cabane_c", "maison", "pompe", "eolienne", "ecole", "marche", "colonie", "pales"]:
+		for nom in ["cabane_a", "cabane_b", "cabane_c", "maison", "pompe", "eolienne", "ecole", "marche", "colonie_coque", "colonie_petale", "colonie_pied", "colonie_camp", "pales"]:
 			a = A.new(fin)
-			a.ombre_sol = nom != "pales"
+			a.ombre_sol = not nom in ["pales", "colonie_coque", "colonie_petale", "colonie_pied"]
 			call("_" + nom)
 			a.ecrire("%s_%d" % [nom, niveau])
 	quit()
@@ -426,32 +426,32 @@ func _marche() -> void:
 
 # --- Le campement ------------------------------------------------------------------------------------------
 
-## La capsule des colons, posée et ouverte : trois pétales font rampe, une bulle de verre, des toiles tendues, un feu.
-func _colonie() -> void:
+## La capsule des colons, en quatre morceaux que `scripts/vaisseau.gd` assemble et anime : la coque et sa bulle de verre,
+## un pétale (charnière en 0,0,0, ouvert vers +z), un pied (articulation en 0,0,0), et le campement que l'on déplie.
+func _colonie_coque() -> void:
 	a.tour([Vector2(0.9, -0.15), Vector2(1.7, 0.1), Vector2(2.05, 0.42), Vector2(2.12, 0.62)], Vector3.ZERO, A.METAL, A.SOMBRE, 3.0, 30)
 	a.tour([Vector2(2.12, 0.6), Vector2(2.12, 0.82), Vector2(2.04, 0.90)], Vector3.ZERO, A.COQUE, A.ORANGE, 3.0, 30)
 	a.tour([Vector2(2.04, 0.88), Vector2(1.86, 1.7), Vector2(1.58, 2.35), Vector2(1.46, 2.5)], Vector3.ZERO, A.COQUE, A.BLANC, 3.0, 30)
 	a.tour([Vector2(1.5, 2.46), Vector2(1.56, 2.54), Vector2(1.52, 2.68), Vector2(1.40, 2.70)], Vector3.ZERO, A.METAL, A.SOMBRE, 3.0, 30)
 	for k in 3:
-		var g := 90.0 + k * 120.0
 		var gb := a.base
-		a.base = Transform3D(Basis(Vector3.UP, deg_to_rad(90.0 - g)), Vector3.ZERO)
+		a.base = Transform3D(Basis(Vector3.UP, deg_to_rad(k * 120.0)), Vector3.ZERO)
 		if k == 0:
-			a.porte(Vector3(0, 0.55, 1.78), 0.0, false, 1.75)
+			a.porte(Vector3(0, 0.55, 1.72), 0.0, false, 1.75)
 		else:
 			a.hublot(Vector3(0, 1.62, 1.86), 0.42, Vector3(-16, 0, 0))
-		var rampe := []                                               # le pétale ouvert
-		for i in 6:
-			var u := i / 5.0
-			var l := lerpf(1.05, 0.62, u)
-			rampe.append([Vector3(-l, lerpf(0.66, 0.02, u) + 0.12, 2.05 + u * 1.75), Vector3(0, lerpf(0.62, -0.02, u), 2.05 + u * 1.8), Vector3(l, lerpf(0.66, 0.02, u) + 0.12, 2.05 + u * 1.75)])
-		a.nappe(rampe, A.COQUE, A.BLANC, 3.0)
-		a.tuyau([rampe[0][0], rampe[2][0], rampe[5][0], rampe[5][1], rampe[5][2], rampe[2][2], rampe[0][2]], 0.05, A.COQUE, A.ORANGE, 3.0, 6)
+		a.base = Transform3D(Basis(Vector3.UP, deg_to_rad(k * 120.0 + 60.0)), Vector3.ZERO)
+		# Un moteur entre deux pétales : nacelle, tuyère, aileron.
+		a.tour([Vector2(0.0, 0.62), Vector2(0.26, 0.60), Vector2(0.36, 0.74), Vector2(0.38, 1.30), Vector2(0.30, 1.86), Vector2(0.12, 2.16), Vector2(0.0, 2.20)], Vector3(0, 0, 2.02), A.COQUE, A.TURQUOISE if k else A.ORANGE, 3.0, 20)
+		a.tour([Vector2(0.385, 1.02), Vector2(0.40, 1.06), Vector2(0.40, 1.16), Vector2(0.385, 1.20)], Vector3(0, 0, 2.02), A.COQUE, A.BLANC, 3.0, 20)
+		a.tour([Vector2(0.30, 0.34), Vector2(0.22, 0.52), Vector2(0.20, 0.66)], Vector3(0, 0, 2.02), A.METAL, A.SOMBRE, 3.0, 18)
+		a.rond(Vector3(0.08, 0.95, 0.62), 0.035, Vector3(0, 1.75, 2.42), A.COQUE, A.BLANC, 3.0, Vector3(-18, 0, 0))
+		a.rond(Vector3(0.09, 0.95, 0.10), 0.03, Vector3(0, 1.67, 2.72), A.COQUE, A.ORANGE, 3.0, Vector3(-18, 0, 0))
 		a.base = gb
-		var u2 := deg_to_rad(g + 60.0)                                 # les pieds
-		var d := Vector3(cos(u2), 0, sin(u2))
-		a.tuyau([d * 1.9 + Vector3(0, 0.9, 0), d * 2.75 + Vector3(0, 0.12, 0)], 0.10, A.METAL, A.SOMBRE, 3.0, 8)
-		a.tour([Vector2(0.38, -0.12), Vector2(0.38, 0.0), Vector2(0.14, 0.14)], d * 2.78 + Vector3(0, 0.05, 0), A.METAL, A.ORANGE, 3.0, 16)
+	for k in 12:                                                       # des rivets et des feux de position
+		var u := k * TAU / 12.0 + 0.13
+		a.boule(Vector3.ONE * 0.05, Vector3(cos(u) * 2.13, 0.72, sin(u) * 2.13), A.UNIE, A.LAMPE if k % 3 == 0 else A.SOMBRE, 1.0 if k % 3 == 0 else 3.0, 8)
+	a.tour([Vector2(0.62, -0.42), Vector2(0.40, -0.12), Vector2(0.34, 0.0)], Vector3.ZERO, A.METAL, A.SOMBRE, 3.0, 22)      # la grande tuyère
 	var bulle := []
 	for k in 7:
 		var u := k / 6.0 * PI / 2.0
@@ -468,6 +468,41 @@ func _colonie() -> void:
 		for q in bulle:
 			pts.append(Vector3(cos(u) * q.x, q.y, sin(u) * q.x))
 		a.tuyau(pts, 0.035, A.COQUE, A.BLANC, 3.0, 5)
+
+func _colonie_petale() -> void:
+	var dessus := []
+	var dessous := []
+	for i in 7:
+		var u := i / 6.0
+		var l := lerpf(1.05, 0.62, u * u)
+		var fil := []
+		var fond := []
+		for j in 5:
+			var v := j / 4.0 * 2.0 - 1.0
+			fil.append(Vector3(v * l, lerpf(0.0, -0.64, u) + v * v * 0.13, u * 1.85))
+			fond.append(Vector3(v * l, lerpf(0.0, -0.64, u) + v * v * 0.13 - 0.09, u * 1.85))
+		dessus.append(fil)
+		dessous.append(fond)
+	a.nappe(dessus, A.METAL, Color(0.72, 0.75, 0.80), 3.0)
+	a.nappe(dessous, A.COQUE, A.BLANC, 3.0)
+	var bord := []
+	for i in 7: bord.append(dessus[i][0] - Vector3(0, 0.04, 0))
+	for j in range(1, 4): bord.append(dessus[6][j] - Vector3(0, 0.04, 0))
+	for i in range(6, -1, -1): bord.append(dessus[i][4] - Vector3(0, 0.04, 0))
+	a.tuyau(bord, 0.065, A.COQUE, A.ORANGE, 3.0, 8)
+	for i in range(1, 6):                                              # des barres pour ne pas glisser
+		var m: Vector3 = dessus[i][2]
+		a.rond(Vector3(0.95 - i * 0.08, 0.04, 0.06), 0.015, m + Vector3(0, 0.03, 0), A.METAL, A.SOMBRE, 3.0, Vector3(19, 0, 0))
+	a.tuyau([Vector3(-0.9, 0, 0), Vector3(0.9, 0, 0)], 0.10, A.METAL, A.SOMBRE, 3.0, 10)
+
+func _colonie_pied() -> void:
+	a.tuyau([Vector3(0, 0, 0), Vector3(0, -0.72, 0.80)], 0.10, A.METAL, A.SOMBRE, 3.0, 10)
+	a.tuyau([Vector3(0, -0.36, 0.40), Vector3(0, -0.74, 0.82)], 0.135, A.COQUE, A.BLANC, 3.0, 10)
+	for s in [-1.0, 1.0]:
+		a.tuyau([Vector3(s * 0.34, -0.05, 0), Vector3(s * 0.06, -0.66, 0.72)], 0.045, A.METAL, A.SOMBRE, 3.0, 6)
+	a.tour([Vector2(0.44, -0.06), Vector2(0.44, 0.03), Vector2(0.30, 0.10), Vector2(0.10, 0.18), Vector2(0, 0.18)], Vector3(0, -0.84, 0.86), A.METAL, A.ORANGE, 3.0, 18)
+
+func _colonie_camp() -> void:
 	for s in [-1.0, 1.0]:                                             # deux toiles tendues depuis la coque
 		var lignes := []
 		for i in 6:

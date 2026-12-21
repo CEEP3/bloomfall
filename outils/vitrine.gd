@@ -19,6 +19,19 @@ func _initialize() -> void:
 			for i in 9: p.animer(0.05, 0, 0, 0.7)
 			large = 5.4
 			ve.rotation.y = 0.0
+		elif noms[k].begins_with("champ"):   # champ12 : le champ, culture 1, âge 2
+			for nom in ["champ", "culture_" + noms[k].substr(5), "recolte_" + noms[k].substr(5, 1)]:
+				var mi := MeshInstance3D.new()
+				mi.mesh = Nature.culture(nom, 0)
+				n.add_child(mi)
+			large = 9.0
+		elif noms[k].begins_with("capsule"):   # capsule14 : à la 14e seconde
+			var va := Vaisseau.new()
+			n.add_child(va)
+			va.descendre()
+			va.aller(float(noms[k].substr(7)))
+			va.set_process(false)
+			large = 9.0
 		else:
 			var mi := MeshInstance3D.new()
 			mi.mesh = Nature.construction(noms[k], 0)
