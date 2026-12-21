@@ -1214,9 +1214,9 @@ func degager_village(v: Village) -> void:
 	for q in v.equipements:
 		if q.k > 0:
 			nettoyer(v.lieu(q), 3.4)
-	for q in v.chemin:
-		if not chemins.has(Globe.case_de(q)):
-			paver(q)
+	for k in range(v.pave, v.chemin.size()):
+		paver(v.chemin[k])
+	v.pave = v.chemin.size()
 
 ## Un morceau du sol tel qu'il est chez l'hôte : deux octets par case (vie, eau). On ne corrige que les vrais écarts.
 func corriger(debut: int, o: PackedByteArray) -> void:

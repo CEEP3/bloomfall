@@ -50,6 +50,7 @@ var batiments: Array[Dictionary] = []    # k (lequel), a, r, fait
 var equipements: Array[Dictionary] = []  # k (lequel), a, r, fait
 var chemin: Array[Vector3] = []          # du dôme vers le village voisin, ou vers la capsule
 var chemin_fini := false
+var pave := 0                            # invité, ou partie rechargée : pavés déjà posés au sol
 var _rang_vu := 0
 var _labour := 0.0
 var _marche := 0.0
