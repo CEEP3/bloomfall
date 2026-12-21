@@ -37,9 +37,24 @@ func _ready() -> void:
 		for k in 30:
 			eco.arroser(12.0 + k * 0.5, 22.0 + sin(k) * 3.0, 4.0, 1.0, 1.0)
 		eco.seve = 180.0
+		_capturer.call_deferred()
 	for a in eco.arroseurs:
 		_ajouter_arroseur(a)
 	_rafraichir_sol()
+	if eco.total_seve < 1.0 and not "capture" in OS.get_cmdline_user_args():
+		_message("Le Semeur : « La planète est morte, Pousse. Arrose la cendre : on la réveillera ensemble. »")
+
+## Mode « capture » : attend quelques images, enregistre un PNG puis quitte.
+## xvfb-run godot --rendering-driver opengl3 --path . -- capture chemin.png
+func _capturer() -> void:
+	var args := OS.get_cmdline_user_args()
+	var chemin := "user://capture.png"
+	if args.size() > 1:
+		chemin = args[1]
+	for k in 20:
+		await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png(chemin)
+	get_tree().quit()
 
 func _monde() -> void:
 	env = Environment.new()
@@ -101,8 +116,56 @@ func _monde() -> void:
 	touffes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(touffes)
 	add_child(marqueurs)
+	add_child(_base())
 	pousse = _robot()
 	add_child(pousse)
+
+## La capsule du Semeur, enfoncée dans la cendre : réservoir, établi et antenne (la base de Pousse).
+func _base() -> Node3D:
+	var b := Node3D.new()
+	b.position = Vector3(T / 2.0, 0.0, T / 2.0 + 4.0)
+	var coque := MeshInstance3D.new()
+	var cap := CapsuleMesh.new()
+	cap.radius = 1.1
+	cap.height = 3.0
+	cap.material = _matiere(Color(0.78, 0.8, 0.84), 0.6)
+	coque.mesh = cap
+	coque.position = Vector3(0, 0.9, 0)
+	coque.rotation_degrees = Vector3(0, 0, 70)
+	b.add_child(coque)
+	var reservoir := MeshInstance3D.new()
+	var cyl := CylinderMesh.new()
+	cyl.top_radius = 0.6
+	cyl.bottom_radius = 0.6
+	cyl.height = 1.1
+	cyl.material = _matiere(Color(0.35, 0.65, 0.9), 0.3)
+	reservoir.mesh = cyl
+	reservoir.position = Vector3(-2.2, 0.55, 1.2)
+	b.add_child(reservoir)
+	var etabli := MeshInstance3D.new()
+	var bloc := BoxMesh.new()
+	bloc.size = Vector3(1.6, 0.8, 0.8)
+	bloc.material = _matiere(Color(0.6, 0.42, 0.25), 0.9)
+	etabli.mesh = bloc
+	etabli.position = Vector3(2.2, 0.4, 1.2)
+	b.add_child(etabli)
+	var antenne := MeshInstance3D.new()
+	var mat_a := CylinderMesh.new()
+	mat_a.top_radius = 0.03
+	mat_a.bottom_radius = 0.07
+	mat_a.height = 2.6
+	mat_a.material = _matiere(Color(0.9, 0.85, 0.7), 0.4)
+	antenne.mesh = mat_a
+	antenne.position = Vector3(1.0, 2.3, -0.4)
+	b.add_child(antenne)
+	return b
+
+func _matiere(c: Color, metal: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = c
+	m.metallic = metal
+	m.roughness = 0.6
+	return m
 
 func _robot() -> Node3D:
 	var r := Node3D.new()
@@ -246,7 +309,8 @@ func _rafraichir_sol() -> void:
 			var h: float = clamp(v * 2.0 - 0.8, 0.0, 1.2)
 			var ox := fposmod(sin((i * 3 + k) * 78.233) * 43758.5, 1.0)
 			var oz := fposmod(sin((i * 3 + k) * 12.989) * 24634.6, 1.0)
-			var b := Basis().scaled(Vector3(1, max(h, 0.001), 1))
+			var e := 0.0 if h < 0.02 else 1.0      # pas de brin visible sur la cendre
+			var b := Basis().scaled(Vector3(e, h * e, e))
 			mt.set_instance_transform(j, Transform3D(b, Vector3(x + ox, 0.35 * h, y + oz)))
 			mt.set_instance_color(j, HERBE.lightened(0.15 * k).darkened(0.1 * ox))
 
