@@ -1,6 +1,14 @@
 # Journal des versions
 
 ## Lot 1 (en cours)
+- **Planète ronde** : un globe de 393 216 cases (environ 1 885 m de tour) remplace la carte plate de 40 × 40. Relief,
+  rochers, horizon courbe ; la molette recule jusqu'à voir toute la planète depuis l'espace.
+- L'eau compte : le réservoir de Pousse se vide, on le remplit à la capsule ou à un puits que l'on creuse sur place.
+- L'herbe pousse en 100 secondes environ après l'arrosage. Brins qui ondulent au vent, fleurs.
+- 8 améliorations (jet, réservoir, largeur, vitesse, herbe plus riche, puits, arroseurs, portée des arroseurs). Les
+  puits et les arroseurs se posent là où se trouve Pousse.
+- Rythme mesuré par le joueur robot : 0,5 % en 10 min, 12 % en 1 h, 26 % en 2 h.
+- Les parties de l'ancienne carte plate ne sont pas reprises (nouvelle sauvegarde).
 - Première base : planète Cendre 40 × 40 en 3D, robot Pousse qui suit la souris, arrosoir (maintenir le clic),
   la cendre devient terre puis herbe, sève produite par l'herbe, 4 améliorations (arrosoir plus large, plus d'eau,
   herbe plus riche, arroseur automatique), jauge « planète vivante », ciel qui passe du gris au bleu, sauvegarde

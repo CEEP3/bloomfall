@@ -15,6 +15,10 @@ docker run --rm -v "$PWD":/projet -w /projet ceep3/godot:4.8 godot --headless -s
 ```
 
 ## Organisation
+- `scripts/globe.gd` : la géométrie de la planète (cases, distances, déplacements).
 - `scripts/economie.gd` : toute la logique (sans affichage), utilisée aussi par le joueur robot.
-- `scripts/main.gd` : la 3D, le robot Pousse et l'interface.
+- `scripts/planete.gd` : le sol, l'herbe, les fleurs et les rochers (`shaders/`).
+- `scripts/main.gd` : caméra, ciel, robot Pousse, constructions et interface.
+- Capture d'écran : `xvfb-run -a godot --rendering-driver opengl3 --path . -- capture image.png [recul]`
+  (recul 18 = près de Pousse, 900 = depuis l'espace).
 - Ressources extérieures : uniquement CC0, listées dans `CREDITS.md`.
