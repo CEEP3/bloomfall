@@ -65,6 +65,12 @@ func ramasser(d: Vector3) -> int:
 			return l.e
 	return -1
 
+func a_ramasser(d: Vector3) -> bool:
+	return lieux.any(func(l): return not l.pris and d.dot(l.d) > 0.9998 and Globe.distance(d, l.d) < 4.5)
+
+func a_decouvrir(d: Vector3) -> bool:
+	return surprises.any(func(s): return not s.vu and d.dot(s.d) > 0.998 and Globe.distance(d, s.d) < 13.0)
+
 ## Ce qui manque encore dans la nature pour relâcher l'espèce k : [texte, prêt].
 func habitat(k: int) -> Array:
 	var nb := [0, 0, 0, 0, 0]

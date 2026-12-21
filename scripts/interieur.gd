@@ -28,6 +28,7 @@ var meubles := {
 var niveau := -1
 var souvenirs := 0                       # combien d'anciens ont parlé : autant de cristaux sur l'étagère
 var _cristaux: Array[MeshInstance3D] = []
+var bouge := false
 var ou := Vector3(0, 0, 3.2)             # Pousse, dans la pièce
 var cap := Vector3(0, 0, -1)
 var pousse := Pousse.new()
@@ -304,6 +305,7 @@ func animer(dt: float, sens: Vector2) -> String:
 				if c.length() < centre + 0.45 and centre > 0.0 and pas.dot(-ou.normalized()) > 0.1:
 					var cote := Vector3(-ou.z, 0, ou.x).normalized()
 					pas = cote * signf(cote.dot(reste) + 0.001)
+	bouge = pas != Vector3.ZERO
 	if pas != Vector3.ZERO:
 		ou += pas * allure * dt
 		cap = cap.slerp(pas, minf(1.0, dt * 10.0)).normalized() if cap.dot(pas) > -0.98 else (cap + Vector3(-cap.z, 0, cap.x) * 0.3).normalized()

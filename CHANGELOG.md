@@ -1,6 +1,11 @@
 # Journal des versions
 
 ## Lot 1 (en cours)
+- **Jouer ensemble**, jusqu'à six : « Jouer ensemble » sur l'accueil, un nom, une couleur, et un code de quatre lettres à donner
+  à ses amis. L'équipage se retrouve à bord du Semeur ; quand le capitaine monte dans la capsule, tout le monde descend sur la
+  planète. Tout est partagé : sève, constructions, villages, histoire et fin. On peut rejoindre une partie en cours.
+  La planète est enregistrée chez le capitaine, à part de sa partie solo. G : saluer.
+- **Le pont du Semeur** : une nouvelle partie en solo passe aussi par là, avant la descente.
 - **Nouvel accueil** : Pousse assis au soleil couchant sur ta propre planète, le nom du jeu redessiné, un menu discret.
   Tout le jeu a maintenant une police plus ronde.
 - **Un centre pour le campement** : le QG, le garage et l'Arche se font face autour d'une petite place ronde, avec un arbre,

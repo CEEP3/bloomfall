@@ -73,6 +73,7 @@ func preparer(j) -> void:
 		p.pressed.connect(func():
 			jeu.equipage.couleur = k
 			jeu.equipage.garder()
+			jeu._peindre()
 			_teindre())
 		rangee.add_child(p)
 		_pastilles.append(p)
@@ -186,7 +187,6 @@ func montrer(page := "menu") -> void:
 	var duree := "   %d h %02d" % [minutes / 60, minutes % 60] if minutes > 0 else ""
 	_boutons.continuer.text = "Continuer" + duree
 	_boutons.avant.visible = jeu.partie_de_cote()
-	_boutons.ouvrir_ensemble.visible = false      # bientôt
 	_boutons.quitter.visible = not OS.has_feature("web")
 	_boutons.reprendre_equipe.visible = FileAccess.file_exists(jeu.CHEMIN_EQUIPE)
 	_boutons.creer.text = "Nouvelle planète à plusieurs" if _boutons.reprendre_equipe.visible else "Créer un équipage"

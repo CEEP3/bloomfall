@@ -88,6 +88,40 @@ func _morceau(nom: String, parent: Node3D) -> MeshInstance3D:
 	parent.add_child(n)
 	return n
 
+static var _peints := {}                 # couleur -> {maille d'origine -> maille repeinte}
+
+## Change la peinture orange de Pousse : chaque joueur a la sienne.
+func peindre(c: Color) -> void:
+	var orange := Color(1.0, 0.60, 0.25)
+	_repeindre(self, c, orange)
+
+func _repeindre(n: Node, c: Color, orange: Color) -> void:
+	if n is MeshInstance3D and n.mesh is ArrayMesh:
+		var origine: ArrayMesh = n.get_meta("origine", n.mesh)
+		n.set_meta("origine", origine)
+		n.mesh = origine if c.is_equal_approx(orange) else _repeinte(origine, c, orange)
+	for e in n.get_children():
+		_repeindre(e, c, orange)
+
+static func _repeinte(m: ArrayMesh, c: Color, orange: Color) -> ArrayMesh:
+	var cle := [m, c]
+	if _peints.has(cle):
+		return _peints[cle]
+	var r := ArrayMesh.new()
+	for k in m.get_surface_count():
+		var t := m.surface_get_arrays(k)
+		var couleurs: PackedColorArray = t[Mesh.ARRAY_COLOR] if t[Mesh.ARRAY_COLOR] else PackedColorArray()
+		for i in couleurs.size():
+			var q := couleurs[i]
+			if absf(q.r - orange.r) + absf(q.g - orange.g) + absf(q.b - orange.b) < 0.12:
+				couleurs[i] = Color(c, q.a)
+		if not couleurs.is_empty():
+			t[Mesh.ARRAY_COLOR] = couleurs
+		r.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, t, [], {}, m.surface_get_format(k) & (Mesh.ARRAY_CUSTOM0 | Mesh.ARRAY_CUSTOM1))
+		r.surface_set_material(k, m.surface_get_material(k))
+	_peints[cle] = r
+	return r
+
 func planter() -> void:
 	_plante = 0.9
 	_joie = 1.6

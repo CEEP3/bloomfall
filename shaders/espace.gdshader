@@ -2,6 +2,7 @@
 shader_type spatial;
 render_mode unshaded, shadows_disabled;
 uniform float vie = 0.0;
+uniform float dedans = 0.0;             // 1 = on regarde depuis le Semeur : on ne le voit pas
 float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
@@ -22,7 +23,7 @@ void fragment() {
 	s = mat2(vec2(0.94, 0.34), vec2(-0.34, 0.94)) * s;
 	float corps = smoothstep(0.004, -0.004, max(abs(s.y) - 0.035, abs(s.x) - 0.19));
 	float anneau = smoothstep(0.012, 0.0, abs(length(s * vec2(2.6, 1.0)) - 0.13));
-	c = mix(c, vec3(0.90, 0.90, 0.86), max(corps, anneau));
-	c += vec3(1.0, 0.6, 0.25) * smoothstep(0.05, 0.0, length(s - vec2(-0.21, 0.0)));
+	c = mix(c, vec3(0.90, 0.90, 0.86), max(corps, anneau) * (1.0 - dedans));
+	c += (1.0 - dedans) * vec3(1.0, 0.6, 0.25) * smoothstep(0.05, 0.0, length(s - vec2(-0.21, 0.0)));
 	ALBEDO = c;
 }

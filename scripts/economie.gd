@@ -120,6 +120,8 @@ var vehicule := -1                       # celui que Pousse conduit, -1 = à pie
 var gare := -1                           # celui qui attend dehors, -1 = aucun
 var lieu_gare := Vector3.ZERO            # où il attend
 var cap_gare := Vector3.ZERO             # et vers où il regarde
+var suit := false                         # invité d'un équipage : l'hôte décide, cette planète-ci suit
+var quand_verse := Callable()            # prévenu de l'eau que verse Pousse (jeu à plusieurs)
 var _eau_due := 0.0                      # temps d'arrosage pas encore versé (grandes zones)
 var forestiers: Array[Dictionary] = []   # ici, but, travail, poses (plantes déjà posées), clairiere, e, etat
 var plantes: Array[Dictionary] = []      # e (espèce), d (direction), age
@@ -209,12 +211,13 @@ func construire_garage() -> bool:
 	return true
 
 ## Achète le véhicule suivant et monte dedans.
-func acheter_vehicule() -> bool:
+func acheter_vehicule(monte := true) -> bool:
 	if not garage or achetes >= VEHICULES.size() or seve < VEHICULES[achetes].cout:
 		return false
 	seve -= VEHICULES[achetes].cout
 	achetes += 1
-	conduire(achetes - 1)
+	if monte:
+		conduire(achetes - 1)
 	return true
 
 func conduire(k: int) -> void:
@@ -591,11 +594,15 @@ func arroser(d: Vector3, dt: float) -> bool:
 		return true
 	t = _eau_due
 	_eau_due = 0.0
-	var perce := _sait("perce")
-	var fond := _sait("fond")
+	verser(d, r, debit() * t, _sait("perce"), _sait("fond"))
+	if quand_verse.is_valid():
+		quand_verse.call(d, r, debit() * t, _sait("perce"), _sait("fond"))
+	return true
+
+func verser(d: Vector3, r: float, force: float, perce: bool, fond: bool) -> void:
 	var cases := Globe.autour(d, r)
 	for i in cases:
-		var q: float = debit() * t * (1.0 - 0.4 * cases[i] / r)
+		var q: float = force * (1.0 - 0.4 * cases[i] / r)
 		if perce:
 			var b := bloc_de(i)
 			if terrain[b] == EPAISSE:
@@ -603,7 +610,6 @@ func arroser(d: Vector3, dt: float) -> bool:
 			elif fond and terrain[b] == GLACE:
 				_changer_bloc(b, 0)
 		_mouiller(i, q)
-	return true
 
 func _mouiller(i: int, q: float) -> bool:
 	var sol := terrain[((i >> 10) << 6) | ((i >> 2) & 63)]
@@ -635,7 +641,13 @@ func _tic(dt: float) -> void:
 	for k in range(_part, forestiers.size(), PARTS):
 		_conduire(k, dt * PARTS * elan_machines())
 	_pousser(_part, dt * PARTS)
-	if _part == 0:
+	if _part == 0 and suit:
+		_grandir(dt * PARTS)
+		histoire.temps_de_jeu += dt * PARTS
+		for v in villages:
+			for c in v.champs:
+				c.age += dt * PARTS
+	elif _part == 0:
 		_grandir(dt * PARTS)
 		_etendre()
 		_accueillir()
@@ -731,6 +743,8 @@ func _piloter(k: int, dt: float) -> void:
 	var v := drones[k]
 	if v.has("rend") and v.but == Vector3.ZERO or v.etat == "rendu":
 		v.etat = "rendu"
+		return
+	if v.but == Vector3.ZERO and suit:
 		return
 	if v.but == Vector3.ZERO:
 		v.but = _chercher(k, v.ici)
@@ -873,6 +887,8 @@ func _conduire(k: int, dt: float) -> void:
 	if v.poses >= PAR_FORESTIER and not v.has("rend"):
 		v.etat = "fini"
 		return
+	if v.but == Vector3.ZERO and suit:
+		return
 	if v.but == Vector3.ZERO:
 		_choisir_plant(v, k)
 		if v.but == Vector3.ZERO:
@@ -888,7 +904,7 @@ func _conduire(k: int, dt: float) -> void:
 		return
 	v.etat = "plante"
 	v.travail += dt
-	if v.travail >= TEMPS_FORESTIER:
+	if v.travail >= TEMPS_FORESTIER and not suit:
 		_poser_plant(v)
 
 func _poser_plant(v: Dictionary) -> void:
@@ -1063,17 +1079,7 @@ func charger(d: Dictionary) -> float:
 	var fiches: Array = d.get("villages", [])
 	for k in mini(fiches.size(), villages.size()):
 		villages[k].charger(fiches[k])
-		for q in villages[k].champs:
-			nettoyer(villages[k].lieu(q), 4.2)
-		for q in villages[k].cabanes:
-			nettoyer(villages[k].lieu(q), 3.4)
-		for q in villages[k].batiments:
-			nettoyer(villages[k].lieu(q), 4.0)
-		for q in villages[k].equipements:
-			if q.k > 0:
-				nettoyer(villages[k].lieu(q), 3.4)
-		for q in villages[k].chemin:
-			paver(q)
+		degager_village(villages[k])
 	_degager_le_centre()
 	histoire.charger(d.get("histoire", {}))
 	if histoire.fini:
@@ -1086,10 +1092,10 @@ func charger(d: Dictionary) -> float:
 	var poses: Array = d.get("forestiers", [])
 	for k in niveaux.forestier:
 		_nouveau_forestier(poses[k] if k < poses.size() else 0)
-	_zones.clear()
-	for a in arroseurs:
-		_zones.append(_zone(a))
+	refaire_zones()
 	change.fill(true)
+	if suit:
+		return 0.0
 	return rattraper(Time.get_unix_time_from_system() - float(d.heure))
 
 ## Fait passer d'un coup un long moment (jeu fermé ou onglet caché) ; renvoie la sève gagnée.
@@ -1148,3 +1154,129 @@ func rattraper(secondes: float) -> float:
 	seve += gain
 	total_seve += gain
 	return seve - avant
+
+# --- À plusieurs ----------------------------------------------------------------------------------------------------------------
+
+## Toutes les actions des joueurs, seul ou à plusieurs. À plusieurs, elles ont lieu chez l'hôte.
+func faire(action: String, a: Array):
+	match action:
+		"acheter": return a[0] in AMELIORATIONS and acheter(a[0], a[1])
+		"planter": return planter(clampi(a[0], 0, PLANTES.size() - 1), a[1])
+		"foret": return planter_foret(clampi(a[0], 0, PLANTES.size() - 1), a[1])
+		"rendre": return a[0] in PIECES and rendre(a[0])
+		"equiper": return a[0] < villages.size() and villages[a[0]].equiper(a[1])
+		"metier":
+			if a[0] < villages.size():
+				villages[a[0]].metier = a[1]
+			return true
+		"garage": return construire_garage()
+		"vehicule": return acheter_vehicule(false)
+		"module": return ameliorer_qg()
+		"arche": return arche.construire()
+		"espece": return arche.agir(a[0])
+		"casser": return casser(a[0]) if casses[a[0]] == 0 else {}
+		"ramasser": return arche.ramasser(a[0])
+		"decouvrir":
+			var s := arche.decouvrir(a[0])
+			if s.is_empty():
+				return {}
+			var gain := 200.0 + production() * 60.0
+			gagner(gain)
+			return {"e": s.e, "gain": gain}
+		"batir": return histoire.batir()
+		"ecouter": return histoire.ecouter(a[0])
+	return false
+
+func gagner(x: float) -> void:
+	seve += x
+	total_seve += x
+
+func rayon_pour(k: int) -> float: return (2.2 + 0.7 * niveaux.rayon) * (1.0 if k < 0 else float(VEHICULES[k].zone))
+func devant_pour(k: int) -> float: return rayon_pour(k) + (0.9 if k < 0 else VEHICULES[k].bec.x * 0.6)
+
+func refaire_zones() -> void:
+	_zones.clear()
+	for a in arroseurs:
+		_zones.append(_zone(a))
+
+## Rase l'herbe là où le village a bâti.
+func degager_village(v: Village) -> void:
+	for q in v.champs:
+		nettoyer(v.lieu(q), 4.2)
+	for q in v.cabanes:
+		nettoyer(v.lieu(q), 3.4)
+	for q in v.batiments:
+		nettoyer(v.lieu(q), 4.0)
+	for q in v.equipements:
+		if q.k > 0:
+			nettoyer(v.lieu(q), 3.4)
+	for q in v.chemin:
+		if not chemins.has(Globe.case_de(q)):
+			paver(q)
+
+## Un morceau du sol tel qu'il est chez l'hôte : deux octets par case (vie, eau). On ne corrige que les vrais écarts.
+func corriger(debut: int, o: PackedByteArray) -> void:
+	@warning_ignore("integer_division")
+	var n := mini(o.size() / 2, Globe.CASES - debut)
+	@warning_ignore("integer_division")
+	var face := debut / (Globe.N * Globe.N)
+	for j in n:
+		var i := debut + j
+		var a := o[j * 2]
+		var b := o[j * 2 + 1]
+		if absi(a - octets[i * 2]) < 9 and absi(b - octets[i * 2 + 1]) < 26:
+			continue
+		if a == 100 and vie[i] > 0.38:       # rasée à l'écran : on ne sait pas ce qu'il y a dessous
+			continue
+		var avant := vie[i]
+		var apres := a / 255.0
+		vie[i] = apres
+		eau[i] = b / 255.0
+		_somme_vie += apres - avant
+		_somme_prod += maxf(0.0, apres * 2.0 - 1.0) - maxf(0.0, avant * 2.0 - 1.0)
+		octets[i * 2] = mini(a, 100) if rase.has(i) else a
+		octets[i * 2 + 1] = b
+		change[face] = true
+		if b > 0:
+			_actives[i % PARTS][i] = true
+		else:
+			_actives[i % PARTS].erase(i)
+
+func suivre_terrain(face: int, t: PackedByteArray) -> void:
+	for j in mini(t.size(), 4096):
+		terrain[face * 4096 + j] = t[j]
+	terrain_change[face] = true
+
+func changer_plantes(plus: Array, moins: Array) -> void:
+	if not moins.is_empty():
+		var parties := {}
+		for d in moins:
+			parties[d] = true
+		plantes = plantes.filter(func(p): return not parties.has(p.d))
+	plantes.append_array(plus)
+	plantes_changees = true
+
+func decrire(robots: Array[Dictionary]) -> Array:
+	return robots.map(func(v): return [v.ici, v.but, v.travail, v.etat, v.get("poses", 0), v.get("rend", -1)])
+
+## Les robots de l'hôte : on garde leur mouvement tant qu'il ne s'éloigne pas trop du sien.
+func suivre_robots(vols: Array, roues: Array) -> void:
+	for f in [[drones, vols], [forestiers, roues]]:
+		var ici: Array = f[0]
+		while ici.size() > f[1].size():
+			ici.pop_back()
+		while ici.size() < f[1].size():
+			ici.append({"ici": f[1][ici.size()][0], "but": Vector3.ZERO, "travail": 0.0, "etat": "cherche", "poses": 0, "clairiere": Vector3.ZERO, "e": 0})
+		for k in ici.size():
+			var v: Dictionary = ici[k]
+			var r: Array = f[1][k]
+			if Globe.distance(v.ici, r[0]) > 20.0:
+				v.ici = r[0]
+			v.but = r[1]
+			v.travail = r[2]
+			v.etat = r[3]
+			v.poses = r[4]
+			if r[5] >= 0:
+				v.rend = r[5]
+			else:
+				v.erase("rend")

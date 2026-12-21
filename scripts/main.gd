@@ -51,7 +51,20 @@ var recit := Recit.new()             # la caméra et les sous-titres des scènes
 var scenes := Scenes.new()
 var semeur := Semeur.new()
 var accueil := Accueil.new()
-var equipage := Equipage.new()
+var equipage: Equipage                # les autres joueurs ; il survit au rechargement de la scène
+var equipiers := {}                  # numéro -> Equipier
+var equipiers_caches := false
+var pont := Pont.new()               # le pont du Semeur, avant la descente
+var pont_ui: Control
+var lbl_code: Label
+var lbl_gens: RichTextLabel
+var lbl_pont: Label
+var salle = null                      # la salle d'arcade
+var copain: HBoxContainer             # en haut : l'équipier le plus proche
+var aiguille_copain: Polygon2D
+var lbl_copain: Label
+var reprise := false                  # hôte : on rouvre la planète de l'équipage
+static var annonce := ""             # à dire sur la page d'accueil, après un départ
 var attente := 0.0                    # temps passé à l'accueil : la planète le rattrape quand on continue
 var retour := ""                      # ce que la planète a produit pendant l'absence, à dire en entrant
 var allure_forcee := 0.0
@@ -171,6 +184,9 @@ var effort := -1.0                   # secondes passées à casser ce rocher, -1
 
 func _ready() -> void:
 	demo = "capture" in OS.get_cmdline_user_args()
+	equipage = Equipage.lui(get_tree())
+	eco.suit = equipage.en_jeu and equipage.invite()
+	eco.quand_verse = equipage.arrose
 	get_tree().auto_accept_quit = false
 	add_child(sons)
 	_ciel()
@@ -214,6 +230,11 @@ func _ready() -> void:
 	interieur.preparer(planete)
 	add_child(hangar)
 	hangar.preparer(planete)
+	add_child(pont)
+	pont.preparer(planete)
+	_peindre()
+	equipage.nouveau.connect(_equipage_change)
+	equipage.refuse.connect(func(t: String): accueil.dire(t))
 	_poser(atelier, Globe.avancer(Economie.BASE, Vector3(-0.9, 0, -0.5).normalized(), 10.0), 0.9)
 	_montrer_constructions()
 	for c in eco.colonies:
@@ -232,9 +253,24 @@ func _ready() -> void:
 		return
 	match depart:
 		"neuve": scenes.ouverture()
+		"equipe":
+			equipage.monde = {}
+			equipage.brancher(self)
+			if equipage.neuve:
+				scenes.chute()
+			else:
+				recit.voile = 1.0
+				_message("L'équipage est au complet. Au travail !" if equipage.hote() else "Bienvenue sur la planète de %s !" % equipage.prenom(1), 8.0)
 		"reprendre": commencer()
-		_: montrer_accueil()
+		_:
+			montrer_accueil()
+			if annonce != "":
+				accueil._ouvrir("ensemble")
+				accueil.dire(annonce)
+				annonce = ""
 	depart = ""
+	if equipage.jeu != self:
+		equipage.brancher(self)
 
 ## Pousse est au sol : la partie commence, ou reprend.
 func commencer() -> void:
@@ -246,13 +282,25 @@ func commencer() -> void:
 # --- Sauvegarde ------------------------------------------------------------------------------
 
 func _charger() -> void:
-	if not FileAccess.file_exists(CHEMIN):
+	var d = null
+	if equipage.en_jeu and equipage.invite():
+		d = equipage.monde
+		d.heure = Time.get_unix_time_from_system()
+		d.vehicule = -1
+		d.gare = -1
+		heure = d.get("heure_du_jour", heure)
+	elif equipage.en_jeu and equipage.neuve:
+		ici = Globe.avancer(Economie.BASE, place_de_depart(), 7.0)
 		return
-	var f := FileAccess.open(CHEMIN, FileAccess.READ)
-	var d = f.get_var() if f else null
+	else:
+		var chemin := CHEMIN_EQUIPE if equipage.en_jeu else CHEMIN
+		if not FileAccess.file_exists(chemin):
+			return
+		var f := FileAccess.open(chemin, FileAccess.READ)
+		d = f.get_var() if f else null
 	if d is Dictionary and d.get("version") == 2:
 		var gain := eco.charger(d)
-		ici = d.ici
+		ici = d.ici if not eco.suit else Globe.avancer(Economie.BASE, place_de_depart(), 7.0)
 		avant = Globe.tangente(ici)
 		regard = avant
 		if gain >= 1.0:
@@ -273,9 +321,21 @@ func montrer_accueil() -> void:
 func _retour_accueil() -> void:
 	_quitter_qg()
 	_sauver()
+	if equipage.actif():
+		equipage.quitter()
+		_recharger("")
+		return
 	montrer_accueil()
 
 func _choix_accueil(quoi: String) -> void:
+	match quoi:                          # on reste sur l'accueil le temps de la connexion
+		"creer", "reprendre_equipe":
+			reprise = quoi == "reprendre_equipe"
+			equipage.creer()
+			return
+		"rejoindre":
+			equipage.rejoindre(accueil.code.text.strip_edges())
+			return
 	accueil.visible = false
 	scenes.quitter_accueil()
 	match quoi:
@@ -311,23 +371,207 @@ func _choix_accueil(quoi: String) -> void:
 				DirAccess.rename_absolute(CHEMIN + ".echange", DE_COTE)
 			_recharger("reprendre")
 
+# --- L'équipage -------------------------------------------------------------------------------------------------------
+
+func _equipage_change() -> void:
+	if accueil.visible and equipage.actif():
+		if equipage.invite() and not equipage.gens.is_empty() and equipage.en_jeu:
+			return
+		if not pont.ouverte:
+			accueil.visible = false
+			scenes.quitter_accueil()
+			recit.finir()
+			recit.voile = 1.0
+			entrer_au_pont()
+	_afficher_pont()
+
+## À bord du Semeur : seul avant une nouvelle partie, ou avec l'équipage en attendant le départ.
+func entrer_au_pont() -> void:
+	recit.voile = 1.0
+	pont.entrer(0, 0.0, [])
+	if equipage.actif():
+		pont.ou.x = [0.0, 1.5, -1.5, 3.0, -3.0, 0.7][equipage.moi - 1]
+	clic = false
+	pousse.visible = true
+	_afficher_pont()
+	if equipage.actif():
+		return
+	_message("Le Semeur : « Te voilà réveillé, petit jardinier. Fais un tour si tu veux. Quand tu seras prêt, la capsule t'attend, à droite. »\n(Clique pour marcher, ou ZQSD. E pour utiliser.)", 16.0)
+
+func _peindre() -> void:
+	for p in [pousse, interieur.pousse, hangar.pousse, pont.pousse]:
+		p.peindre(Equipage.COULEURS[equipage.couleur])
+
+func _afficher_pont() -> void:
+	pont_ui.visible = pont.ouverte
+	if not pont.ouverte:
+		return
+	lbl_code.get_parent().get_parent().visible = equipage.actif()
+	lbl_code.text = equipage.code
+	var t := ""
+	for id in equipage.gens:
+		t += "[color=#%s]%s%s[/color]     " % [equipage.teinte(id).lerp(Color.WHITE, 0.25).to_html(false), str(equipage.gens[id].nom).replace("[", ""), " (capitaine)" if id == 1 else ""]
+	lbl_gens.text = "[center]%s[/center]" % t.strip_edges()
+
+func _utiliser_pont(id: String) -> void:
+	match id:
+		"capsule":
+			if pont._depart != 0.0:
+				return
+			if equipage.invite():
+				_message("%s est capitaine : la descente se lance quand cette personne monte dans la capsule." % equipage.prenom(1), 6.0)
+			elif equipage.hote():
+				if not reprise and FileAccess.file_exists(CHEMIN_EQUIPE):
+					DirAccess.rename_absolute(CHEMIN_EQUIPE, CHEMIN_EQUIPE + ".avant")
+				equipage.lancer(not reprise)
+			else:
+				pont.partir(func():
+					pont.quitter()
+					_afficher_pont()
+					scenes.chute())
+		"baie": _message("Une planète entière, sans une feuille. On distingue de vieilles lignes sous la cendre… comme des chemins.", 7.0)
+		"dormeurs": _message("Le Semeur : « Ils rêvent de forêts. Certains sourient. Ne fais pas trop de bruit. »", 7.0)
+		"porte":
+			pont.quitter()
+			_afficher_pont()
+			sons.chanson(false)
+			equipage.quitter()
+			_recharger("")
+
+## Où chacun se tient en sortant de la capsule : une rangée, face à la place.
+func place_de_depart() -> Vector3:
+	return Vector3([0.0, 1.7, -1.7, 3.4, -3.4, 5.0][maxi(equipage.moi, 1) - 1], 0, 7.0).normalized()
+
+func lieu() -> int:
+	if espace or (recit.actif and equipiers_caches) or accueil.visible:
+		return Equipage.ABSENT
+	return Equipage.PONT if pont.ouverte else (Equipage.QG if qg.visible else (Equipage.GARAGE if garage.visible else (Equipage.SALLE if salle and salle.ouverte else Equipage.DEHORS)))
+
+## Ce que les autres voient de moi : lieu, position, regard, vitesse, jet, véhicule, eau.
+func ma_place() -> Array:
+	var p := _dedans()
+	if p:
+		return [lieu(), p.ou, p.cap, p.allure if p.bouge else 0.0, 0.0, -1, 1.0]
+	return [lieu(), pied_force.normalized() if pied_force != Vector3.ZERO else ici, regard, allure_forcee if allure_forcee > 0.0 else (eco.vitesse() if en_marche else 0.0), force_jet, eco.vehicule, eco.reserve / maxf(1.0, eco.capacite())]
+
+func _animer_equipiers(dt: float) -> void:
+	for id in equipiers.keys():
+		if not equipage.gens.has(id) or not equipage.actif():
+			equipiers[id].queue_free()
+			equipiers.erase(id)
+	var proche := Vector3.ZERO
+	var qui_ := 0
+	for id in equipage.places:
+		if id == equipage.moi:
+			continue
+		if not equipiers.has(id):
+			var e := Equipier.new()
+			add_child(e)
+			e.preparer(self, id)
+			equipiers[id] = e
+		var p: Array = equipage.places[id]
+		equipiers[id].animer(dt, p, self, _dedans())
+		if p[0] == Equipage.DEHORS and (proche == Vector3.ZERO or ici.dot(p[1]) > ici.dot(proche)):
+			proche = p[1]
+			qui_ = id
+	var loin := Globe.distance(ici, proche) if proche != Vector3.ZERO else 0.0
+	copain.visible = loin > 28.0
+	if copain.visible:
+		lbl_copain.text = "%s  %d m" % [equipage.prenom(qui_), int(loin)]
+		aiguille_copain.color = equipage.teinte(qui_)
+		var vers := proche - ici * proche.dot(ici)
+		aiguille_copain.rotation = atan2(vers.dot(avant.cross(ici)), vers.dot(avant))
+
+## Un vestige parle : l'histoire avance pour tout le monde.
+func ecouter(k: int) -> void:
+	var nouveau := not eco.histoire.trouve(k)
+	eco.histoire.ecouter(k)              # tout de suite ici : la scène commence
+	if not equipage.actif():
+		return
+	if equipage.invite():
+		equipage.faire("ecouter", [k], func(_ok): pass)
+	else:
+		equipage.apres("ecouter")
+	if nouveau:
+		equipage.envoyer("dit", "%s a réveillé un souvenir des anciens jardiniers. Il t'attend sur l'étagère du QG." % equipage.nom)
+
+func dire_equipage(t: String) -> void:
+	if not accueil.visible and not recit.actif:
+		_message(t, 5.0)
+		sons.jouer("foret", -14.0)
+
+func saluer() -> void:
+	(_dedans().pousse if _dedans() else pousse)._joie = 2.0
+	sons.jouer("plante", -8.0)
+	equipage.envoyer("salut")
+
+func salut_de(id: int) -> void:
+	if equipiers.has(id):
+		equipiers[id].corps._joie = 2.0
+		equipiers[id].corps._plante = 0.9
+		if equipiers[id].visible:
+			sons.jouer("plante", -14.0)
+
+## L'équipage n'existe plus (l'hôte est parti, ou la liaison est coupée) : retour à l'accueil.
+func fin_equipage(texte: String) -> void:
+	annonce = texte
+	pont.quitter()
+	_recharger("")
+
+## La graine de l'Arbre-Monde est plantée : tout l'équipage regarde la fin.
+func fin_commune() -> void:
+	_quitter_qg()
+	_quitter_garage()
+	for f in [jardin, tablette, village, arche, registre]:
+		f.visible = false
+	if eco.vehicule >= 0:
+		saut = 0.0
+		_monter_ou_descendre()
+	scenes.fin()
+
+func _faire(action: String, args: Array, suite: Callable) -> void:
+	equipage.faire(action, args, suite)
+
+## La planète a changé (par moi ou par un autre) : on met les modèles à jour.
+func montrer_changements(action: String) -> void:
+	_montrer_constructions()
+	if eco.rochers_changes or action == "casser":
+		eco.rochers_changes = false
+		planete.montrer_rochers()
+	if action in ["tout", "ramasser", "arche", "espece"]:
+		_montrer_echantillons()
+	if action in ["tout", "module", "garage", "vehicule", "arche", "espece"]:
+		_grandir()
+		if garage.visible:
+			hangar.meubler(_palier_garage())
+		if qg.visible:
+			interieur.meubler(eco.modules)
+	temps_ui = 1.0
+
 func _recharger(comment: String) -> void:
+	if not is_processing():
+		return
+	equipage.brancher(null)
+	for x in equipage.nouveau.get_connections() + equipage.refuse.get_connections():
+		x.signal.disconnect(x.callable)
+	eco.quand_verse = Callable()
 	depart = comment
 	set_process(false)
 	for v in eco.villages:               # ces objets se tiennent l'un l'autre : on les sépare pour rendre la mémoire
 		v.eco = null
 	eco.arche.eco = null
 	eco.histoire.eco = null
-	get_tree().reload_current_scene()
+	get_tree().reload_current_scene.call_deferred()
 
 func _sauver() -> void:
-	if demo or accueil.visible or not is_processing() or (recit.actif and eco.total_seve < 1.0):
+	if demo or accueil.visible or pont.ouverte or eco.suit or not is_processing() or (recit.actif and eco.total_seve < 1.0):
 		return
-	var f := FileAccess.open(CHEMIN + ".tmp", FileAccess.WRITE)
+	var chemin := CHEMIN_EQUIPE if equipage.en_jeu else CHEMIN
+	var f := FileAccess.open(chemin + ".tmp", FileAccess.WRITE)
 	if f:
 		f.store_var(eco.sauver(ici))
 		f.close()
-		DirAccess.rename_absolute(CHEMIN + ".tmp", CHEMIN)
+		DirAccess.rename_absolute(chemin + ".tmp", chemin)
 
 func _notification(quoi: int) -> void:
 	if quoi == NOTIFICATION_WM_CLOSE_REQUEST:
@@ -822,11 +1066,24 @@ func _capturer() -> void:
 				planete.onde_finie()
 				anciens.placer_jardin()
 				inclinaison = 78.0
-		elif args[3] == "accueil":
+		elif args[3].begins_with("accueil"):
 			montrer_accueil()
+			if args[3] == "accueil2":
+				accueil._ouvrir("ensemble")
 			for n in 30:
 				accueil.animer(0.1)
 				recit.animer(0.1)
+		elif args[3].begins_with("pont"):
+			equipage.moi = int(args[3].substr(4)) if args[3].length() > 4 else 0
+			if equipage.moi:
+				equipage.code = "FLEUR".left(4)
+				equipage.gens = {1: {"nom": "Cécilien", "couleur": 0}, 2: {"nom": "Nina", "couleur": 1}, 3: {"nom": "Tom", "couleur": 2}}
+			entrer_au_pont()
+			recit.voile = 0.0
+			for n in 30:
+				pont.placer_camera(camera, 0.1)
+			if equipage.moi:
+				equipage.places = {2: [Equipage.PONT, Vector3(2.2, 0, 1.6), Vector3(-0.6, 0, 0.8).normalized(), 0.0, 0.0, -1, 1.0], 3: [Equipage.PONT, Vector3(-2.4, 0, 0.6), Vector3(0.7, 0, 0.7).normalized(), 0.0, 0.0, -1, 1.0]}
 		elif args[3].begins_with("ouverture"):       # ouverture30 : la cinématique, à 30 s (planète vierge)
 			eco = Economie.new()
 			planete.eco = eco
@@ -836,7 +1093,11 @@ func _capturer() -> void:
 			anciens.eco = eco
 			faune.eco = eco
 			scenes.ouverture()
-			for n in int(float(args[3].substr(9)) * 10.0):
+			if args[3].begins_with("ouverture_"):    # ouverture_12 : la chute, après le pont
+				recit.finir()
+				semeur.visible = false
+				scenes.chute()
+			for n in int(float(args[3].substr(9).trim_prefix("_")) * 10.0):
 				recit.animer(0.1)
 		elif args[3] == "tablette":
 			_basculer_tablette()
@@ -1159,10 +1420,13 @@ func _travailler(dt: float) -> void:
 	planete.secouer_rocher(k, sin(effort * 38.0) * (0.4 + effort / eco.duree_rocher()))
 	if effort < eco.duree_rocher():
 		return
-	var d := eco.rochers[k]
-	var r := eco.casser(k)
 	rocher = -1
 	effort = -1.0
+	_faire("casser", [k], _rocher_casse.bind(eco.rochers[k]))
+
+func _rocher_casse(r: Dictionary, d: Vector3) -> void:
+	if r.is_empty():
+		return
 	planete.montrer_rochers()
 	_eclats(d)
 	sons.jouer("casse", -5.0)
@@ -1182,6 +1446,8 @@ func _rencontres() -> void:
 		_montrer_constructions()
 	if not eco.nouvelles.is_empty() and not demo:
 		_message(eco.nouvelles[-1], 7.0)
+		if equipage.hote():
+			equipage.envoyer("dit", eco.nouvelles[-1])
 		sons.jouer("colons", -6.0)
 		eco.nouvelles.clear()
 	var sol := eco.terrain_en(_zone_arrosee())
@@ -1386,6 +1652,15 @@ func _interface() -> void:
 	aiguille_piste.position = Vector2(23, 12)
 	trou2.add_child(aiguille_piste)
 	lbl_piste = _texte(piste, 17)
+	copain = HBoxContainer.new()
+	copain.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	copain.visible = false
+	boussole_qg.add_child(copain)
+	var trou3 := trou2.duplicate()
+	copain.add_child(trou3)
+	aiguille_copain = trou3.get_child(0)
+	lbl_copain = _texte(copain, 17)
+	_faire_pont()
 	btn_vestige = _bouton(coin, "", _ecouter_vestige)
 	btn_jardin = _bouton(coin, "Le grand jardin (E)", _basculer_jardin)
 	btn_arche = _bouton(coin, "", _basculer_arche)
@@ -1433,6 +1708,43 @@ func _interface() -> void:
 	_faire_arche()
 	_faire_jardin()
 	_faire_qg()
+
+## Sur le pont : le code de l'équipage et ceux qui sont là.
+func _faire_pont() -> void:
+	pont_ui = Control.new()
+	pont_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pont_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pont_ui.visible = false
+	ui.add_child(pont_ui)
+	var haut := CenterContainer.new()
+	haut.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE, Control.PRESET_MODE_MINSIZE, 16)
+	haut.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pont_ui.add_child(haut)
+	var plaque := PanelContainer.new()
+	plaque.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	plaque.add_theme_stylebox_override("panel", _style(Color(0.10, 0.08, 0.11, 0.78), 22))
+	haut.add_child(plaque)
+	var b := VBoxContainer.new()
+	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_theme_constant_override("separation", 0)
+	plaque.add_child(b)
+	var t := _texte(b, 16, Color(1.0, 0.955, 0.86, 0.8))
+	t.text = "Donne ce code à tes amis"
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl_code = _texte(b, 46, Color(1.0, 0.76, 0.38))
+	lbl_code.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lbl_gens = RichTextLabel.new()
+	lbl_gens.bbcode_enabled = true
+	lbl_gens.fit_content = true
+	lbl_gens.scroll_active = false
+	lbl_gens.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl_gens.custom_minimum_size.x = 430
+	lbl_gens.add_theme_font_size_override("normal_font_size", 18)
+	b.add_child(lbl_gens)
+	lbl_pont = _texte(pont_ui, 21, Color(1.0, 0.86, 0.45))
+	lbl_pont.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 26)
+	lbl_pont.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	lbl_pont.grow_vertical = Control.GROW_DIRECTION_BEGIN
 
 ## Le QG : chaque meuble de la pièce ouvre son petit écran, à droite de l'objet.
 func _ecran_qg(id: String, titre: String) -> VBoxContainer:
@@ -1506,7 +1818,7 @@ func _faire_qg() -> void:
 	lbl_carte = _texte(c, 12, Color(1, 1, 1, 0.5))
 	lbl_carte.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var aide := _texte(c, 13, Color(1, 1, 1, 0.6))
-	aide.text = "Clic maintenu ou ZQSD + Espace : arroser\nClic droit : tourner et pencher la vue  ·  Molette : s'éloigner\nE : utiliser  ·  F : véhicule  ·  Tab : tablette"
+	aide.text = "Clic maintenu ou ZQSD + Espace : arroser\nClic droit : tourner et pencher la vue  ·  Molette : s'éloigner\nE : utiliser  ·  F : véhicule  ·  Tab : tablette  ·  G : saluer"
 	# L'étagère des souvenirs.
 	var s := _ecran_qg("souvenirs", "Les anciens jardiniers")
 	lbl_souvenirs = _texte(s, 16, Color(0.72, 1.0, 0.94))
@@ -1620,20 +1932,22 @@ func _afficher_registre() -> void:
 			b.text = Village.METIERS[m].nom + (" (actuel)" if v.metier == m else "")
 
 func _rendre(quoi: String) -> void:
-	if eco.rendre(quoi):
-		eco.decouvertes["recyclage"] = true
-		sons.jouer("foret")
-		temps_ui = 1.0
+	_faire("rendre", [quoi], func(ok):
+		if ok:
+			eco.decouvertes["recyclage"] = true
+			sons.jouer("foret")
+			temps_ui = 1.0)
 
 func _equiper(k: int, m: int) -> void:
-	if eco.villages[k].equiper(m):
-		sons.jouer("decouverte", -4.0)
-	elif eco.villages[k].refus_equipement(m) == "":
-		_message("Pas de place dégagée autour de %s pour l'instant." % eco.villages[k].nom())
-	temps_ui = 1.0
+	_faire("equiper", [k, m], func(ok):
+		if ok:
+			sons.jouer("decouverte", -4.0)
+		elif eco.villages[k].refus_equipement(m) == "":
+			_message("Pas de place dégagée autour de %s pour l'instant." % eco.villages[k].nom())
+		temps_ui = 1.0)
 
 func _confier(k: int, m: int) -> void:
-	eco.villages[k].metier = m
+	_faire("metier", [k, m], func(_ok): temps_ui = 1.0)
 	eco.decouvertes["village"] = true
 	sons.jouer("foret")
 	temps_ui = 1.0
@@ -1708,7 +2022,7 @@ func _quitter_garage() -> void:
 
 ## La pièce où l'on se trouve : le QG, le garage, ou aucune (null) quand on est dehors.
 func _dedans() -> Interieur:
-	return interieur if qg.visible else (hangar if garage.visible else null)
+	return pont if pont.ouverte else (interieur if qg.visible else (hangar if garage.visible else null))
 
 ## Parler aux colons : leur donner un métier et voir comment va le village.
 func _faire_village() -> void:
@@ -1757,7 +2071,7 @@ func _choisir_metier(k: int) -> void:
 	if ou_village < 0:
 		return
 	var v := eco.villages[ou_village]
-	v.metier = k
+	_faire("metier", [ou_village, k], func(_ok): temps_ui = 1.0)
 	lbl_village[1].text = "%s : « %s »" % [v.prenom(interlocuteur), ["Des champs ! On prend les pelles.", "On va te construire un vrai village.", "On s'occupe du vert, compte sur nous."][k]]
 	sons.jouer("foret")
 	temps_ui = 1.0
@@ -1865,17 +2179,16 @@ func _afficher_jardin() -> void:
 
 func _batir_jardin() -> void:
 	var derniere := eco.histoire.phase == Histoire.PHASES.size() - 1
-	if not eco.histoire.batir():
-		return
-	jardin.visible = false
-	temps_ui = 1.0
-	if derniere:
-		if eco.vehicule >= 0:
-			_monter_ou_descendre()
-		scenes.fin()
-	else:
-		sons.jouer("colons")
-		_message("Les colons arrivent de tous les villages avec leurs outils.", 7.0)
+	_faire("batir", [], func(ok):
+		if not ok:
+			return
+		jardin.visible = false
+		temps_ui = 1.0
+		if not derniere:
+			sons.jouer("colons")
+			_message("Les colons arrivent de tous les villages avec leurs outils.", 7.0)
+		elif not equipage.actif():       # à plusieurs, l'hôte la lance pour tout le monde
+			fin_commune())
 
 func _ecouter_vestige() -> void:
 	if vestige < 0 or espace or coin_ecran:
@@ -1895,12 +2208,14 @@ func _basculer_arche() -> void:
 		return
 	get_tree().call_group("message", "queue_free")
 	if not eco.arche.construite:
-		if eco.arche.construire():
-			_grandir()
-			sons.jouer("decouverte")
-		else:
-			_message("Il faut %s de sève pour ouvrir l'Arche." % _nombre(Arche.PRIX), 5.0)
-			return
+		_faire("arche", [], func(ok):
+			if ok:
+				_grandir()
+				sons.jouer("decouverte")
+				_basculer_arche()
+			else:
+				_message("Il faut %s de sève pour ouvrir l'Arche." % _nombre(Arche.PRIX), 5.0))
+		return
 	tablette.visible = false
 	qg.visible = false
 	garage.visible = false
@@ -1909,7 +2224,10 @@ func _basculer_arche() -> void:
 	temps_ui = 1.0
 
 func _agir_espece(k: int) -> void:
-	if not eco.arche.agir(k):
+	_faire("espece", [k], _espece_avance.bind(k))
+
+func _espece_avance(ok, k: int) -> void:
+	if not ok:
 		return
 	if eco.arche.libre(k):
 		_grandir()
@@ -1949,20 +2267,33 @@ func _afficher_arche() -> void:
 func _explorer() -> void:
 	if espace or demo:
 		return
-	var k := eco.arche.ramasser(ici)
-	if k >= 0:
+	if _cherche_encore == false and eco.arche.a_ramasser(ici):
+		_cherche_encore = true
+		_faire("ramasser", [ici], _ramasse)
+	if _cherche_encore == false and eco.arche.a_decouvrir(ici):
+		_cherche_encore = true
+		_faire("decouvrir", [ici], _decouvre)
+	_pister()
+
+var _cherche_encore := false             # une réponse est en route
+
+func _ramasse(k) -> void:
+	_cherche_encore = false
+	if k is int and k >= 0:
 		_montrer_echantillons()
 		sons.jouer("decouverte")
-		var connu := eco.arche.construite and k <= eco.arche.suivante() + 1
+		var connu: bool = eco.arche.construite and k <= eco.arche.suivante() + 1
 		_message("Tu as trouvé %s ! (%s : %d sur %d)" % [Arche.ESPECES[k].trouve, Arche.ESPECES[k].nom if connu else "espèce inconnue", eco.arche.etats[k].ech, Arche.ESPECES[k].ech]
 			+ ("" if eco.arche.construite else "\nL'Arche, près de la capsule, saurait quoi en faire."), 7.0)
-	var s := eco.arche.decouvrir(ici)
-	if not s.is_empty():
-		var gain := 200.0 + eco.production() * 60.0
-		eco.seve += gain
-		eco.total_seve += gain
+
+func _decouvre(s) -> void:
+	_cherche_encore = false
+	if s is Dictionary and not s.is_empty():
+		var gain: float = s.gain
 		sons.jouer("decouverte")
 		_message("Découvert loin de tout : %s a poussé ici, semé par une mésange. (+ %s de sève)" % [["un massif de fleurs", "un buisson à baies", "un bouleau", "un pommier", "un grand chêne"][s.e], _nombre(gain)], 8.0)
+
+func _pister() -> void:
 	but_piste = eco.arche.piste(ici)
 	var cherche: bool = eco.arche.suivante() >= 0 and eco.arche.etats[eco.arche.suivante()].etat == Arche.CHERCHER
 	nom_piste = "échantillon" if cherche else "secret"
@@ -1979,12 +2310,14 @@ func _basculer_garage() -> void:
 		return
 	get_tree().call_group("message", "queue_free")
 	if not eco.garage:
-		if eco.construire_garage():
-			_grandir()
-			sons.jouer("decouverte")
-		else:
-			_message("Il faut %s de sève pour construire le garage." % _nombre(Economie.PRIX_GARAGE), 5.0)
-			return
+		_faire("garage", [], func(ok):
+			if ok:
+				_grandir()
+				sons.jouer("decouverte")
+				_basculer_garage()
+			else:
+				_message("Il faut %s de sève pour construire le garage." % _nombre(Economie.PRIX_GARAGE), 5.0))
+		return
 	tablette.visible = false
 	qg.visible = false
 	village.visible = false
@@ -2001,15 +2334,20 @@ const PRES_VEHICULE := 5.0
 
 func _choisir_vehicule(k: int) -> void:
 	if k == eco.achetes:                 # à peine construit : on l'admire d'abord sur sa place
-		if not eco.acheter_vehicule():
-			return
-		sons.jouer("colons")
-		hangar.meubler(_palier_garage())
-	else:
-		if k != eco.vehicule:
-			eco.conduire(k)
-		sons.jouer("achat")
-		_quitter_garage()                # et on sort au volant
+		_faire("vehicule", [], func(ok):
+			if ok:
+				eco.conduire(k)
+				sons.jouer("colons")
+				hangar.meubler(_palier_garage())
+				_au_volant(k))
+		return
+	if k != eco.vehicule:
+		eco.conduire(k)
+	sons.jouer("achat")
+	_quitter_garage()                    # et on sort au volant
+	_au_volant(k)
+
+func _au_volant(k: int) -> void:
 	_monter()
 	zoom_voulu = _borner(maxf(zoom_voulu, 18.0 + eco.rayon_arrosoir() * (1.6 if k == 9 else 1.0)))
 	temps_ui = 1.0
@@ -2128,11 +2466,12 @@ func _basculer_tablette() -> void:
 	temps_ui = 1.0
 
 func _ameliorer_qg() -> void:
-	if eco.ameliorer_qg():
-		_grandir()
-		interieur.meubler(eco.modules)
-		sons.jouer("colons")
-		temps_ui = 1.0
+	_faire("module", [], func(ok):
+		if ok:
+			_grandir()
+			interieur.meubler(eco.modules)
+			sons.jouer("colons")
+			temps_ui = 1.0)
 
 ## Niveau 4 du QG : un éclair, et Pousse est devant la capsule.
 func _teleporter() -> void:
@@ -2303,11 +2642,13 @@ func _pourcent(x: float) -> String:
 
 func _planter(e: int) -> void:
 	if foret:
-		if eco.planter_foret(e, _centre_foret(e)) > 0:
-			sons.jouer("foret")
-			pousse.planter()
-	elif eco.planter(e, _ou_planter()):
-		sons.jouer("plante")
+		_faire("foret", [e, _centre_foret(e)], _plante_ok.bind("foret"))
+	else:
+		_faire("planter", [e, _ou_planter()], _plante_ok.bind("plante"))
+
+func _plante_ok(ok, son: String) -> void:
+	if ok:
+		sons.jouer(son)
 		pousse.planter()
 	temps_ui = 1.0
 
@@ -2326,10 +2667,11 @@ func _acheter(id: String) -> void:
 	if id in Economie.SUR_PLACE and (Globe.distance(ici, Economie.BASE) < 7.0 or Economie.au_centre(ici, 0.5)):
 		_message("Trop près du campement : éloigne-toi un peu avant de construire.", 4.0)
 		return
-	if eco.acheter(id, ici):
-		sons.jouer("achat")
-		_montrer_constructions()
-		temps_ui = 1.0
+	_faire("acheter", [id, ici], func(ok):
+		if ok:
+			sons.jouer("achat")
+			_montrer_constructions()
+			temps_ui = 1.0)
 
 func _message(t: String, duree := 6.0) -> void:
 	for vieux in get_tree().get_nodes_in_group("message"):
@@ -2374,7 +2716,7 @@ func _rafraichir_ui() -> void:
 	lbl_carte.text = "Image : %.0f ms  ·  3D en %d x %d\nCarte : %s" % [Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
 		int(get_window().size.x * get_viewport().scaling_3d_scale), int(get_window().size.y * get_viewport().scaling_3d_scale), carte]
 	btn_sons.text = "Sons : oui" if sons.actifs else "Sons : non"
-	var libre: bool = not (tablette.visible or qg.visible or garage.visible or village.visible or arche.visible or registre.visible or jardin.visible or espace or coin_ecran or recit.actif)
+	var libre: bool = not (tablette.visible or qg.visible or garage.visible or village.visible or arche.visible or registre.visible or jardin.visible or espace or coin_ecran or recit.actif or pont.ouverte)
 	ui.visible = not recit.actif
 	bloc_eau.visible = libre and part < 0.995
 	jauge_eau.value = part
@@ -2431,7 +2773,7 @@ func _rafraichir_ui() -> void:
 	btn_rocher.visible = libre and rocher >= 0 and effort < 0.0
 	var loin := Globe.distance(ici, Economie.BASE)
 	var suivi := but_piste != Vector3.ZERO
-	boussole_qg.get_parent().visible = libre and (loin > 14.0 or suivi)
+	boussole_qg.get_parent().visible = libre and (loin > 14.0 or suivi or copain.visible)
 	piste.visible = suivi
 	if suivi:
 		lbl_piste.text = "%s  %d m" % [nom_piste, int(Globe.distance(ici, but_piste))]
@@ -2505,7 +2847,14 @@ func _unhandled_key_input(e: InputEvent) -> void:
 			elif e.physical_keycode in [KEY_E, KEY_SPACE, KEY_ENTER]:
 				recit.suivant()
 			return
+		if pont.ouverte:
+			match e.physical_keycode:
+				KEY_E, KEY_ENTER: _utiliser_pont(pont.proche)
+				KEY_ESCAPE: _utiliser_pont("porte")
+				KEY_G: saluer()
+			return
 		match e.physical_keycode:
+			KEY_G: saluer()
 			KEY_TAB: _basculer_tablette()
 			KEY_R: _teleporter()
 			KEY_F: _monter_ou_descendre()
@@ -2640,7 +2989,10 @@ func _process(dt: float) -> void:
 		_tourner_planete(Vector2(_touche(KEY_A, KEY_LEFT) - _touche(KEY_D, KEY_RIGHT), _touche(KEY_W, KEY_UP) - _touche(KEY_S, KEY_DOWN)) * f)
 	elif _dedans():
 		var sens := Vector2(_touche(KEY_D, KEY_RIGHT) - _touche(KEY_A, KEY_LEFT), _touche(KEY_W, KEY_UP) - _touche(KEY_S, KEY_DOWN))
-		if qg.visible:
+		if pont.ouverte:
+			_utiliser_pont(pont.animer(dt, sens))
+			lbl_pont.text = "Largage dans %d…" % pont.compte() if pont.compte() > 0 else ("%s  (E)" % pont.meubles[pont.proche][0] if pont.proche != "" else "")
+		elif qg.visible:
 			_ouvrir_meuble(interieur.animer(dt, sens))
 		else:
 			_ouvrir_fiche(hangar.animer(dt, sens))
@@ -2701,17 +3053,18 @@ func _process(dt: float) -> void:
 	derniere_image = maintenant
 	if not demo:
 		_surveiller_images(ecoule)
-	if accueil.visible or (recit.actif and eco.total_seve < 1.0 and not demo):
+	if accueil.visible or pont.ouverte or (recit.actif and eco.total_seve < 1.0 and not demo):
 		attente += ecoule if accueil.visible else 0.0     # la planète attend, et rattrapera ce temps
-	elif ecoule > 2.0 and not demo:
+	elif ecoule > 2.0 and not demo and not eco.suit:
 		eco.rattraper(ecoule)
 	else:
-		eco.avancer(dt if demo else ecoule)
+		eco.avancer(dt if demo else minf(ecoule, 5.0))
 	if colonies_vues < eco.colonies.size():
 		_atterrir(colonies_vues)
 		colonies_vues += 1
 	_placer_pousse(marche, dt)
 	_placer_camera(dt)
+	_animer_equipiers(dt)
 	var vers_qg := Economie.BASE - ici * Economie.BASE.dot(ici)
 	aiguille.rotation = atan2(vers_qg.dot(avant.cross(ici)), vers_qg.dot(avant))
 	if but_piste != Vector3.ZERO:
@@ -2780,6 +3133,7 @@ func _placer_camera(dt: float) -> void:
 	soleil.visible = not _dedans()
 	interieur.visible = qg.visible
 	hangar.visible = garage.visible
+	pont.visible = pont.ouverte
 	if _dedans():
 		_dedans().placer_camera(camera, dt)
 		return

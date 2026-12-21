@@ -33,7 +33,7 @@ func _tout() -> void:
 		a.ombre_sol = false
 		_hangar(n + 1)
 		a.ecrire("int_hangar%d_0" % (n + 1))
-	for nom in ["etabli", "table", "plan", "radio", "hublot", "socle", "serre", "batterie", "antenne", "teleport", "arbre", "nid", "caisson"]:
+	for nom in ["pont", "sas", "dormeur", "etabli", "table", "plan", "radio", "hublot", "socle", "serre", "batterie", "antenne", "teleport", "arbre", "nid", "caisson"]:
 		a = A.new(true)
 		a.ombre_sol = false
 		call("_int_" + nom)
@@ -635,6 +635,73 @@ func _int_nid() -> void:                                          # le coin de P
 	a.tour([Vector2(0.15, 0.0), Vector2(0.20, 0.26), Vector2(0.0, 0.25)], Vector3(0.92, 0, -0.1), A.UNIE, A.ORANGE, 0.0, 14)
 	for k in 7:
 		a.feuille(Vector3(0.92, 0.24, -0.1), _p(k * 51.0, 0.6, 1.0), 0.55, 0.17, Color(0.42, 0.66, 0.22), 0.4)
+
+# --- Le pont du Semeur ------------------------------------------------------------------------------------------
+
+func _int_pont() -> void:
+	var r := 8.4
+	_salle(r)
+	var gb := a.base
+	a.base = Transform3D(Basis(Vector3.RIGHT, PI / 2.0), Vector3(0, 2.45, -r + 0.45))      # la grande baie ronde
+	a.tour([Vector2(3.45, -0.5), Vector2(3.45, 0.12), Vector2(3.32, 0.24), Vector2(3.06, 0.24), Vector2(2.96, 0.10), Vector2(2.96, -0.1)], Vector3.ZERO, A.COQUE, A.ORANGE, 3.0, 72)
+	for k in 20:
+		a.boule(Vector3(0.07, 0.05, 0.07), _p(k * 18.0, 3.19, 0.25), A.METAL, A.SOMBRE, 3.0, 8)
+	a.base = gb
+	for g in [60.0, 90.0, 120.0]:                                 # les montants de la baie
+		var d := Vector3(cos(deg_to_rad(g)), sin(deg_to_rad(g)), 0)
+		a.tuyau([Vector3(0, 2.45, -r + 0.62) - d * 3.0, Vector3(0, 2.45, -r + 0.62) + d * 3.0], 0.045, A.COQUE, A.BLANC, 3.0, 8)
+	a.rond(Vector3(5.0, 0.42, 1.0), 0.14, Vector3(0, 0.24, -r + 1.25), A.TOILE, A.TURQUOISE)          # la longue banquette
+	a.rond(Vector3(5.1, 0.16, 1.04), 0.05, Vector3(0, 0.08, -r + 1.25), A.BOIS, A.NOYER)
+	for x in [-1.9, -0.4, 1.5]:
+		a.rond(Vector3(0.6, 0.5, 0.18), 0.09, Vector3(x, 0.66, -r + 1.0), A.TOILE, [A.ORANGE, Color(0.98, 0.86, 0.66), A.MIEL][int(x + 2) % 3], 0.0, Vector3(-18, 0, x * 7))
+	a.tour([Vector2(5.4, 0.012), Vector2(5.28, 0.016)], Vector3.ZERO, A.UNIE, LUEUR, 2.0, 80)       # le chemin de lumière vers le sas
+	for k in 6:
+		a.rond(Vector3(0.7, 0.02, 0.16), 0.006, _p(318.0, 1.6 + k * 0.75, 0.02), A.UNIE, A.ORANGE, 2.0, Vector3(0, 90 - 318.0, 0))
+	for g in [128.0, 52.0]:                                       # deux caisses et une plante, vers l'entrée
+		a.caisse(_p(g, 6.9), 0.8, g)
+		a.caisse(_p(g + 5.0, 6.7, 0.8), 0.5, g + 20, A.TURQUOISE)
+		a.tour([Vector2(0.22, 0.0), Vector2(0.30, 0.38), Vector2(0.0, 0.36)], _p(g - 9.0, 7.1), A.UNIE, A.ORANGE, 0.0, 16)
+		for k in 9:
+			a.feuille(_p(g - 9.0, 7.1, 0.34), _p(k * 40.0, 0.6, 1.0), 0.8, 0.22, Color(0.42, 0.66, 0.22), 0.4)
+
+## Le sas de la capsule : une grosse porte ronde ouverte, des bandes orange, des voyants.
+func _int_sas() -> void:
+	var gb := a.base
+	a.tour([Vector2(2.0, -0.1), Vector2(1.95, 0.06), Vector2(1.7, 0.10), Vector2(0, 0.10)], Vector3(0, 0, 0.3), A.METAL, A.SOMBRE, 3.0, 40)
+	a.base = Transform3D(Basis(Vector3.RIGHT, PI / 2.0), Vector3(0, 1.62, 0))
+	a.tour([Vector2(1.95, -0.7), Vector2(1.95, 0.30), Vector2(1.82, 0.42), Vector2(1.52, 0.42), Vector2(1.42, 0.28), Vector2(1.42, -0.6)], Vector3.ZERO, A.COQUE, A.ORANGE, 3.0, 56)
+	a.tour([Vector2(1.46, 0.30), Vector2(1.40, 0.31)], Vector3.ZERO, A.UNIE, A.LAMPE, 2.0, 56)
+	a.tour([Vector2(1.42, -0.35), Vector2(1.0, -0.9), Vector2(0, -1.0)], Vector3.ZERO, A.UNIE, Color(0.20, 0.17, 0.20), 0.0, 40)
+	for k in 12:
+		a.boule(Vector3(0.09, 0.06, 0.09), _p(k * 30.0 + 15.0, 1.68, 0.43), A.METAL, A.BLANC, 3.0, 8)
+	a.base = gb
+	a.rond(Vector3(1.3, 0.55, 0.7), 0.16, Vector3(0, 0.55, -0.25), A.TOILE, A.TURQUOISE)                 # le siège, au fond
+	a.rond(Vector3(1.3, 1.1, 0.30), 0.14, Vector3(0, 1.25, -0.62), A.TOILE, A.TURQUOISE)
+	for x in [-0.32, 0.32]:
+		a.rond(Vector3(0.10, 1.0, 0.05), 0.02, Vector3(x, 1.25, -0.45), A.TOILE, A.ORANGE)
+	a.base = Transform3D(Basis(Vector3.UP, deg_to_rad(-62.0)), Vector3(1.9, 1.62, 0.35)) * Transform3D(Basis(Vector3.RIGHT, PI / 2.0), Vector3(1.4, 0, 0))
+	a.tour([Vector2(1.45, -0.10), Vector2(1.45, 0.06), Vector2(1.25, 0.16), Vector2(0.55, 0.20), Vector2(0, 0.20)], Vector3.ZERO, A.COQUE, A.BLANC, 3.0, 48)      # la porte, rabattue
+	a.tour([Vector2(0.52, 0.20), Vector2(0.52, 0.27), Vector2(0.40, 0.27), Vector2(0.40, 0.20)], Vector3.ZERO, A.UNIE, A.ORANGE, 3.0, 28)
+	a.base = gb
+	for s in [-1.0, 1.0]:                                         # deux gyrophares
+		a.tour([Vector2(0.16, 0.0), Vector2(0.16, 0.10), Vector2(0, 0.10)], Vector3(s * 1.15, 3.32, 0.1), A.METAL, A.SOMBRE, 3.0, 16)
+		a.boule(Vector3(0.13, 0.17, 0.13), Vector3(s * 1.15, 3.46, 0.1), A.UNIE, ROUGE, 2.0, 14)
+
+## Un colon endormi dans sa coque de verre.
+func _int_dormeur() -> void:
+	a.rond(Vector3(1.35, 0.34, 1.0), 0.10, Vector3(0, 0.17, 0), A.COQUE, A.BLANC, 3.0)
+	a.rond(Vector3(1.30, 2.35, 0.34), 0.15, Vector3(0, 1.45, -0.32), A.COQUE, A.TURQUOISE, 3.0, Vector3(-8, 0, 0))
+	a.rond(Vector3(0.98, 1.95, 0.16), 0.07, Vector3(0, 1.45, -0.16), A.TOILE, Color(0.98, 0.90, 0.76), 0.0, Vector3(-8, 0, 0))
+	a.boule(Vector3(0.21, 0.24, 0.20), Vector3(0, 2.02, -0.06), A.UNIE, Color(0.93, 0.72, 0.56), 3.0, 18)           # la tête, les cheveux
+	a.boule(Vector3(0.23, 0.20, 0.20), Vector3(0, 2.13, -0.11), A.UNIE, Color(0.42, 0.27, 0.18), 0.0, 16)
+	for x in [-0.08, 0.08]:
+		a.rond(Vector3(0.07, 0.014, 0.02), 0.005, Vector3(x, 2.01, 0.135), A.UNIE, Color(0.25, 0.16, 0.12))
+	a.rond(Vector3(0.62, 1.15, 0.36), 0.16, Vector3(0, 1.20, -0.02), A.TOILE, A.ORANGE, 0.0, Vector3(-8, 0, 0))      # la couverture
+	a.rond(Vector3(0.64, 0.12, 0.38), 0.05, Vector3(0, 1.66, -0.06), A.TOILE, Color(0.98, 0.90, 0.76), 0.0, Vector3(-8, 0, 0))
+	a.boule(Vector3(0.62, 1.12, 0.50), Vector3(0, 1.45, -0.02), A.UNIE, Color(0.75, 0.95, 1.0), 0.0, 28, Vector3(-8, 0, 0), true)
+	a.tour([Vector2(0.55, 0.0), Vector2(0.52, 0.05), Vector2(0.46, 0.05)], Vector3(0, 0.34, 0.05), A.UNIE, LUEUR, 2.0, 30)
+	for k in 4:
+		a.boule(Vector3.ONE * 0.035, Vector3(-0.42 + k * 0.10, 0.22, 0.50), A.UNIE, LUEUR if k else A.LAMPE, 2.0, 7)
 
 ## Le garage, dedans : une grande rotonde, dix places en étoile, une plaque tournante au milieu.
 func _hangar(n: int) -> void:

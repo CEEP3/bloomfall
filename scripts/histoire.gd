@@ -241,12 +241,15 @@ func charger(d: Dictionary) -> void:
 	if d.is_empty():
 		_placer_vestiges()
 	else:
-		vestiges.assign(d.vestiges)
-		trouves.assign(d.trouves)
-		signal_recu = d.signal
-		jardin = d.jardin
-		phase = d.phase
-		chantier = d.chantier
-		fini = d.fini
+		suivre(d)
 		temps_de_jeu = d.get("temps", 0.0)
 	degager()
+
+func suivre(d: Dictionary) -> void:
+	vestiges.assign(d.vestiges)
+	trouves.assign(d.trouves)
+	signal_recu = d.signal
+	jardin = d.jardin
+	phase = d.phase
+	chantier = d.chantier
+	fini = d.fini

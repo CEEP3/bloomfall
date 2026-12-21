@@ -18,7 +18,7 @@ func vestige(k: int) -> void:
 	var h: Histoire = jeu.eco.histoire
 	var nouveau := not h.trouve(k)
 	var s := h.souvenir(k)
-	h.ecouter(k)
+	jeu.ecouter(k)
 	var a: Anciens = jeu.anciens
 	var plans: Array[Dictionary] = []
 	var haut: Vector3 = h.vestiges[k]
@@ -259,17 +259,11 @@ func ouverture() -> void:
 	var haut := Globe.tangente(d)
 	var cote := haut.cross(d).normalized()
 	var p := d * 1500.0
-	var sol := Anciens.face_a(b, Globe.avancer(b, Vector3.BACK, 50.0))
-	var qg: Node3D = jeu.batisse_qg
-	var pose := qg.position
 	jeu.sons.composer()
 	jeu.sons.chanson(true)
 	jeu.pousse.visible = false
-	jeu.ecran.visible = false
 	jeu.semeur.visible = true
-	var campement: Array = jeu.constructions.get_children()      # rien n'est posé avant l'atterrissage
-	for n in campement:
-		n.visible = false
+	jeu.constructions.visible = false                              # rien n'est posé avant l'atterrissage
 	var vole := func(t: float, _u: float): _placer_semeur(p - d * t * 2.0, -d, haut, 1.0)
 	var plans: Array[Dictionary] = []
 	plans.append({"duree": 13.0, "noir": [2.2, 0.0], "pendant": vole,
@@ -288,6 +282,27 @@ func ouverture() -> void:
 			var o := d.rotated(haut, 0.5 - 0.35 * u)
 			return [o * lerpf(760.0, 560.0, u), haut.cross(o) * 90.0 * u, haut, 500.0],
 		"paroles": [[0.6, 4.8, "", "La cendre avait tout recouvert."], [5.4, 10.6, "", "Et le Semeur n'avait plus assez d'énergie pour repartir."]]})
+	jeu.recit.jouer(plans, func():
+		jeu.semeur.visible = false
+		jeu.entrer_au_pont())
+	jeu.recit.part = 1.0
+
+## Du pont du Semeur jusqu'au sol. À plusieurs, chacun sort de la capsule à sa place dans la rangée.
+func chute() -> void:
+	var b := Economie.BASE
+	var sol := Anciens.face_a(b, Globe.avancer(b, Vector3.BACK, 50.0))
+	var qg: Node3D = jeu.batisse_qg
+	var pose := qg.position
+	var plans: Array[Dictionary] = []
+	jeu.sons.composer()
+	jeu.sons.chanson(true)
+	jeu.pousse.visible = false
+	jeu.ecran.visible = false
+	jeu.constructions.visible = true
+	jeu.equipiers_caches = true
+	var campement: Array = jeu.constructions.get_children()      # rien n'est posé avant l'atterrissage
+	for n in campement:
+		n.visible = false
 	# La capsule tombe en biais, en feu. Le campement se déploie dans le nuage du choc.
 	var chute := 6.2
 	var biais := (b + Vector3(-0.75, 0, -0.35)).normalized()
@@ -329,9 +344,10 @@ func ouverture() -> void:
 			var choc := 0.55 * exp(-(t - chute) * 3.0) if t >= chute else 0.0
 			var bouge := Vector3(sin(t * 61.0), cos(t * 53.0), 0) * choc
 			return [sol * (Vector3(9.0, 2.0, 20.0) + bouge), pose.lerp(ou_capsule.call(t), 0.94) + b * 1.8, b, 22.0]})
-	var vers := Vector3.BACK
+	var vers: Vector3 = jeu.place_de_depart()
 	plans.append({"duree": 11.5, "debut": func():
 			qg.visible = true
+			jeu.equipiers_caches = false
 			jeu.pousse.visible = true,
 		"pendant": func(t: float, _u: float):
 			var m := lerpf(3.3, 7.0, smoothstep(0.4, 3.8, t))
@@ -352,6 +368,7 @@ func ouverture() -> void:
 			if is_instance_valid(n):
 				n.visible = true
 		capsule.queue_free()
+		jeu.equipiers_caches = false
 		jeu.pousse.visible = true
 		jeu.ecran.visible = true
 		jeu.semeur.visible = false
