@@ -659,8 +659,8 @@ func actualiser(ici: Vector3, pres: bool, dt: float) -> void:
 			_centre = Vector3.ZERO
 			for c in _carres.values():
 				c.visible = false
-			for t in _tuiles:
-				t[1].visible = true
+			for t in _tuiles:                # de si loin, cailloux et arbres morts ne sont que des points
+				t[1].visible = not t[1] is MultiMeshInstance3D
 			montrer_rochers()
 			eco.plantes_changees = true
 		return

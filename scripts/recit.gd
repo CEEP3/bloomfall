@@ -20,6 +20,12 @@ var _aide := Label.new()
 var _noir := ColorRect.new()
 var _defile := RichTextLabel.new()
 
+## Les espaces du français : « », !, ? et : ne se retrouvent jamais seuls au début d'une ligne.
+static func lier(t: String) -> String:
+	for c in ["»", "!", "?", ":", ";"]:
+		t = t.replace(" " + c, "\u00a0" + c)
+	return t.replace("« ", "«\u00a0")
+
 func _ready() -> void:
 	layer = 5
 	visible = false
@@ -151,7 +157,7 @@ func _mettre_en_page(qui: String, texte: String, aide: String) -> void:
 	_qui.add_theme_font_size_override("font_size", int(grand * 0.72))
 	_qui.add_theme_color_override("font_color", Color(1.0, 0.80, 0.50) if qui.begins_with("Le Semeur") else Color(0.55, 1.0, 0.92))
 	_qui.text = qui
-	_texte.text = texte
+	_texte.text = lier(texte)
 	_aide.text = aide
 	var l := minf(e.x * 0.86, 900.0)
 	_texte.size = Vector2(l, 0)

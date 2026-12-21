@@ -2325,7 +2325,7 @@ func _message(t: String, duree := 6.0) -> void:
 	p.add_theme_stylebox_override("panel", _style(Color(0.07, 0.1, 0.12, 0.85)))
 	cadre.add_child(p)
 	var l := _texte(p, 18)
-	l.text = t
+	l.text = Recit.lier(t)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size.x = 560
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
