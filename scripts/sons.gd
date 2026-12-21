@@ -10,6 +10,9 @@ var _vent: AudioStreamPlayer
 var _prets := {}
 var _lecteurs: Array[AudioStreamPlayer] = []
 var _tour := 0
+var _chanson: AudioStreamPlayer          # la musique de la fin, fabriquée par petits morceaux
+var _joue := false
+var _prete := false
 
 func _ready() -> void:
 	_eau = _lecteur(_souffle(1.6, 0.35, 0.9), -60.0)
@@ -93,6 +96,50 @@ func _choc(duree: float, hauteur: float) -> AudioStreamWAV:
 		e[i] = exp(-t * 5.0 / duree) * (0.5 * sin(TAU * hauteur * t) + 0.9 * y)
 	return _onde(e)
 
+## La musique de la fin : seize secondes en boucle, composées à l'avance sans bloquer le jeu.
+func composer() -> void:
+	if _prete:
+		return
+	_prete = true
+	var hz := 11025
+	var n := hz * 16
+	var e := PackedFloat32Array()
+	e.resize(n)
+	var notes := []                      # début, hauteur, durée, force, clochette
+	var accords := [[130.8, 261.6, 329.6, 392.0], [98.0, 246.9, 293.7, 392.0], [110.0, 220.0, 261.6, 329.6], [87.3, 220.0, 261.6, 349.2]]
+	for a in 4:
+		for h in accords[a]:
+			notes.append([a * 4.0 - 0.3, h, 5.2, 0.10, false])
+	var air := [659.3, 784.0, 880.0, 784.0, 587.3, 659.3, 784.0, 987.8, 880.0, 784.0, 659.3, 523.3, 587.3, 659.3, 698.5, 587.3]
+	for k in air.size():
+		notes.append([k * 1.0 + (0.5 if k % 4 == 3 else 0.0), air[k], 2.4, 0.11, true])
+	var fait := 0
+	for q in notes:
+		var debut := int(q[0] * hz)
+		var long := int(q[2] * hz)
+		var w: float = TAU * q[1] / hz
+		var f: float = q[3]
+		var cloche: bool = q[4]
+		for i in long:
+			var t := float(i) / long
+			var env := minf(t * 40.0, 1.0) * exp(-t * 4.5) * (1.0 - t) if cloche else sin(PI * t)
+			e[posmod(debut + i, n)] += env * f * (sin(w * i) + 0.30 * sin(w * 2.003 * i))
+			fait += 1
+			if fait % 9000 == 0:
+				await get_tree().process_frame
+	var s := _onde(e, true)
+	s.mix_rate = hz
+	_chanson = _lecteur(s, -60.0)
+	if _joue:
+		chanson(true)
+
+func chanson(oui: bool) -> void:
+	_joue = oui
+	if oui:
+		composer()
+	if _chanson and oui and actifs:
+		_chanson.play()
+
 func jouer(nom: String, volume := -12.0) -> void:
 	if not actifs:
 		return
@@ -105,6 +152,8 @@ func jouer(nom: String, volume := -12.0) -> void:
 
 ## Appelé à chaque image : l'eau suit le jet, le vent est plus fort sur une planète morte.
 func ambiance(jet: float, vivant: float, dt: float) -> void:
+	if _chanson:
+		_suivre(_chanson, -9.0 if _joue and actifs else -60.0, dt * (40.0 if _joue else 12.0))
 	_suivre(_eau, -21.0 if actifs and jet > 0.05 else -60.0, dt * 160.0)
 	_suivre(_vent, lerpf(-24.0, -32.0, vivant) if actifs else -60.0, dt * 40.0)
 

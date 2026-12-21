@@ -473,6 +473,18 @@ func _semer_regions(regions: Dictionary, noms: Array, matiere: String, niveau: i
 		add_child(n)
 		_tuiles.append([Globe.direction(v.x, (v.y + 0.5) / TUILES * 2.0 - 1.0, (v.z + 0.5) / TUILES * 2.0 - 1.0), n])
 
+## Ni cailloux ni arbres morts à cet endroit : une ruine ou le grand jardin l'occupe.
+func desherber(d: Vector3, rayon: float) -> void:
+	var limite := cos(rayon / Globe.RAYON)
+	for t in _tuiles:
+		if not t[1] is MultiMeshInstance3D or d.dot(t[0]) < 0.9:
+			continue
+		var mm: MultiMesh = t[1].multimesh
+		for i in mm.instance_count:
+			var q := mm.get_instance_transform(i)
+			if q.origin.normalized().dot(d) > limite:
+				mm.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), d * (Globe.RAYON - 20.0)))
+
 ## Un repère debout sur le sol au point d, tourné de `angle`.
 static func repere(d: Vector3, angle := 0.0) -> Basis:
 	var t := Globe.tangente(d).rotated(d, angle)
@@ -675,6 +687,21 @@ func cercle(d: Vector3, rayon: float, couleur: Color, force: float) -> void:
 		m.set_shader_parameter("couleur_cercle", couleur)
 		m.set_shader_parameter("force_cercle", force)
 
+## La fin : le vert part de `d` et gagne le globe (cosinus : 1 = juste là, -1 = partout, 2 = rien).
+func onde(d: Vector3, cosinus: float) -> void:
+	for m in _sols:
+		m.set_shader_parameter("source", d)
+		m.set_shader_parameter("onde", cosinus)
+
+## La vraie vie remplace l'effet : toutes les faces sont relues d'un coup, sinon le globe redeviendrait gris un instant.
+func onde_finie() -> void:
+	for f in 6:
+		eco.change[f] = false
+		eco.terrain_change[f] = false
+		_vies[f].update(_image(f))
+		_terrains[f].update(_image_terrain(f))
+	onde(Vector3.UP, 2.0)
+
 ## Les carrés à montrer autour de Pousse ; les plus anciens sont oubliés.
 func _choisir_carres() -> void:
 	var t := Globe.tangente(_centre)
@@ -773,6 +800,8 @@ func _decorer(carre: Node3D, k: int, origine: Vector3, face: int) -> void:
 		var y := int(fposmod(h * 311.0 * (n + 1), 8.0))
 		var i := k + y * Globe.N + x
 		var d := Globe.centre(i)
+		if eco.rase.has(i):
+			d = -d                           # sous un bâtiment : on ne la voit pas
 		var t := 0.75 + 0.6 * fposmod(h * 71.0 * (n + 1), 1.0)
 		mm.set_instance_transform(n, Transform3D(repere(d, h * 50.0 + n).scaled_local(Vector3.ONE * t), Globe.point(d) - origine))
 		mm.set_instance_color(n, Color.WHITE)

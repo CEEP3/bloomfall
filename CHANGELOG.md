@@ -1,6 +1,13 @@
 # Journal des versions
 
 ## Lot 1 (en cours)
+- **L'histoire et la fin** (étape 8) : cinq vestiges des anciens jardiniers dorment sous la cendre, le plus loin à 620 m du QG.
+  Ils sortent de terre quand l'herbe revient autour d'eux, et chacun raconte un morceau de l'histoire (petite scène, que l'on
+  peut passer avec Échap ou réécouter). Le dernier, le Gardien, garde la graine de l'Arbre-Monde.
+- Les villages bâtissent alors **le grand jardin** en trois chantiers (bois, pierre, sève, nourriture et assez de colons), puis
+  Pousse y plante la graine : l'arbre monte jusqu'au ciel, toute la planète verdit, générique, et un signal venu d'ailleurs.
+  La partie continue ensuite librement, avec + 50 % de sève.
+- Au QG, une étagère garde les souvenirs retrouvés et rappelle le but du moment. Musique de fin composée par le jeu.
 - **Les huit espèces de l'Arche resculptées et animées** : les lapins bondissent, grignotent et se dressent pour écouter, les
   cerfs tachetés broutent, les renards s'assoient, les canards fouillent l'herbe et s'ébrouent, les mésanges battent des ailes
   puis planent, chaque papillon a ses couleurs, et les raies du vent portent une constellation sur le dos.

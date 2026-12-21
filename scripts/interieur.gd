@@ -10,7 +10,7 @@ var allure := 4.2
 var pres := 1.35
 var centre := 1.45                       # rayon de ce qui occupe le milieu
 var ecart := 1.15                        # Pousse se décale pour laisser voir l'objet
-var solides := {"etabli": 1.15, "villages": 1.15, "plan": 1.15, "radio": 1.15, "espace": 0.8}
+var solides := {"etabli": 1.15, "villages": 1.15, "plan": 1.15, "radio": 1.15, "espace": 0.8, "souvenirs": 0.85}
 var gros_titre := 0.0040
 var petit_titre := 0.0028
 ## id : nom affiché, angle (degrés, 270 = au fond), distance au mur, hauteur de l'étiquette
@@ -21,10 +21,13 @@ var meubles := {
 	"plan": ["Agrandir le QG", 315.0, 0.65, 2.75],
 	"radio": ["Réglages", 205.0, 0.65, 2.0],
 	"espace": ["Voir l'espace", 270.0, 0.35, 3.7],
+	"souvenirs": ["Les anciens jardiniers", 110.0, 0.8, 2.75],
 	"porte": ["Sortir", 90.0, 0.2, 1.7],
 }
 
 var niveau := -1
+var souvenirs := 0                       # combien d'anciens ont parlé : autant de cristaux sur l'étagère
+var _cristaux: Array[MeshInstance3D] = []
 var ou := Vector3(0, 0, 3.2)             # Pousse, dans la pièce
 var cap := Vector3(0, 0, -1)
 var pousse := Pousse.new()
@@ -197,6 +200,20 @@ func meubler(n: int) -> void:
 	if n >= 5:
 		_poser("arbre", 247, r - 1.5)
 		_poser("arbre", 293, r - 1.5)
+	var etagere := _poser("souvenirs", meubles.souvenirs[1], r - meubles.souvenirs[2])
+	_cristaux.clear()
+	for k in 5:
+		var c := MeshInstance3D.new()
+		c.mesh = Formes.boule(0.065, 0.20, 6, 4)
+		var mc := StandardMaterial3D.new()
+		mc.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mc.albedo_color = [Color(0.45, 1.0, 0.88), Color(1.0, 0.80, 0.42), Color(0.55, 0.80, 1.0), Color(0.80, 0.62, 1.0), Color(1.0, 0.92, 0.60)][k]
+		c.material_override = mc
+		c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		c.position = Vector3(cos(deg_to_rad(20.0 + k * 35.0)) * 0.42, 1.20, sin(deg_to_rad(20.0 + k * 35.0)) * 0.42)
+		c.visible = k < souvenirs
+		etagere.add_child(c)
+		_cristaux.append(c)
 	for id in meubles:
 		etiquettes[id].position = _place(id) + Vector3(0, meubles[id][3], 0)
 	# Au début, la capsule vit sur ses lampes de secours ; la centrale puis le dôme l'éclairent vraiment.
@@ -236,6 +253,8 @@ func _couche(n: Node) -> void:
 ## On entre : Pousse passe la porte ; les villages et le QG sont piqués sur la petite planète.
 func entrer(n: int, vie: float, villages: Array) -> void:
 	meubler(n)
+	for k in _cristaux.size():
+		_cristaux[k].visible = k < souvenirs
 	ou = Vector3(0, 0, rayon() - 0.9)
 	cap = Vector3(0, 0, -1)
 	ouvert = ""

@@ -42,6 +42,18 @@ var btn_module: Button
 var batisse_qg := MeshInstance3D.new()   # le QG, à son palier
 var vitrine := Node3D.new()          # les véhicules rangés au garage
 var interieur := Interieur.new()     # la pièce du QG
+var anciens := Anciens.new()           # les vestiges, le grand jardin, l'Arbre-Monde
+var recit := Recit.new()             # la caméra et les sous-titres des scènes
+var scenes := Scenes.new()
+var pied_force := Vector3.ZERO        # pendant une scène, Pousse se tient exactement là
+var vestige := -1                    # le vestige à portée
+var nom_piste := ""
+var btn_vestige: Button
+var btn_jardin: Button
+var jardin: Control
+var lbl_jardin: Label
+var btn_batir: Button
+var lbl_souvenirs: Label
 var hangar := Hangar.new()           # l'intérieur du garage
 var lbl_fiche: Label
 var jauges_fiche: Array[ProgressBar] = []
@@ -168,6 +180,13 @@ func _ready() -> void:
 	add_child(faune)
 	faune.preparer(eco, planete)
 	_faire_echantillons()
+	add_child(recit)
+	scenes.jeu = self
+	add_child(anciens)
+	anciens.preparer(eco, planete)
+	anciens.bruit = func(k: int):
+		sons.jouer("casse", -9.0)
+		_message("%s sort de la cendre. Approche-toi : quelque chose brille à l'intérieur." % Histoire.NOMS[k] if k != Histoire.GARDIEN else "Le Gardien se dégage de la cendre. Il serre quelque chose dans ses mains…", 8.0)
 	_poser(batiment, Economie.lieu_garage(), 2.2)
 	add_child(monture)
 	_monter()
@@ -618,6 +637,7 @@ func _capturer() -> void:
 			zoom = zoom_voulu
 			_tourner_planete(Vector2(260, 120))
 		elif args[3].begins_with("qg"):      # qg3 : la pièce au palier 3 ; qg3etabli : devant l'établi
+			eco.histoire.trouves.assign([2, 0, 3])
 			eco.modules = int(args[3].substr(2, 1))
 			_grandir()
 			_basculer_qg()
@@ -653,6 +673,56 @@ func _capturer() -> void:
 			_grandir()
 			ici = Globe.avancer(Economie.BASE, Vector3(0.1, 0, 1).normalized(), 15.0)
 			inclinaison = 66.0
+		elif args[3].begins_with("vestige") or args[3].begins_with("recit"):   # vestige2:0.5 = à moitié sorti ; recit2 = il parle
+			var k := int(args[3].replace("vestige", "").replace("recit", "").left(1))
+			var d := eco.histoire.vestiges[k]
+			var part := float(args[3].get_slice(":", 1)) if ":" in args[3] else 1.0
+			for i in Globe.autour(d, 26.0 * part):
+				eco._mouiller(i, 1.0)
+			for n in 30:
+				eco._grand_pas(10.0)
+			anciens.hauts[k] = part
+			anciens._voulus[k] = part
+			ici = Globe.avancer(d, Economie.BASE - d * Economie.BASE.dot(d), 8.0)
+			avant = (d - ici * d.dot(ici)).normalized()
+			regard = avant
+			inclinaison = 66.0
+			if args[3].begins_with("recit"):
+				for n in mini(k, 4):
+					eco.histoire.trouves.append((k + 1 + n) % 5 if k < 4 else n)
+				scenes.vestige(k)
+				for n in 40:
+					recit.animer(0.1)
+		elif args[3].begins_with("jardin") or args[3].begins_with("fin"):      # jardin2 = deux étapes faites ; fin30 = la fin, à 30 s
+			var h := eco.histoire
+			h.trouves.assign([0, 1, 2, 3, 4])
+			h._placer_jardin()
+			for i in Globe.autour(h.jardin, 60.0):
+				eco._mouiller(i, 1.0)
+			for n in 30:
+				eco._grand_pas(10.0)
+			h.degager()
+			h.phase = int(args[3].substr(6)) if args[3].begins_with("jardin") else 4
+			if h.phase < 3:
+				h.chantier = 50.0
+			anciens.placer_jardin()
+			ici = Globe.avancer(h.jardin, Economie.BASE - h.jardin * Economie.BASE.dot(h.jardin), 16.0)
+			avant = (h.jardin - ici * h.jardin.dot(ici)).normalized()
+			regard = avant
+			inclinaison = 62.0
+			if args[3].begins_with("fin"):
+				h.fini = true
+				vie_montree = 1.0
+				scenes.fin()
+				for n in int(float(args[3].substr(3)) * 10.0):
+					recit.animer(0.1)
+			elif h.phase == 5:                 # après la fin
+				h.phase = 4
+				h.fini = true
+				eco.eveiller()
+				planete.onde_finie()
+				anciens.placer_jardin()
+				inclinaison = 78.0
 		elif args[3] == "tablette":
 			_basculer_tablette()
 	for k in (45 if args.size() > 3 and args[3] == "banc" else 12):
@@ -1000,6 +1070,30 @@ func _rencontres() -> void:
 	if rocher >= 0:
 		_decouvrir("rocher", "Ce rocher brille… On dirait que quelque chose est caché dessous.")
 
+## Tout ce que les anciens ont raconté, et ce qu'il reste à faire.
+func _souvenirs() -> String:
+	var t := ""
+	for k in eco.histoire.trouves.size():
+		t += "%s : « %s »\n\n" % [Histoire.NOMS[eco.histoire.trouves[k]], " ".join(Histoire.SOUVENIRS[k])]
+	return t + eco.histoire.but()
+
+## Le Semeur suit l'histoire de là-haut. Il n'interrompt jamais un autre message.
+func _raconter() -> void:
+	if demo or not get_tree().get_nodes_in_group("message").is_empty():
+		return
+	var h := eco.histoire
+	var vie := eco.planete_vivante()
+	if not h.signal_recu and not eco.colonies.is_empty() and planete.colonies_posees > 0:
+		h.signal_recu = true
+		sons.jouer("decouverte")
+		_message("Le Semeur : « Pousse, mes capteurs reçoivent cinq échos sous la cendre. Des murs, trop vieux pour être à nous. Quelqu'un vivait ici avant. »\n(Suis la flèche et les lueurs turquoise. Fais reverdir autour des ruines pour les dégager.)", 16.0)
+	elif vestige < 0 and h.vestige_proche(ici, 13.0) >= 0 and not h.leve(h.vestige_proche(ici, 13.0)):
+		_decouvrir("vestige", "Des pierres polies dépassent de la cendre, trop régulières pour être naturelles… Fais reverdir le sol tout autour pour les dégager.")
+	elif vie > 0.10 and vie < 0.25:
+		_decouvrir("vert10", "Le Semeur : « D'ici, je vois une première tache verte. Je l'ai montrée à tous les dormeurs, même s'ils ne peuvent pas la voir. »")
+	elif vie > 0.50 and vie < 0.75:
+		_decouvrir("vert50", "Le Semeur : « La moitié de la planète respire. J'ai coupé la moitié de mes alarmes. C'est très silencieux, ici. J'aime bien. »")
+
 func _decouvrir(quoi: String, texte: String) -> void:
 	if not eco.decouvertes.has(quoi) and not demo:
 		eco.decouvertes[quoi] = true
@@ -1162,6 +1256,8 @@ func _interface() -> void:
 	aiguille_piste.position = Vector2(23, 12)
 	trou2.add_child(aiguille_piste)
 	lbl_piste = _texte(piste, 17)
+	btn_vestige = _bouton(coin, "", _ecouter_vestige)
+	btn_jardin = _bouton(coin, "Le grand jardin (E)", _basculer_jardin)
 	btn_arche = _bouton(coin, "", _basculer_arche)
 	btn_garage = _bouton(coin, "Garage (E)", _basculer_garage)
 	btn_qg = _bouton(coin, "Entrer au QG (E)", _basculer_qg)
@@ -1205,6 +1301,7 @@ func _interface() -> void:
 	_faire_garage()
 	_faire_village()
 	_faire_arche()
+	_faire_jardin()
 	_faire_qg()
 
 ## Le QG : chaque meuble de la pièce ouvre son petit écran, à droite de l'objet.
@@ -1279,6 +1376,11 @@ func _faire_qg() -> void:
 	lbl_carte.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var aide := _texte(c, 13, Color(1, 1, 1, 0.6))
 	aide.text = "Clic maintenu ou ZQSD + Espace : arroser\nClic droit : tourner et pencher la vue  ·  Molette : s'éloigner\nE : utiliser  ·  F : véhicule  ·  Tab : tablette"
+	# L'étagère des souvenirs.
+	var s := _ecran_qg("souvenirs", "Les anciens jardiniers")
+	lbl_souvenirs = _texte(s, 16, Color(0.72, 1.0, 0.94))
+	lbl_souvenirs.custom_minimum_size.x = 470
+	lbl_souvenirs.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	# La table des villages : elle s'ouvre aussi depuis la tablette.
 	var v := _ecran_qg("villages", "Les villages")
 	registre = ecrans.villages
@@ -1594,6 +1696,66 @@ func _faire_arche() -> void:
 	var note := _texte(a[1], 14, Color(1, 1, 1, 0.7))
 	note.text = "Trouver les échantillons (flèche verte)  >  analyser  >  faire éclore  >  préparer l'habitat  >  relâcher"
 
+## Le grand jardin : l'étape en cours, ce qu'elle demande, et le bouton pour la lancer.
+func _faire_jardin() -> void:
+	var a := _appareil("Le grand jardin", _basculer_jardin)
+	jardin = a[0]
+	lbl_jardin = _texte(a[1], 17)
+	lbl_jardin.custom_minimum_size.x = 500
+	lbl_jardin.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	btn_batir = _bouton(a[1], "", _batir_jardin)
+
+func _basculer_jardin() -> void:
+	if espace or coin_ecran or not (jardin.visible or eco.histoire.pres_du_jardin(ici)):
+		return
+	get_tree().call_group("message", "queue_free")
+	tablette.visible = false
+	jardin.visible = not jardin.visible
+	temps_ui = 1.0
+
+func _afficher_jardin() -> void:
+	var h := eco.histoire
+	var t := ""
+	for k in Histoire.PHASES.size():
+		t += "%s%s\n" % [Histoire.PHASES[k].nom, " : fait" if k < h.phase else (" : en cours, %d %%" % int(100.0 * h.chantier / Histoire.DUREE) if k == h.phase and h.chantier >= 0.0 else "")]
+	if h.fini:
+		t = h.but()
+	elif h.chantier < 0.0:
+		t += "\nPour cette étape :"
+		for b in h.besoins():
+			t += "\n%s  %s" % ["OK  " if b[1] else "Il manque :", b[0]]
+	else:
+		t += "\nTous les villages ont envoyé du monde. Reviens dans un moment !"
+	lbl_jardin.text = t
+	btn_batir.visible = not h.fini and h.chantier < 0.0
+	if btn_batir.visible:
+		btn_batir.text = Histoire.PHASES[h.phase].nom
+		btn_batir.disabled = not h.peut_batir()
+
+func _batir_jardin() -> void:
+	var derniere := eco.histoire.phase == Histoire.PHASES.size() - 1
+	if not eco.histoire.batir():
+		return
+	jardin.visible = false
+	temps_ui = 1.0
+	if derniere:
+		if eco.vehicule >= 0:
+			_monter_ou_descendre()
+		scenes.fin()
+	else:
+		sons.jouer("colons")
+		_message("Les colons arrivent de tous les villages avec leurs outils.", 7.0)
+
+func _ecouter_vestige() -> void:
+	if vestige < 0 or espace or coin_ecran:
+		return
+	if not eco.histoire.peut_ecouter(vestige):
+		_message("Le Gardien dort. Il n'ouvrira les mains que pour quelqu'un qui connaît toute l'histoire : %d vestiges t'attendent encore." % (Histoire.GARDIEN - eco.histoire.trouves.size()), 8.0)
+		return
+	get_tree().call_group("message", "queue_free")
+	tablette.visible = false
+	scenes.vestige(vestige)
+
 func _pres_de_l_arche() -> bool:
 	return Globe.distance(ici, Arche.lieu()) < Arche.PORTEE
 
@@ -1671,6 +1833,12 @@ func _explorer() -> void:
 		sons.jouer("decouverte")
 		_message("Découvert loin de tout : %s a poussé ici, semé par une mésange. (+ %s de sève)" % [["un massif de fleurs", "un buisson à baies", "un bouleau", "un pommier", "un grand chêne"][s.e], _nombre(gain)], 8.0)
 	but_piste = eco.arche.piste(ici)
+	var cherche: bool = eco.arche.suivante() >= 0 and eco.arche.etats[eco.arche.suivante()].etat == Arche.CHERCHER
+	nom_piste = "échantillon" if cherche else "secret"
+	var h := eco.histoire.piste(ici)
+	if h[0] != Vector3.ZERO and (but_piste == Vector3.ZERO or not cherche or ici.dot(h[0]) > ici.dot(but_piste)):
+		but_piste = h[0]
+		nom_piste = h[1]
 
 func _pres_du_garage() -> bool:
 	return Globe.distance(ici, Economie.lieu_garage()) < Economie.PORTEE_GARAGE
@@ -1880,6 +2048,7 @@ func _entrer() -> void:
 	lbl_progres.text = "Rien de neuf depuis ta dernière visite." if progres < 0.00005 else "+ %s depuis ta dernière visite" % _pourcent(progres)
 	ecran.text = _pourcent(eco.releve)
 	interieur.pourcent.text = ecran.text
+	interieur.souvenirs = eco.histoire.trouves.size()
 	interieur.entrer(eco.modules, eco.releve, eco.villages.map(func(v): return v.centre))
 
 func _ouvrir_espace() -> void:
@@ -2079,7 +2248,8 @@ func _rafraichir_ui() -> void:
 	lbl_carte.text = "Image : %.0f ms  ·  3D en %d x %d\nCarte : %s" % [Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
 		int(get_window().size.x * get_viewport().scaling_3d_scale), int(get_window().size.y * get_viewport().scaling_3d_scale), carte]
 	btn_sons.text = "Sons : oui" if sons.actifs else "Sons : non"
-	var libre: bool = not (tablette.visible or qg.visible or garage.visible or village.visible or arche.visible or registre.visible or espace or coin_ecran)
+	var libre: bool = not (tablette.visible or qg.visible or garage.visible or village.visible or arche.visible or registre.visible or jardin.visible or espace or coin_ecran or recit.actif)
+	ui.visible = not recit.actif
 	bloc_eau.visible = libre and part < 0.995
 	jauge_eau.value = part
 	var source := eco.eau_proche(ici)
@@ -2098,8 +2268,22 @@ func _rafraichir_ui() -> void:
 			_afficher_arche()
 		else:
 			arche.visible = false
+	vestige = eco.histoire.vestige_proche(ici)
+	if vestige >= 0 and not eco.histoire.leve(vestige):
+		vestige = -1
+	btn_vestige.visible = libre and vestige >= 0
+	if vestige >= 0:
+		btn_vestige.text = ("Réécouter : %s (E)" if eco.histoire.trouve(vestige) else "Écouter : %s (E)") % Histoire.NOMS[vestige].to_lower().replace("gardien", "Gardien")
+	btn_jardin.visible = libre and eco.histoire.pres_du_jardin(ici) and vestige < 0
+	if jardin.visible:
+		if eco.histoire.pres_du_jardin(ici):
+			_afficher_jardin()
+		else:
+			jardin.visible = false
+	if eco.histoire.phase >= 2:
+		sons.composer()
 	_chercher_village()
-	btn_village.visible = libre and ou_village >= 0 and not _pres_du_garage() and rocher < 0
+	btn_village.visible = libre and vestige < 0 and not eco.histoire.pres_du_jardin(ici) and ou_village >= 0 and not _pres_du_garage() and rocher < 0
 	if ou_village >= 0:
 		btn_village.text = "Parler à %s (E)" % eco.villages[ou_village].prenom(qui) if qui >= 0 else "Village : %s (E)" % eco.villages[ou_village].nom()
 	if village.visible:
@@ -2124,7 +2308,7 @@ func _rafraichir_ui() -> void:
 	boussole_qg.get_parent().visible = libre and (loin > 14.0 or suivi)
 	piste.visible = suivi
 	if suivi:
-		lbl_piste.text = "%s  %d m" % ["échantillon" if eco.arche.suivante() >= 0 and eco.arche.etats[eco.arche.suivante()].etat == Arche.CHERCHER else "secret", int(Globe.distance(ici, but_piste))]
+		lbl_piste.text = "%s  %d m" % [nom_piste, int(Globe.distance(ici, but_piste))]
 	lbl_distance.text = "QG  %d m%s" % [int(loin), "  ·  R : rentrer" if eco.modules >= 4 else ""]
 	if qg.visible:
 		var fini := eco.modules >= Economie.MODULES.size()
@@ -2137,10 +2321,13 @@ func _rafraichir_ui() -> void:
 		lbl_paliers.text = liste.strip_edges()
 		var nom: String = interieur.meubles[interieur.proche][0] if interieur.proche != "" else ""
 		lbl_objet.text = "" if interieur.ouvert != "" else ("%s  (E)" % nom if nom != "" else "Approche-toi d'un objet, ou clique dessus")
+	if qg.visible and interieur.ouvert == "souvenirs":
+		lbl_souvenirs.text = _souvenirs()
 	if registre.visible:
 		_afficher_registre()
 	if libre:
 		_rencontres()
+		_raconter()
 	btn_tablette.visible = libre
 	btn_registre.visible = not eco.villages.is_empty()
 	atelier.visible = not eco.drones.is_empty() or eco.rendus.drone > 0
@@ -2182,6 +2369,12 @@ func _rafraichir_ui() -> void:
 
 func _unhandled_key_input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo:
+		if recit.actif:
+			if e.physical_keycode == KEY_ESCAPE:
+				recit.passer()
+			elif e.physical_keycode in [KEY_E, KEY_SPACE, KEY_ENTER]:
+				recit.suivant()
+			return
 		match e.physical_keycode:
 			KEY_TAB: _basculer_tablette()
 			KEY_R: _teleporter()
@@ -2199,6 +2392,10 @@ func _unhandled_key_input(e: InputEvent) -> void:
 						_fermer_meuble()
 					else:
 						_ouvrir_meuble(interieur.proche)
+				elif jardin.visible or (vestige < 0 and eco.histoire.pres_du_jardin(ici) and not espace):
+					_basculer_jardin()
+				elif vestige >= 0 and not espace and not (village.visible or arche.visible):
+					_ecouter_vestige()
 				elif rocher >= 0 and not espace:
 					_casser_rocher()
 				elif garage.visible or _pres_du_garage():
@@ -2227,9 +2424,15 @@ func _unhandled_key_input(e: InputEvent) -> void:
 				garage.visible = false
 				village.visible = false
 				arche.visible = false
+				jardin.visible = false
 				temps_ui = 1.0
 
 func _unhandled_input(e: InputEvent) -> void:
+	if recit.actif:
+		clic = false
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			recit.suivant()
+		return
 	if e is InputEventMouseButton:
 		match e.button_index:
 			MOUSE_BUTTON_LEFT:
@@ -2290,10 +2493,13 @@ func _touche(a: Key, b: Key) -> float:
 
 func _process(dt: float) -> void:
 	dt = minf(dt, 0.1)
-	var arrose := not espace and not _dedans() and (clic or Input.is_physical_key_pressed(KEY_SPACE))
+	recit.animer(dt)
+	var arrose := not recit.actif and not espace and not _dedans() and (clic or Input.is_physical_key_pressed(KEY_SPACE))
 	var vers := Vector3.ZERO
 	var loin := INF
-	if espace:
+	if recit.actif:
+		clic = false
+	elif espace:
 		if not (clic or tourne):         # la planète finit sa course en douceur
 			elan *= exp(-3.0 * dt)
 			_tourner_planete(elan * minf(1.0, dt * 60.0))
@@ -2327,6 +2533,9 @@ func _process(dt: float) -> void:
 			neuf = Globe.avancer(Economie.BASE, neuf - Economie.BASE * neuf.dot(Economie.BASE), 2.9)
 		if rocher >= 0 and Globe.distance(neuf, eco.rochers[rocher]) < 3.4:
 			neuf = Globe.avancer(eco.rochers[rocher], neuf - eco.rochers[rocher] * neuf.dot(eco.rochers[rocher]), 3.4)
+		var mur := anciens.obstacle(neuf)
+		if not mur.is_empty():
+			neuf = Globe.avancer(mur[0], neuf - mur[0] * neuf.dot(mur[0]), mur[1])
 		# La vue et le regard glissent avec le sol pour ne jamais basculer, même aux pôles.
 		var q := Quaternion(ici, neuf) if ici.dot(neuf) < 0.9999999999 else Quaternion.IDENTITY
 		ici = neuf
@@ -2372,6 +2581,7 @@ func _process(dt: float) -> void:
 		aiguille_piste.rotation = atan2(vers_piste.dot(avant.cross(ici)), vers_piste.dot(avant))
 	rayons.visible = not espace
 	faune.animer(ici, zoom < 160.0, dt)
+	anciens.animer(ici, zoom, dt)
 	planete.actualiser(ici, zoom < 160.0, dt)
 	for c in constructions.get_children():
 		var tete := c.get_node_or_null("Tete")
@@ -2414,6 +2624,8 @@ func _placer_pousse(marche: bool, dt: float) -> void:
 	var pied := sol + ici * (_assise() - (baisse if eco.vehicule >= 0 else 0.0)) + (b * monture.caisse.position if eco.vehicule >= 0 else Vector3.ZERO)
 	if saut > 0.0:
 		pied = pied.lerp(depuis_saut, smoothstep(0.0, 1.0, saut)) + ici * sin(saut * PI) * 0.7
+	if pied_force != Vector3.ZERO:
+		pied = pied_force
 	pousse.transform = Transform3D(b.scaled_local(Vector3.ONE * Pousse.TAILLE), pied)
 	pousse.animer(dt, eco.vitesse() if marche and eco.vehicule < 0 else 0.0, force_jet if eco.vehicule <= 0 else 0.0, eco.reserve / maxf(1.0, eco.capacite()))
 
@@ -2438,6 +2650,9 @@ func _placer_camera(dt: float) -> void:
 	Formes.matiere_maison().set_shader_parameter("nuit", soir)
 	Nature.soir(soir)
 	zoom = lerpf(zoom, zoom_voulu, minf(1.0, dt * 6.0))
+	if recit.actif and recit.zoom > 0.0:
+		zoom = recit.zoom
+		zoom_voulu = zoom
 	var recul := smoothstep(60.0, 600.0, zoom)          # 0 = près du sol, 1 = depuis l'espace
 	var penche := lerpf(deg_to_rad(inclinaison), 0.0, recul)
 	var p := Globe.point(ici)
@@ -2458,14 +2673,18 @@ func _placer_camera(dt: float) -> void:
 		if oeil.length() < sol:
 			oeil = oeil.normalized() * sol
 		camera.look_at_from_position(oeil, p + ici * lerpf(1.0, 2.6, smoothstep(60.0, 79.0, inclinaison)), avant)
+	recit.cadrer(camera)
+	Nature.effacer(not recit.actif)
 	# Le soleil accompagne la vue : l'endroit où l'on joue est toujours éclairé.
 	var droite := avant.cross(ici)
 	var lumiere := (ici * 1.0 + droite * 0.7 - avant * 0.4).normalized()   # par-dessus l'épaule : on voit le côté éclairé
-	if espace:
+	if espace or (recit.actif and zoom > 200.0):
 		lumiere = (camera.basis.z + camera.basis.x * 0.75 + camera.basis.y * 0.35).normalized()
 		haut = camera.basis.y
 	soleil.look_at_from_position(Vector3.ZERO, -lumiere, haut)
 	soleil.directional_shadow_max_distance = clampf(zoom * 2.2, 40.0, 110.0)
+	if recit.actif:
+		soleil.directional_shadow_max_distance = 190.0
 	soleil.shadow_enabled = zoom < 220.0 and qualite > 0
 	# Sans ombres, le moteur additionne la lumière autrement et l'image serait plus sombre : on compense.
 	soleil.light_energy = 0.95 * (1.0 if soleil.shadow_enabled else (1.5 if zoom > 220.0 else soleil_sans_ombre)) * lerpf(1.0, 0.30, soir)

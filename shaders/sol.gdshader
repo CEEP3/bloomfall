@@ -11,6 +11,8 @@ uniform vec3 pousse = vec3(0.0);        // où est Pousse
 uniform float rayon = 0.0;              // le cercle dessiné au sol (0 = aucun)
 uniform vec3 couleur_cercle : source_color = vec3(0.55, 0.85, 1.0);
 uniform float force_cercle = 0.4;
+uniform vec3 source = vec3(0.0, 1.0, 0.0);   // la fin : le vert part de l'Arbre-Monde et gagne tout le globe
+uniform float onde = 2.0;               // cosinus de l'angle déjà gagné (2 = rien)
 varying vec3 lieu;
 uniform vec3 cendre : source_color = vec3(0.44, 0.40, 0.37);
 uniform vec3 cendre2 : source_color = vec3(0.31, 0.30, 0.31);
@@ -25,12 +27,18 @@ void fragment() {
 	vec2 uv = clamp(UV, vec2(0.5 / 256.0), vec2(1.0 - 0.5 / 256.0));
 	vec2 ve = texture(vie, uv).rg;
 	float v = ve.r;
+	float loin = dot(normalize(lieu), source);
+	float gagne = onde > 1.5 ? 0.0 : smoothstep(onde - 0.004, onde + 0.02, loin + (texture(grain, UV * 5.0).r - 0.5) * 0.06);
+	v = max(v, gagne);
+	ve.g *= 1.0 - gagne;
 	float mouille = smoothstep(0.02, 0.45, ve.g + (fin - 0.5) * 0.12 * step(0.01, ve.g));
 	// Le bruit casse le bord des cases : la verdure avance en taches naturelles.
 	float vb = clamp(v + (fin - 0.5) * 0.45 * smoothstep(0.0, 0.15, v) * (1.0 - smoothstep(0.85, 1.0, v)), 0.0, 1.0);
 	vec3 c = mix(cendre2, cendre, clamp(grand * 0.8 + moyen * 0.4, 0.0, 1.0)) * (0.88 + 0.2 * fin);
 	vec2 te = texture(terrain, clamp(UV, vec2(0.5 / 64.0), vec2(1.0 - 0.5 / 64.0))).rg;
 	float epais = smoothstep(0.38, 0.62, te.r + (moyen - 0.5) * 0.5);
+	te *= 1.0 - gagne;
+	epais *= 1.0 - gagne;
 	float glace = smoothstep(0.42, 0.58, te.g + (moyen - 0.5) * 0.5);
 	// La cendre épaisse : des dunes sombres et ridées.
 	float rides = 0.5 + 0.5 * sin((UV.x * 1.3 + UV.y) * 330.0 + moyen * 14.0);
@@ -55,6 +63,7 @@ void fragment() {
 		c = mix(c, couleur_cercle, clamp(trait * force_cercle * 1.6 + dedans * force_cercle * 0.14, 0.0, 1.0));
 	}
 	ALBEDO = c;
+	EMISSION = vec3(0.45, 1.0, 0.55) * gagne * (1.0 - smoothstep(0.02, 0.16, loin - onde)) * 0.75;
 	// Le relief : la lumière accroche les cailloux et les plis de la cendre.
 	vec4 re = texture(relief, UV * 97.0) * 2.0 - 1.0;
 	vec4 re2 = texture(relief, UV.yx * 31.0) * 2.0 - 1.0;

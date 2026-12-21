@@ -130,12 +130,13 @@ func _init() -> void:
 	for k in 400:
 		eco.villages[0].vivre(1.0)
 	print("OK équipements : ", poses, " ", eco.villages[0].equipements, " lampes ", eco.villages[0].lampes().size())
+	_verifier_histoire(eco)
 	var copie := Economie.new()
 	copie.charger(eco.sauver(ici))
 	var pareil := copie.villages.size() == eco.villages.size() and copie.population() >= eco.population() and copie.villages[0].champs.size() == eco.villages[0].champs.size() and copie.achetes == eco.achetes and copie.villages[0].batiments.size() == eco.villages[0].batiments.size() and copie.chemins.size() == eco.chemins.size() and copie.pieces == eco.pieces and copie.villages[0].equipements.size() == eco.villages[0].equipements.size()
 	print("Sauvegarde des villages : ", "OK" if pareil else "ÉCHEC %s" % [[copie.population(), eco.population(), copie.villages[0].champs.size(), eco.villages[0].champs.size(), copie.villages[0].batiments.size(), copie.chemins.size(), eco.chemins.size(), copie.achetes, eco.achetes]])
 	var vieille := eco.sauver(ici)          # une partie d'avant les villages et le garage
-	for cle in ["villages", "nourriture", "bois", "pierre", "garage", "achetes", "vehicule", "modules", "arche"]:
+	for cle in ["histoire", "villages", "nourriture", "bois", "pierre", "garage", "achetes", "vehicule", "modules", "arche"]:
 		vieille.erase(cle)
 	vieille.heure -= 40000.0
 	var u := Time.get_ticks_msec()
@@ -145,6 +146,49 @@ func _init() -> void:
 	print("OK surprises : %d, ressemés : %d" % [eco.arche.surprises.size(), eco.arche.ressemes])
 	print("OK fin : %d rochers cassés, %d colonies" % [cassees, eco.colonies.size()])
 	quit(0 if globe_ok else 1)
+
+## Les cinq vestiges, le grand jardin et l'Arbre-Monde, d'un bout à l'autre.
+func _verifier_histoire(eco: Economie) -> void:
+	var h := eco.histoire
+	var ok := h.vestiges.size() == 5
+	print("OK vestiges : ", h.vestiges.map(func(v): return "%d m, %d %% vert" % [Globe.distance(v, Economie.BASE), int(100.0 * h.verdure(h.vestiges.find(v)))]))
+	for v in h.vestiges:
+		for i in Globe.autour(v, 9.0):
+			eco._mouiller(i, 9.0)
+		for w in eco.villages:
+			ok = ok and Globe.distance(v, w.centre) > 20.0
+	for k in 30:
+		eco._grand_pas(10.0)
+	ok = ok and not h.ecouter(4) and h.vestiges.all(func(v): return h.verdure(h.vestiges.find(v)) > 0.9)
+	for k in [2, 0, 3, 1, 4]:
+		ok = ok and h.souvenir(k) == h.trouves.size() and h.ecouter(k) and not h.ecouter(k)
+	var u := Time.get_ticks_msec()
+	h._placer_jardin()
+	print("%s vestiges écoutés, jardin à %d m du QG, village le plus proche à %d m (%d ms)" % ["OK" if ok else "ÉCHEC", Globe.distance(h.jardin, Economie.BASE), eco.villages.map(func(w): return Globe.distance(w.centre, h.jardin)).min(), Time.get_ticks_msec() - u])
+	print("OK besoins du jardin : ", h.besoins())
+	eco.bois += 5000.0
+	eco.pierre += 5000.0
+	eco.nourriture += 5000.0
+	eco.seve += 1e9
+	eco._somme_vie = maxf(eco._somme_vie, 0.61 * Globe.CASES)
+	eco.villages[0].habitants += 60
+	for k in 3:
+		ok = ok and h.batir() and not h.batir()
+		for n in 100:
+			h.vivre(1.0)
+		ok = ok and h.phase == k + 1
+	var copie := Economie.new()
+	copie.charger(eco.sauver(Economie.BASE))
+	ok = ok and copie.histoire.phase == 3 and copie.histoire.jardin == h.jardin and copie.histoire.trouves == h.trouves and copie.histoire.vestiges == h.vestiges
+	var avant := eco.production()
+	ok = ok and h.batir() and h.fini
+	u = Time.get_ticks_msec()
+	eco.eveiller()
+	print("%s Arbre-Monde : planète %.1f %% en %d ms, sève x %.1f, %d rochers debout" % ["OK" if ok and eco.planete_vivante() > 0.98 else "ÉCHEC", eco.planete_vivante() * 100.0, Time.get_ticks_msec() - u, eco.production() / avant, eco.casses.count(0)])
+	copie = Economie.new()
+	copie.charger(eco.sauver(Economie.BASE))
+	print("%s fin rechargée : %d rochers debout, %d villages" % ["OK" if copie.histoire.fini and copie.casses.count(0) == eco.casses.count(0) and copie.planete_vivante() > 0.98 else "ÉCHEC", copie.casses.count(0), copie.villages.size()])
+	eco.villages[0].habitants -= 60
 
 func _spirale(ecart: float, angle: float) -> Vector3:
 	return Globe.avancer(Economie.BASE, Vector3(cos(angle), 0, sin(angle)), ecart)

@@ -71,7 +71,7 @@ static func culture(nom: String, niveau: int) -> ArrayMesh:
 		_culture.set_shader_parameter("vent", 0.07)
 		_culture.set_shader_parameter("efface", 0.0)
 	var m: ArrayMesh = maille(nom, niveau)
-	m.surface_set_material(0, _culture if nom.begins_with("culture") else batisse_proche())
+	m.surface_set_material(0, _culture if nom.begins_with("culture") or nom.begins_with("arbre") else batisse_proche())
 	return m
 
 ## 0 = jour, 1 = soir : fenêtres, lampes et reflets.
@@ -83,6 +83,14 @@ static func halo() -> ShaderMaterial:
 		_halo = ShaderMaterial.new()
 		_halo.shader = preload("res://shaders/halo.gdshader")
 	return _halo
+
+## Pendant une scène, les bâtiments proches de la caméra restent entiers.
+static var _efface := true
+static func effacer(oui: bool) -> void:
+	if oui != _efface:
+		_efface = oui
+		batisse().set_shader_parameter("efface", 1.0 if oui else 0.0)
+		verre().set_shader_parameter("efface", 1.0 if oui else 0.0)
 
 static func soir(n: float) -> void:
 	nuit = n

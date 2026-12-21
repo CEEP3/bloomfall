@@ -90,6 +90,7 @@ var casses := PackedByteArray()          # 1 = rocher déjà cassé
 var balises: Array[Vector3] = []
 var colonies: Array[Vector3] = []
 var arche := Arche.new()
+var histoire := Histoire.new()
 var villages: Array[Village] = []        # un par colonie
 var villages_changes := true
 var nouvelles: Array[String] = []        # ce que les villages ont à annoncer
@@ -135,6 +136,7 @@ var _reste := 0.0
 var _prod_plantes := 0.0
 var _recherches := 0
 var _pas_nature := 0
+var _pause_colons := 0
 
 func _init() -> void:
 	vie.resize(Globe.CASES)
@@ -146,6 +148,7 @@ func _init() -> void:
 		_actives.append({})
 	_preparer_terrain()
 	arche.preparer(self)
+	histoire.preparer(self)
 
 func rayon_arrosoir() -> float: return (2.2 + 0.7 * niveaux.rayon) * _atout("zone")
 func debit() -> float: return 0.7 * pow(1.25, niveaux.debit)       # part d'eau donnée à une case par seconde
@@ -153,7 +156,7 @@ func capacite() -> float: return 30.0 * pow(1.3, niveaux.reservoir) * _atout("ea
 func vitesse() -> float: return 3.0 * pow(1.12, niveaux.vitesse) * _atout("vitesse")
 func rendement() -> float: return pow(1.2, niveaux.rendement)
 func portee_arroseur() -> float: return 7.0 * pow(1.3, niveaux.portee)
-func production() -> float: return (_somme_prod * PROD_HERBE * (1.1 if arche.libre(0) else 1.0) + _prod_plantes * (1.25 if arche.libre(1) else 1.0)) * rendement() * (1.0 + 0.08 * colonies.size() + 0.005 * population() + 0.03 * ecoles()) * (1.2 if modules >= 1 else 1.0) * (1.5 if modules >= 5 else 1.0)
+func production() -> float: return (_somme_prod * PROD_HERBE * (1.1 if arche.libre(0) else 1.0) + _prod_plantes * (1.25 if arche.libre(1) else 1.0)) * rendement() * (1.0 + 0.08 * colonies.size() + 0.005 * population() + 0.03 * ecoles()) * (1.2 if modules >= 1 else 1.0) * (1.5 if modules >= 5 else 1.0) * (1.5 if histoire.fini else 1.0)
 func elan_machines() -> float: return 1.3 if modules >= 2 else 1.0
 func rayon_drone() -> float: return 4.0 * pow(1.16, niveaux.drone_zone)
 func temps_drone() -> float: return 11.0 / pow(1.2, niveaux.drone_jet)   # pour bien mouiller une zone
@@ -357,12 +360,18 @@ func _etendre(vite := false) -> void:
 func _accueillir() -> void:
 	if not arche.colons_possibles():      # la vie d'abord, les humains ensuite
 		return
+	if histoire.fini:                     # après l'Arbre-Monde, tout est vert : les derniers colons arrivent un groupe à la fois
+		_pause_colons += 1
+		if _pause_colons % 75 != 0:
+			return
 	while colonies.size() < MAX_COLONIES and planete_vivante() >= SEUIL_COLONS + 0.05 * colonies.size():
 		var d := _lieu_colonie()
 		if d == Vector3.ZERO:
 			return
 		colonies.append(d)
 		_fonder()
+		if histoire.fini:
+			return
 
 ## Donne un village à chaque colonie qui n'en a pas encore.
 func _fonder() -> void:
@@ -405,6 +414,8 @@ func terrain_libre(d: Vector3, large: float) -> bool:
 		for p in liste:
 			if Globe.distance(d, p) < large + 1.5:
 				return false
+	if histoire.occupe(d, large):
+		return false
 	for k in rochers.size():
 		if casses[k] == 0 and Globe.distance(d, rochers[k]) < large + 4.0:
 			return false
@@ -441,6 +452,8 @@ func _pre_libre(d: Vector3) -> bool:
 		if vie[Globe.case_de(Globe.avancer(d, t.rotated(d, j * TAU / 6.0), 8.0))] < 0.9:
 			return false
 	if Globe.distance(d, lieu_garage()) < 14.0 or Globe.distance(d, Arche.lieu()) < 14.0:
+		return false
+	if histoire.occupe(d, 24.0):
 		return false
 	for c in colonies:
 		if Globe.distance(d, c) < 55.0:
@@ -560,6 +573,8 @@ func _tic(dt: float) -> void:
 		_accueillir()
 		_demonter()
 		arche.vivre(dt * PARTS)
+		histoire.vivre(dt * PARTS)
+		histoire.temps_de_jeu += dt * PARTS
 		for v in villages:
 			v.vivre(dt * PARTS)
 	_recolter(dt)
@@ -672,6 +687,8 @@ func _piloter(k: int, dt: float) -> void:
 
 ## La case sèche la plus proche, en regardant de plus en plus loin. Chaque drone part d'un angle différent.
 func _chercher(k: int, d: Vector3) -> Vector3:
+	if histoire.fini:                    # il n'y a plus de cendre nulle part
+		return Vector3.ZERO
 	_recherches += 1
 	var t := Globe.tangente(d)
 	var b := d.cross(t)
@@ -711,6 +728,8 @@ func refus_plante(e: int, d: Vector3, voisines := plantes) -> String:
 		return "trop près de la capsule"
 	if Globe.distance(d, lieu_garage()) < 7.0 or Globe.distance(d, Arche.lieu()) < 7.0:
 		return "trop près d'un bâtiment"
+	if histoire.occupe(d, 1.5):
+		return "ce lieu appartient aux anciens jardiniers" if histoire.jardin == Vector3.ZERO or Globe.distance(d, histoire.jardin) > 20.0 else "c'est la place du grand jardin"
 	for k in rochers.size():
 		if casses[k] == 0 and d.dot(rochers[k]) > 0.999 and Globe.distance(d, rochers[k]) < 5.0:
 			return "trop près d'un rocher"
@@ -860,6 +879,36 @@ func _grand_pas(dt: float) -> void:
 		_pousser(k, dt)
 	_recolter(dt)
 
+## L'Arbre-Monde a poussé : toute la planète s'éveille d'un coup, sauf sous les rochers.
+func eveiller() -> void:
+	vie.fill(1.0)
+	eau.fill(0.0)
+	octets = PackedByteArray([255, 0])
+	while octets.size() < Globe.CASES * 2:
+		octets.append_array(octets)
+	octets.resize(Globe.CASES * 2)
+	for i in rase:
+		octets[i * 2] = 100
+	var sans := 0
+	for b in terrain.size():
+		if terrain[b] == SOUS_ROCHER:        # le numéro des seize cases du bloc
+			for j in 16:
+				@warning_ignore("integer_division")
+				var i := ((b >> 6) << 10) | ((j / 4) << 8) | ((b & 63) << 2) | (j % 4)
+				vie[i] = 0.0
+				octets[i * 2] = 0
+				sans += 1
+		else:
+			terrain[b] = 0
+	_somme_vie = Globe.CASES - sans
+	_somme_prod = _somme_vie
+	for g in _actives:
+		g.clear()
+	for k in _zones.size():
+		_zones[k] = []
+	change.fill(true)
+	terrain_change.fill(true)
+
 func _calme() -> bool:
 	return _actives.all(func(g): return g.is_empty()) and _zones.all(func(z): return z.is_empty())
 
@@ -870,7 +919,7 @@ func sauver(ici: Vector3) -> Dictionary:
 		"releve": releve, "puits": puits.duplicate(), "plantes": plantes.duplicate(true), "arroseurs": arroseurs.duplicate(), "ici": ici,
 		"casses": casses, "balises": balises.duplicate(), "colonies": colonies.duplicate(), "decouvertes": decouvertes.duplicate(),
 		"villages": villages.map(func(v): return v.sauver()), "nourriture": nourriture, "bois": bois, "pierre": pierre,
-		"arche": arche.sauver(),
+		"arche": arche.sauver(), "histoire": histoire.sauver(),
 		"modules": modules, "garage": garage, "achetes": achetes, "vehicule": vehicule, "gare": gare, "lieu_gare": lieu_gare, "cap_gare": cap_gare,
 		"forestiers": forestiers.filter(func(v): return not v.has("rend")).map(func(v): return v.poses),
 		"pieces": pieces + _en_route(), "rendus": rendus.duplicate(),
@@ -960,6 +1009,9 @@ func charger(d: Dictionary) -> float:
 				nettoyer(villages[k].lieu(q), 3.4)
 		for q in villages[k].chemin:
 			paver(q)
+	histoire.charger(d.get("histoire", {}))
+	if histoire.fini:
+		eveiller()
 	drones.clear()
 	for k in niveaux.drone:
 		_nouveau_drone()
@@ -1000,6 +1052,7 @@ func rattraper(secondes: float) -> float:
 				v.vivre(15.0)
 			arche.vivre(15.0)
 		arche.vivre(maxf(0.0, absence - tours * 15.0))
+		histoire.vivre(absence)
 	# Les forestiers aussi continuent leur travail.
 	if absence > 60.0:
 		for k in forestiers.size():

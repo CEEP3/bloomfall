@@ -5,10 +5,10 @@ func _initialize() -> void:
 	var r := Node3D.new()
 	root.add_child(r)
 	var noms := q.slice(3)
-	var large := 15.0 if noms[0].begins_with("qg") else 12.0 if noms[0].begins_with("arche") or noms[0].begins_with("garage") else 7.4
+	var large := 15.0 if noms[0].begins_with("qg") else 12.0 if noms[0].begins_with("arche") or (noms[0].begins_with("vestige") and noms.size() > 1) or noms[0].begins_with("garage") else 7.4
 	for k in noms.size():
 		var n := Node3D.new()
-		if noms[k].begins_with("v"):         # v3 : le véhicule 3, avec Pousse au volant
+		if noms[k].begins_with("v") and noms[k].length() < 4:         # v3 : le véhicule 3, avec Pousse au volant
 			var ve := Vehicule.new()
 			n.add_child(ve)
 			ve.choisir(int(noms[k].substr(1)))
@@ -30,6 +30,17 @@ func _initialize() -> void:
 			mi.mesh = Nature.construction(noms[k], 0)
 			n.add_child(mi)
 			large = 3.4
+		elif noms[k] == "arbre":
+			var ar := Arbre.new()
+			ar.grandir(float(q[1]) if float(q[1]) > 0.0 else 1.0)
+			ar.scale = Vector3.ONE * 0.09
+			n.add_child(ar)
+		elif noms[k] == "jardin":
+			for l in ["a", "b", "c"]:
+				var mi := MeshInstance3D.new()
+				mi.mesh = Nature.construction("jardin_" + l, 0)
+				mi.scale = Vector3.ONE * 0.32
+				n.add_child(mi)
 		elif noms[k].begins_with("m_"):       # m_drone : une petite machine, vue de près
 			var mi := MeshInstance3D.new()
 			mi.mesh = Nature.construction(noms[k].substr(2), 0)
