@@ -97,10 +97,16 @@ func _choc(duree: float, hauteur: float) -> AudioStreamWAV:
 	return _onde(e)
 
 ## La musique de la fin : seize secondes en boucle, composées à l'avance sans bloquer le jeu.
+static var _air: AudioStreamWAV
 func composer() -> void:
 	if _prete:
 		return
 	_prete = true
+	if _air:                             # déjà composée avant un rechargement
+		_chanson = _lecteur(_air, -60.0)
+		if _joue:
+			chanson(true)
+		return
 	var hz := 11025
 	var n := hz * 16
 	var e := PackedFloat32Array()
@@ -126,9 +132,14 @@ func composer() -> void:
 			e[posmod(debut + i, n)] += env * f * (sin(w * i) + 0.30 * sin(w * 2.003 * i))
 			fait += 1
 			if fait % 9000 == 0:
+				if not is_inside_tree():     # la scène a été rechargée entre-temps
+					return
 				await get_tree().process_frame
+	if not is_inside_tree():
+		return
 	var s := _onde(e, true)
 	s.mix_rate = hz
+	_air = s
 	_chanson = _lecteur(s, -60.0)
 	if _joue:
 		chanson(true)

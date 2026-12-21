@@ -91,11 +91,11 @@ func _morceau(nom: String, parent: Node3D) -> MeshInstance3D:
 static var _peints := {}                 # couleur -> {maille d'origine -> maille repeinte}
 
 ## Change la peinture orange de Pousse : chaque joueur a la sienne.
-func peindre(c: Color) -> void:
-	var orange := Color(1.0, 0.60, 0.25)
-	_repeindre(self, c, orange)
+func peindre(c: Color) -> void: repeindre(self, c)
 
-func _repeindre(n: Node, c: Color, orange: Color) -> void:
+static func repeindre(n: Node, c: Color) -> void: _repeindre(n, c, Color(1.0, 0.60, 0.25))
+
+static func _repeindre(n: Node, c: Color, orange: Color) -> void:
 	if n is MeshInstance3D and n.mesh is ArrayMesh:
 		var origine: ArrayMesh = n.get_meta("origine", n.mesh)
 		n.set_meta("origine", origine)

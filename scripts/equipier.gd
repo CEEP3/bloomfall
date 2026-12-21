@@ -21,6 +21,7 @@ func preparer(jeu, numero: int) -> void:
 	add_child(monture)
 	jet = jeu.jet.duplicate()
 	_mat = jeu.mat_jet.duplicate()
+	_mat.set_shader_parameter("yeux", 0.0)
 	jet.material_override = _mat
 	add_child(jet)
 	nom.font_size = 60

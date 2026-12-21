@@ -134,6 +134,16 @@ var regard := Vector3.FORWARD        # où Pousse regarde
 var zoom := 20.0
 var zoom_voulu := 20.0
 var clic := false
+var souris_prise := false            # la souris est capturée : elle tourne la vue
+var tactile := false                 # sur un écran tactile, on garde « toucher pour marcher »
+var premiere := false                # vue à la première personne
+var tangage := -8.0                  # première personne : regard vers le haut ou le bas (degrés)
+var sensibilite := 1                 # 0 douce, 1 normale, 2 vive
+var _pousse_cachee := false
+var _lance_vue := MeshInstance3D.new()   # la lance de Pousse, vue par ses yeux
+var _perdue := 0.0
+var btn_vue: Button
+var btn_souris: Button
 var tourne := false
 var pas_de_pousse := 0.0
 var espace := false                  # vue de la planète depuis le Semeur, ouverte au QG
@@ -277,7 +287,7 @@ func commencer() -> void:
 	if retour != "":
 		_message(retour, 8.0)
 	elif eco.total_seve < 1.0:
-		_message("Le Semeur : « La planète est morte, Pousse. Arrose la cendre : on la réveillera ensemble. Reviens au QG pour voir nos progrès. »\n(Maintiens le clic pour avancer et arroser.)", 15.0)
+		_message("Le Semeur : « La planète est morte, Pousse. Arrose la cendre : on la réveillera ensemble. Reviens au QG pour voir nos progrès. »\n(ZQSD : marcher. Souris : regarder autour. Clic : arroser. V : voir par les yeux de Pousse.)", 15.0)
 
 # --- Sauvegarde ------------------------------------------------------------------------------
 
@@ -399,6 +409,12 @@ func entrer_au_pont() -> void:
 	_message("Le Semeur : « Te voilà réveillé, petit jardinier. Fais un tour si tu veux. Quand tu seras prêt, la capsule t'attend, à droite. »\n(Clique pour marcher, ou ZQSD. E pour utiliser.)", 16.0)
 
 func _peindre() -> void:
+	if _lance_vue.get_parent() == null:
+		_lance_vue.mesh = Pousse._maille("lance")
+		_lance_vue.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_lance_vue.visible = false
+		camera.add_child(_lance_vue)
+	Pousse.repeindre(_lance_vue, Equipage.COULEURS[equipage.couleur])
 	for p in [pousse, interieur.pousse, hangar.pousse, pont.pousse]:
 		p.peindre(Equipage.COULEURS[equipage.couleur])
 
@@ -630,6 +646,10 @@ func _capturer() -> void:
 			if args[3].contains(":"):
 				soleil_sans_ombre = float(args[3].get_slice(":", 1))
 			_appliquer_qualite()
+		elif args[3].begins_with("yeux"):        # yeux-10 : première personne, regard à -10 degrés
+			premiere = true
+			ici = Globe.avancer(Economie.BASE, Vector3(0.35, 0, 1).normalized(), 27.0)
+			tangage = float(args[3].substr(4))
 		elif args[3] == "arrose":
 			ici = Globe.avancer(Economie.BASE, Vector3(1, 0, 0.05).normalized(), 130.0)
 			for k in 60:
@@ -1452,7 +1472,7 @@ func _rencontres() -> void:
 		eco.nouvelles.clear()
 	var sol := eco.terrain_en(_zone_arrosee())
 	if sol == Economie.EPAISSE:
-		_decouvrir("epaisse", "De la cendre épaisse : elle boit trois fois plus d'eau avant de verdir.")
+		_decouvrir("epaisse", "De la cendre épaisse : une vraie croûte. L'eau s'y enfonce lentement, même avec un gros jet : reste au même endroit trois secondes. (Le cercle devient ambre.)")
 	elif sol == Economie.GLACE:
 		_decouvrir("glace", "Le sol est gelé, l'eau n'y fait rien. Une balise chaude (tablette) ferait fondre la glace.")
 	if not eco.arche.construite and eco.total_seve > 500.0:
@@ -1810,7 +1830,13 @@ func _faire_qg() -> void:
 	var reglages := ConfigFile.new()
 	if reglages.load("user://reglages.cfg") == OK:
 		sons.actifs = reglages.get_value("jeu", "sons", true)
+		premiere = reglages.get_value("jeu", "premiere", false)
+		sensibilite = clampi(int(reglages.get_value("jeu", "souris", 1)), 0, 2)
 		soirees = reglages.get_value("jeu", "soirees", true)
+	btn_vue = _bouton(c, "", _changer_vue)
+	btn_souris = _bouton(c, "", func():
+		sensibilite = (sensibilite + 1) % 3
+		_garder_reglages())
 	btn_qualite = _bouton(c, "", _changer_qualite)
 	btn_soirees = _bouton(c, "", func():
 		soirees = not soirees
@@ -1818,7 +1844,7 @@ func _faire_qg() -> void:
 	lbl_carte = _texte(c, 12, Color(1, 1, 1, 0.5))
 	lbl_carte.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var aide := _texte(c, 13, Color(1, 1, 1, 0.6))
-	aide.text = "Clic maintenu ou ZQSD + Espace : arroser\nClic droit : tourner et pencher la vue  ·  Molette : s'éloigner\nE : utiliser  ·  F : véhicule  ·  Tab : tablette  ·  G : saluer"
+	aide.text = "ZQSD : marcher  ·  Souris : tourner la vue  ·  Clic ou Espace : arroser\nV : première personne  ·  Molette : s'éloigner  ·  Échap : libérer la souris\nE : utiliser  ·  F : véhicule  ·  Tab : tablette  ·  G : saluer"
 	# L'étagère des souvenirs.
 	var s := _ecran_qg("souvenirs", "Les anciens jardiniers")
 	lbl_souvenirs = _texte(s, 16, Color(0.72, 1.0, 0.94))
@@ -2552,6 +2578,8 @@ func _garder_reglages() -> void:
 	var reglages := ConfigFile.new()
 	reglages.set_value("jeu", "sons", sons.actifs)
 	reglages.set_value("jeu", "soirees", soirees)
+	reglages.set_value("jeu", "premiere", premiere)
+	reglages.set_value("jeu", "souris", sensibilite)
 	reglages.save("user://reglages.cfg")
 	temps_ui = 1.0
 
@@ -2715,6 +2743,8 @@ func _rafraichir_ui() -> void:
 	btn_qualite.text = "Graphismes : %s%s  ·  %d images/s" % ["auto, " if qualite_auto else "", NOMS_QUALITE[qualite], Engine.get_frames_per_second()]
 	lbl_carte.text = "Image : %.0f ms  ·  3D en %d x %d\nCarte : %s" % [Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
 		int(get_window().size.x * get_viewport().scaling_3d_scale), int(get_window().size.y * get_viewport().scaling_3d_scale), carte]
+	btn_vue.text = "Vue : %s  (V)" % ("par les yeux de Pousse" if premiere else "derrière Pousse")
+	btn_souris.text = "Souris : %s" % ["douce", "normale", "vive"][sensibilite]
 	btn_sons.text = "Sons : oui" if sons.actifs else "Sons : non"
 	var libre: bool = not (tablette.visible or qg.visible or garage.visible or village.visible or arche.visible or registre.visible or jardin.visible or espace or coin_ecran or recit.actif or pont.ouverte)
 	ui.visible = not recit.actif
@@ -2850,13 +2880,13 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		if pont.ouverte:
 			match e.physical_keycode:
 				KEY_E, KEY_ENTER: _utiliser_pont(pont.proche)
-				KEY_ESCAPE: _utiliser_pont("porte")
 				KEY_G: saluer()
 			return
 		match e.physical_keycode:
 			KEY_G: saluer()
 			KEY_TAB: _basculer_tablette()
 			KEY_R: _teleporter()
+			KEY_V: _changer_vue()
 			KEY_F: _monter_ou_descendre()
 			KEY_E:
 				if registre.visible and not qg.visible:
@@ -2895,6 +2925,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 				if garage.visible and hangar.ouvert != "":
 					_fermer_fiche()
 					return
+				souris_prise = souris_prise and _ecran_ouvert()      # rien à fermer : la souris est rendue
 				registre.visible = false
 				if coin_ecran:
 					_basculer_coin()
@@ -2915,7 +2946,11 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton:
 		match e.button_index:
 			MOUSE_BUTTON_LEFT:
+				tactile = e.device == InputEvent.DEVICE_ID_EMULATION
 				clic = e.pressed
+				if e.pressed and not tactile and not souris_prise and _jouable():
+					souris_prise = true          # le premier clic donne la vue à la souris, sans arroser
+					clic = false
 				if _dedans() and e.pressed:
 					clic = false
 					if _dedans().ouvert != "":
@@ -2924,15 +2959,21 @@ func _unhandled_input(e: InputEvent) -> void:
 					else:
 						_dedans().vers_meuble = _dedans().sous(camera, get_viewport().get_mouse_position(), get_viewport().get_visible_rect().size)
 			MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE: tourne = e.pressed
-			MOUSE_BUTTON_WHEEL_UP: zoom_voulu = _borner(zoom_voulu / 1.15)
-			MOUSE_BUTTON_WHEEL_DOWN: zoom_voulu = _borner(zoom_voulu * 1.15)
+			MOUSE_BUTTON_WHEEL_UP:
+				if e.pressed and not espace and not premiere and zoom_voulu <= ZOOM_MIN + 0.1:
+					_changer_vue()               # tout près : on passe derrière ses yeux
+				zoom_voulu = _borner(zoom_voulu / 1.15)
+			MOUSE_BUTTON_WHEEL_DOWN:
+				if e.pressed and premiere and not espace:
+					_changer_vue()
+					zoom_voulu = ZOOM_MIN * 1.2
+				zoom_voulu = _borner(zoom_voulu * 1.15)
 	elif e is InputEventMouseMotion and espace:
 		if clic or tourne:               # on attrape la planète et on la fait tourner
 			elan = e.relative
 			_tourner_planete(elan)
-	elif e is InputEventMouseMotion and tourne:
-		avant = avant.rotated(ici, -e.relative.x * 0.006).normalized()
-		inclinaison = clampf(inclinaison - e.relative.y * 0.15, 22.0, 79.0)
+	elif e is InputEventMouseMotion and (tourne or Input.mouse_mode == Input.MOUSE_MODE_CAPTURED):
+		_tourner_vue(e.relative.limit_length(400.0) * [0.55, 1.0, 1.7][sensibilite])
 	elif e is InputEventMagnifyGesture:
 		zoom_voulu = _borner(zoom_voulu / e.factor)
 
@@ -2943,6 +2984,51 @@ func _input(e: InputEvent) -> void:
 			clic = false
 		elif e.button_index != MOUSE_BUTTON_WHEEL_UP and e.button_index != MOUSE_BUTTON_WHEEL_DOWN:
 			tourne = false
+
+func _tourner_vue(m: Vector2) -> void:
+	avant = avant.rotated(ici, -m.x * 0.0032).normalized()
+	if _en_premiere():
+		tangage = clampf(tangage - m.y * 0.17, -78.0, 78.0)
+	else:
+		inclinaison = clampf(inclinaison - m.y * 0.11, 22.0, 83.0)
+
+func _changer_vue() -> void:
+	premiere = not premiere
+	tangage = -8.0
+	zoom_voulu = ZOOM_MIN if premiere else 18.0
+	if not premiere:
+		zoom = ZOOM_MIN
+	_garder_reglages()
+
+## Dehors, à pied ou en trottinette, on peut voir par les yeux de Pousse. Au volant, la vue passe derrière le véhicule.
+func _en_premiere() -> bool:
+	return premiere and not demo_vue and eco.vehicule <= 0 and saut <= 0.0 and _jouable(true)
+
+var demo_vue := false
+
+## Un écran est ouvert par-dessus le jeu : la souris doit être libre.
+func _ecran_ouvert() -> bool:
+	return tablette.visible or registre.visible or village.visible or arche.visible or jardin.visible or qg.visible or garage.visible
+
+func _jouable(avec_ecran := false) -> bool:
+	return not (recit.actif or accueil.visible or espace or coin_ecran or _dedans()) and (avec_ecran or not _ecran_ouvert())
+
+## Prend ou rend la souris selon ce qui se passe à l'écran.
+func _tenir_souris(dt: float) -> void:
+	var veut := souris_prise and _jouable() and get_window().has_focus()
+	var tenue := Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+	if veut == tenue:
+		_perdue = 0.0
+		return
+	if not veut:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		return
+	if _perdue == 0.0:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	_perdue += dt
+	if _perdue > 0.5:                    # le navigateur l'a reprise (Échap) : il faudra cliquer à nouveau
+		souris_prise = false
+		_perdue = 0.0
 
 func _borner(z: float) -> float:
 	return clampf(z, ESPACE_MIN, ESPACE_MAX) if espace else clampf(z, ZOOM_MIN, ZOOM_MAX)
@@ -2996,7 +3082,7 @@ func _process(dt: float) -> void:
 			_ouvrir_meuble(interieur.animer(dt, sens))
 		else:
 			_ouvrir_fiche(hangar.animer(dt, sens))
-	elif clic:
+	elif clic and tactile:
 		var but := _vise()
 		if but != Vector3.ZERO:
 			loin = Globe.distance(ici, but)
@@ -3004,14 +3090,22 @@ func _process(dt: float) -> void:
 	else:
 		var droite := avant.cross(ici)
 		vers += avant * (_touche(KEY_W, KEY_UP) - _touche(KEY_S, KEY_DOWN))
-		vers += droite * (_touche(KEY_D, KEY_RIGHT) - _touche(KEY_A, KEY_LEFT))
+		var lateral := _touche(KEY_D, KEY_RIGHT) - _touche(KEY_A, KEY_LEFT)
+		vers += droite * lateral
+		if lateral != 0.0 and not _en_premiere():      # la vue tourne avec Pousse : aller à droite, c'est tourner à droite
+			avant = avant.rotated(ici, -lateral * 1.7 * dt).normalized()
 	# À la souris, Pousse s'arrête quand l'eau tombe sur l'endroit visé ; trop près, il se tourne seulement.
-	if clic and not espace:
+	if clic and tactile and not espace:
 		loin -= eco.devant()
 	var marche := vers.length_squared() > 1e-12 and loin > 0.15
 	if vers.length_squared() > 1e-7:
 		vers = vers.normalized()
-		regard = regard.slerp(vers, minf(1.0, dt * 10.0)) if regard.dot(vers) > -0.99 else (regard + regard.cross(ici) * 0.3).normalized()
+	else:
+		vers = Vector3.ZERO
+	# Pousse regarde où il va ; quand il arrose, ou vu par ses yeux, il regarde où l'on regarde.
+	var face := avant if not tactile and not recit.actif and not _dedans() and not espace and (arrose or _en_premiere()) else vers
+	if face != Vector3.ZERO:
+		regard = regard.slerp(face, minf(1.0, dt * (30.0 if _en_premiere() else 10.0))) if regard.dot(face) > -0.99 else (regard + regard.cross(ici) * 0.3).normalized()
 	if marche:
 		var neuf := Globe.avancer(ici, vers, minf(eco.vitesse() * dt, loin))
 		if Globe.distance(neuf, Economie.BASE) < 2.9:      # la capsule est solide : on la contourne
@@ -3046,7 +3140,8 @@ func _process(dt: float) -> void:
 	elif tablette.visible:
 		planete.cercle(ici, eco.portee_arroseur(), Color(1.0, 0.8, 0.4), 0.9)
 	else:
-		planete.cercle(zone, eco.rayon_arrosoir(), Color(0.55, 0.85, 1.0), 0.85 if coule or demo else 0.35)
+		var dur := eco.terrain_en(zone) == Economie.EPAISSE and not eco._sait("perce")      # la croûte se voit au cercle : ambre
+		planete.cercle(zone, eco.rayon_arrosoir(), Color(1.0, 0.66, 0.32) if dur else Color(0.55, 0.85, 1.0), 0.85 if coule or demo else 0.35)
 	# Temps réel écoulé : si l'onglet était caché, la planète a continué de vivre.
 	var maintenant := Time.get_ticks_msec()
 	var ecoule := (maintenant - derniere_image) / 1000.0
@@ -3062,6 +3157,7 @@ func _process(dt: float) -> void:
 	if colonies_vues < eco.colonies.size():
 		_atterrir(colonies_vues)
 		colonies_vues += 1
+	_tenir_souris(dt)
 	_placer_pousse(marche, dt)
 	_placer_camera(dt)
 	_animer_equipiers(dt)
@@ -3167,8 +3263,23 @@ func _placer_camera(dt: float) -> void:
 		if oeil.length() < sol:
 			oeil = oeil.normalized() * sol
 		camera.look_at_from_position(oeil, p + ici * lerpf(1.0, 2.6, smoothstep(60.0, 79.0, inclinaison)), avant)
+	var yeux := _en_premiere()
+	if yeux:
+		var oeil_ := Globe.point(ici) + ici * (1.62 + _assise() + (absf(sin(pas_de_pousse * 0.5)) * 0.035 if en_marche else 0.0))
+		camera.look_at_from_position(oeil_, oeil_ + avant * cos(deg_to_rad(tangage)) + ici * sin(deg_to_rad(tangage)), ici)
+	if yeux != _pousse_cachee:
+		_pousse_cachee = yeux
+		pousse.visible = not yeux
+		_lance_vue.visible = yeux
+		_lance_vue.scale = Vector3.ONE * 0.72
+		mat_jet.set_shader_parameter("yeux", 1.0 if yeux else 0.0)
+	if yeux:
+		var pas_ := sin(pas_de_pousse * 0.5) * 0.012 if en_marche else 0.0
+		_lance_vue.position = Vector3(0.40 + pas_, -0.36 + absf(pas_) - 0.03 * (1.0 - force_jet), -0.62 + sin(Time.get_ticks_msec() * 0.05) * 0.004 * force_jet)
+		_lance_vue.quaternion = Quaternion.from_euler(Vector3(-0.10 + 0.10 * force_jet, 0.12, 0))
+		_lance_vue.scale = Vector3.ONE * 0.72
 	recit.cadrer(camera)
-	Nature.effacer(not recit.actif)
+	Nature.effacer(not recit.actif and not yeux)
 	# Le soleil accompagne la vue : l'endroit où l'on joue est toujours éclairé.
 	var droite := avant.cross(ici)
 	var lumiere := (ici * 1.0 + droite * 0.7 - avant * 0.4).normalized()   # par-dessus l'épaule : on voit le côté éclairé
@@ -3178,7 +3289,7 @@ func _placer_camera(dt: float) -> void:
 	if lumiere_forcee != Vector3.ZERO:
 		lumiere = lumiere_forcee
 	soleil.look_at_from_position(Vector3.ZERO, -lumiere, haut)
-	soleil.directional_shadow_max_distance = clampf(zoom * 2.2, 40.0, 110.0)
+	soleil.directional_shadow_max_distance = 70.0 if yeux else clampf(zoom * 2.2, 40.0, 110.0)
 	if recit.actif:
 		soleil.directional_shadow_max_distance = 190.0
 	soleil.shadow_enabled = zoom < 220.0 and qualite > 0

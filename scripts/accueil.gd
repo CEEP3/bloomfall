@@ -99,7 +99,7 @@ func preparer(j) -> void:
 	_bouton(e, "retour2", "Retour", false, 19)
 	var r: Control = _pages.reglages
 	_ecrit(r, "Réglages", 27, MIEL)
-	for x in ["sons", "qualite", "soirees"]:
+	for x in ["sons", "vue", "souris", "qualite", "soirees"]:
 		_bouton(r, x, "", false, 20)
 	_bouton(r, "retour3", "Retour", false, 19)
 
@@ -204,6 +204,8 @@ func _clic(id: String) -> void:
 	match id:
 		"sons": jeu._changer_sons()
 		"qualite": jeu._changer_qualite()
+		"vue": jeu.btn_vue.pressed.emit()
+		"souris": jeu.btn_souris.pressed.emit()
 		"soirees": jeu.btn_soirees.pressed.emit()
 		"ouvrir_reglages": _ouvrir("reglages")
 		"ouvrir_ensemble":
@@ -264,4 +266,6 @@ func animer(dt: float) -> void:
 		_attente = 0.0
 		_boutons.sons.text = jeu.btn_sons.text
 		_boutons.qualite.text = jeu.btn_qualite.text
+		_boutons.vue.text = jeu.btn_vue.text
+		_boutons.souris.text = jeu.btn_souris.text
 		_boutons.soirees.text = jeu.btn_soirees.text

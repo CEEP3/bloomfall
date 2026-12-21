@@ -1,6 +1,11 @@
 # Journal des versions
 
 ## Lot 1 (en cours)
+- **Commandes refaites** : ZQSD pour marcher, la souris pour tourner la vue, le clic (ou Espace) seulement pour arroser. Aller à
+  gauche ou à droite fait tourner la caméra avec Pousse. Échap rend la souris, un clic la reprend. Vitesse de souris réglable.
+- **Vue à la première personne** : touche V, ou molette à fond vers l'avant. Au volant, la vue passe derrière le véhicule.
+- **Cendre épaisse** : elle boit lentement, même sous un gros jet. Il faut rester presque trois secondes au même endroit, et le
+  cercle devient ambre. Avant, on ne sentait plus la différence dès que l'arrosoir était un peu amélioré.
 - **Jouer ensemble**, jusqu'à six : « Jouer ensemble » sur l'accueil, un nom, une couleur, et un code de quatre lettres à donner
   à ses amis. L'équipage se retrouve à bord du Semeur ; quand le capitaine monte dans la capsule, tout le monde descend sur la
   planète. Tout est partagé : sève, constructions, villages, histoire et fin. On peut rejoindre une partie en cours.

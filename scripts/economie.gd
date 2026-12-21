@@ -72,6 +72,7 @@ const PORTEE_DRONE := 200.0              # un drone ne s'éloigne pas plus d'un 
 # Le terrain, par blocs de 4 x 4 cases (environ 7 m). Les freins naturels de la planète.
 const BLOCS := 6 * 64 * 64
 const EPAISSE := 1                       # cendre épaisse : boit 3 fois plus d'eau
+const BOIT_EPAISSE := 0.36               # part d'eau bue par seconde, au mieux : presque 3 secondes sur place
 const GLACE := 2                         # rien ne pousse avant qu'une balise chaude la fasse fondre
 const SOUS_ROCHER := 3
 const NB_ROCHERS := 90
@@ -601,6 +602,7 @@ func arroser(d: Vector3, dt: float) -> bool:
 
 func verser(d: Vector3, r: float, force: float, perce: bool, fond: bool) -> void:
 	var cases := Globe.autour(d, r)
+	var croute := BOIT_EPAISSE * force / debit()     # la cendre épaisse boit lentement, même sous un jet énorme
 	for i in cases:
 		var q: float = force * (1.0 - 0.4 * cases[i] / r)
 		if perce:
@@ -609,6 +611,8 @@ func verser(d: Vector3, r: float, force: float, perce: bool, fond: bool) -> void
 				q /= 0.34
 			elif fond and terrain[b] == GLACE:
 				_changer_bloc(b, 0)
+		elif terrain[bloc_de(i)] == EPAISSE:
+			q = minf(q, croute / 0.34)
 		_mouiller(i, q)
 
 func _mouiller(i: int, q: float) -> bool:
