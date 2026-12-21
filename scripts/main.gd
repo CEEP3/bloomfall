@@ -39,7 +39,15 @@ var interlocuteur := 0
 var lbl_peuple: Label
 var hauteur_vue := 0.0
 var btn_module: Button
-var modules := MeshInstance3D.new()   # ce que le QG a gagné
+var batisse_qg := MeshInstance3D.new()   # le QG, à son palier
+var vitrine := Node3D.new()          # les véhicules rangés au garage
+var interieur := Interieur.new()     # la pièce du QG
+var ecrans := {}                     # l'écran de chaque meuble du QG
+var registre: Control                # la table des villages, aussi ouverte depuis la tablette
+var lignes_registre: VBoxContainer
+var lbl_registre: Label
+var btn_registre: Button
+var lbl_objet: Label
 var boussole_qg: HBoxContainer       # en haut : la direction et la distance du QG
 var aiguille: Polygon2D
 var lbl_distance: Label
@@ -112,6 +120,7 @@ var lbl_eau: Label
 var lbl_vie: Label
 var lbl_progres: Label
 var jauge_vie: ProgressBar
+var lbl_paliers: Label
 var jauge_eau: ProgressBar
 var bloc_eau: Control
 var tablette: Control
@@ -149,17 +158,18 @@ func _ready() -> void:
 	planete.preparer(eco)
 	mat_ciel.set_shader_parameter("grain", planete._grain)
 	atelier = _atelier()
-	_poser(modules, Economie.BASE, -PI / 2.0)
-	modules.mesh = Formes.modules(eco.modules)
+	_poser(batisse_qg, Economie.BASE, -PI / 2.0)
 	_poser(labo, Arche.lieu(), 0.9)
-	labo.mesh = Formes.arche(eco.arche.construite)
 	add_child(faune)
 	faune.preparer(eco, planete)
 	_faire_echantillons()
 	_poser(batiment, Economie.lieu_garage(), 2.2)
 	add_child(monture)
 	_monter()
-	batiment.mesh = Formes.garage(eco.garage)
+	_poser(vitrine, Economie.lieu_garage(), 2.2)
+	_grandir()
+	add_child(interieur)
+	interieur.preparer(planete)
 	_poser(atelier, Globe.avancer(Economie.BASE, Vector3(-0.9, 0, -0.5).normalized(), 10.0), 0.9)
 	for p in eco.puits:
 		_poser(_puits(), p)
@@ -322,7 +332,7 @@ func _capturer() -> void:
 			_monter_ou_descendre()
 		elif args[3] == "modules":
 			eco.modules = 5
-			modules.mesh = Formes.modules(5)
+			_grandir()
 			ici = Globe.avancer(Economie.BASE, Vector3(-0.4, 0, 1).normalized(), 18.0)
 			inclinaison = 60.0
 		elif args[3] == "essai":             # le parcours complet : garage, dix véhicules, QG, retour
@@ -369,6 +379,20 @@ func _capturer() -> void:
 			_basculer_qg()
 			print("ESSAI QG à distance : ", qg.visible)
 			_basculer_qg()
+			_basculer_qg()
+			for id in ["etabli", "villages", "plan", "radio", "planete"]:      # Pousse rejoint chaque objet à pied
+				interieur.vers_meuble = id
+				var temps_ := 0.0
+				while interieur.ouvert != id and temps_ < 12.0:
+					_ouvrir_meuble(interieur.animer(0.05, Vector2.ZERO))
+					temps_ += 0.05
+				print("ESSAI objet %s : %s en %.1f s" % [id, "ouvert" if ecrans[id].visible else "PAS ATTEINT", temps_])
+				_fermer_meuble()
+			_ouvrir_meuble("espace")
+			var dans := espace
+			_quitter_espace()
+			print("ESSAI hublot : %s, retour dans la pièce : %s" % [dans, qg.visible])
+			_quitter_qg()
 			_teleporter()
 			print("ESSAI retour : %.0f m du QG" % Globe.distance(ici, Economie.BASE))
 			ici = Globe.avancer(Economie.BASE, Vector3(-0.3, 0, 1).normalized(), 24.0)
@@ -378,7 +402,7 @@ func _capturer() -> void:
 			print("ESSAI sauvegarde : véhicule %d, %d achetés, %d modules, %d plantes" % [e.vehicule, e.achetes, e.modules, e.plantes.size()])
 		elif args[3].begins_with("arche"):    # arche1 : le panneau ; arche2 : les animaux autour de Pousse
 			eco.arche.construite = true
-			labo.mesh = Formes.arche(true)
+			_grandir()
 			for k in 8:
 				eco.arche.etats[k] = {"ech": Arche.ESPECES[k].ech, "etat": Arche.LIBRE if args[3] == "arche2" else [3, 3, 2, 1, 0, 0, 0, 0][k], "t": 50.0}
 			eco.arche.etats[4].ech = 2 if args[3] == "arche2" else 1
@@ -470,6 +494,14 @@ func _capturer() -> void:
 				inclinaison = 35.0
 				ici = v.chemin[v.chemin.size() / 2]
 				avant = (v.centre - ici * ici.dot(v.centre)).normalized()
+			if args[3] == "villagetable":
+				eco.modules = 2
+				_entrer()
+				_ouvrir_meuble("villages")
+				_rafraichir_ui()
+				for k in 40:
+					interieur.animer(0.05, Vector2.ZERO)
+					interieur.placer_camera(camera, 0.1)
 			if args[3] == "villagechamp":
 				for k in v.champs.size():
 					v.champs[k].age = Village.DUREE_CULTURE[v.champs[k].c] * [0.98, 0.98, 0.98, 0.5, 0.1, 0.6][k]
@@ -488,7 +520,7 @@ func _capturer() -> void:
 			eco.achetes = 3
 			eco.conduire(2)
 			_monter()
-			batiment.mesh = Formes.garage(true)
+			_grandir()
 			ici = Globe.avancer(Economie.lieu_garage(), Vector3(0.3, 0, 1), 6.0)
 			if zoom > 15.0:
 				_basculer_garage()
@@ -537,8 +569,28 @@ func _capturer() -> void:
 			_ouvrir_espace()
 			zoom = zoom_voulu
 			_tourner_planete(Vector2(260, 120))
-		elif args[3] == "qg":
+		elif args[3].begins_with("qg"):      # qg3 : la pièce au palier 3 ; qg3etabli : devant l'établi
+			eco.modules = int(args[3].substr(2, 1))
+			_grandir()
 			_basculer_qg()
+			interieur.ou = Vector3(1.6, 0, 2.6)
+			if args[3].length() > 3:
+				interieur.ou = interieur.devant(args[3].substr(3))
+				_ouvrir_meuble(args[3].substr(3))
+				_rafraichir_ui()
+			for k in 40:
+				interieur.animer(0.05, Vector2.ZERO)
+				interieur.placer_camera(camera, 0.1)
+		elif args[3].begins_with("palier"):  # palier3 : le QG dehors, au palier 3
+			eco.modules = int(args[3].substr(6))
+			eco.garage = eco.modules > 0
+			eco.achetes = eco.modules * 2
+			eco.arche.construite = eco.modules > 0
+			for k in eco.modules:
+				eco.arche.etats[k].etat = Arche.LIBRE
+			_grandir()
+			ici = Globe.avancer(Economie.BASE, Vector3(0.1, 0, 1).normalized(), 15.0)
+			inclinaison = 66.0
 		elif args[3] == "tablette":
 			_basculer_tablette()
 	for k in (45 if args.size() > 3 and args[3] == "banc" else 12):
@@ -742,41 +794,35 @@ func _robot() -> Pousse:
 	add_child(jet)                       # à l'échelle du monde, lui : Pousse est un peu réduit
 	return r
 
-## La capsule du Semeur, plantée dans la cendre : réservoir, établi et antenne.
+## L'écran de la planète, devant le QG (le bâtiment lui-même est un modèle : voir _grandir).
 func _base() -> Node3D:
 	var b := Node3D.new()
-	var blanc := _matiere(Color(0.86, 0.87, 0.88), 0.4)
-	var orange := _matiere(Color(0.9, 0.45, 0.18), 0.5)
-	var acier := _matiere(Color(0.45, 0.48, 0.52), 0.4)
-	var coque := Node3D.new()
-	coque.rotation_degrees = Vector3(9, 0, 7)
-	b.add_child(coque)
-	_piece(coque, _cyl(1.25, 2.0, 2.6, 24), blanc, Vector3(0, 1.3, 0))
-	_piece(coque, _cyl(2.02, 2.1, 0.45, 24), orange, Vector3(0, 0.25, 0))
-	_piece(coque, _boule(1.25, 1.5), blanc, Vector3(0, 2.6, 0))
-	_piece(coque, _boule(0.45, 0.9), _matiere(Color(0.5, 0.85, 1.0), 0.1, 0.8), Vector3(0, 1.75, 1.3))
-	_piece(coque, _cyl(0.04, 0.07, 2.6, 8), acier, Vector3(0.5, 4.2, 0))
-	_piece(coque, _boule(0.13), _matiere(Color(1.0, 0.35, 0.25), 0.3, 2.5), Vector3(0.5, 5.55, 0))
-	_piece(coque, _cyl(0.7, 0.1, 0.3, 20), blanc, Vector3(-0.35, 3.75, 0), Vector3(0, 0, 40))
-	_piece(b, _cyl(1.0, 1.0, 1.5, 20), _matiere(Color(0.3, 0.6, 0.88), 0.25), Vector3(-3.6, 0.75, 1.0))
-	_piece(b, _cyl(1.08, 1.08, 0.18, 20), acier, Vector3(-3.6, 1.5, 1.0))
-	_piece(b, _cyl(0.1, 0.1, 2.0, 8), acier, Vector3(-2.4, 0.5, 0.7), Vector3(0, 0, 90))
-	var bois := _matiere(Color(0.55, 0.36, 0.2), 0.9)
-	_piece(b, _boite(2.2, 0.14, 1.0), bois, Vector3(3.6, 0.95, 1.0))
-	for x in [2.65, 4.55]:
-		_piece(b, _boite(0.14, 0.95, 0.85), bois, Vector3(x, 0.47, 1.0))
-	_piece(b, _boite(0.45, 0.3, 0.35), orange, Vector3(3.2, 1.15, 1.0))
-	_piece(b, _boite(0.16, 1.7, 0.16), acier, Vector3(2.6, 0.85, 3.0))
-	_piece(b, _boite(2.1, 1.2, 0.14), _matiere(Color(0.06, 0.1, 0.11), 0.3), Vector3(2.6, 2.1, 3.0))
-	_piece(b, _boite(2.3, 0.1, 0.2), orange, Vector3(2.6, 2.75, 3.0))
 	ecran = Label3D.new()
 	ecran.text = "- - -"
 	ecran.font_size = 96
 	ecran.pixel_size = 0.0045
 	ecran.modulate = Color(0.55, 1.0, 0.7)
-	ecran.position = Vector3(2.6, 2.1, 3.08)
+	ecran.position = Vector3(2.6, 2.1, 3.09)
 	b.add_child(ecran)
 	return b
+
+## Le QG, l'Arche et le garage changent de modèle à chaque palier ; les véhicules libres attendent au garage.
+func _grandir() -> void:
+	var garage_ := 0 if not eco.garage else (3 if eco.achetes >= 8 else (2 if eco.achetes >= 4 else 1))
+	batisse_qg.mesh = Nature.construction("qg%d" % clampi(eco.modules, 0, 5), 0)
+	labo.mesh = Nature.construction("arche%d" % eco.arche.palier(), 0)
+	batiment.mesh = Nature.construction("garage%d" % garage_, 0)
+	for n in vitrine.get_children():
+		n.queue_free()
+	var libres := range(mini(eco.achetes, 9)).filter(func(k): return k != eco.vehicule and k != eco.gare)
+	libres.reverse()
+	for i in mini(3 if garage_ == 3 else garage_, libres.size()):
+		var v := Vehicule.new()
+		vitrine.add_child(v)
+		v.choisir(libres[i])
+		v.position = [Vector3(0, 0.22, -0.6), Vector3(-2.9, 0.22, 0.2), Vector3(2.9, 0.22, 0.2)][i]
+		v.rotation.y = PI + [0.0, -0.12, 0.12][i]
+		v.scale = Vector3.ONE * (0.92 if i == 0 else 0.8)
 
 ## L'atelier des drones, descendu du Semeur avec le premier drone.
 func _atelier() -> Node3D:
@@ -1102,41 +1148,71 @@ func _interface() -> void:
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		boutons_plantes.append(b)
 		_serrer(b)
+	btn_registre = _bouton(a[1], "Les villages", _ouvrir_registre)
+	_serrer(btn_registre)
 	var note := _texte(a[1], 13, Color(1, 1, 1, 0.6))
 	note.text = "Améliorations, état de la planète et réglages : au QG."
 	a[1].add_theme_constant_override("separation", 7)
 	_faire_garage()
 	_faire_village()
 	_faire_arche()
-	# Le QG : l'écran de la planète à gauche, l'établi à droite.
-	var q := _appareil("QG du Semeur", _basculer_qg)
-	qg = q[0]
-	var cotes := HBoxContainer.new()
-	cotes.add_theme_constant_override("separation", 26)
-	q[1].add_child(cotes)
-	var gauche := VBoxContainer.new()
-	gauche.custom_minimum_size.x = 300
-	gauche.alignment = BoxContainer.ALIGNMENT_CENTER
-	cotes.add_child(gauche)
-	var titre := _texte(gauche, 16, Color(0.62, 0.9, 0.8))
-	titre.text = "Planète vivante"
-	lbl_vie = _texte(gauche, 52)
-	jauge_vie = _jauge(gauche, Color(0.45, 0.78, 0.35))
-	lbl_progres = _texte(gauche, 15, Color(1, 1, 1, 0.75))
-	lbl_progres.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	lbl_peuple = _texte(gauche, 14, Color(0.7, 0.9, 1.0))
-	lbl_peuple.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	lbl_drones = _texte(gauche, 14, Color(1.0, 0.8, 0.45))
-	lbl_drones.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_bouton(gauche, "Voir la planète depuis l'espace", _ouvrir_espace)
-	btn_module = _bouton(gauche, "", _ameliorer_qg)
-	var rangee := HBoxContainer.new()
-	gauche.add_child(rangee)
-	btn_sons = _bouton(rangee, "", _changer_sons)
-	btn_coin = _bouton(rangee, "Coin de l'écran", _basculer_coin)
+	_faire_qg()
+
+## Le QG : chaque meuble de la pièce ouvre son petit écran, à droite de l'objet.
+func _ecran_qg(id: String, titre: String) -> VBoxContainer:
+	var q := _appareil(titre, _fermer_meuble)
+	q[0].anchor_left = 0.42
+	ecrans[id] = q[0]
+	return q[1]
+
+func _faire_qg() -> void:
+	qg = Control.new()
+	qg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	qg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	qg.visible = false
+	ui.add_child(qg)
+	var bas := VBoxContainer.new()
+	bas.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	bas.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	bas.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	bas.offset_bottom = -16
+	bas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	qg.add_child(bas)
+	lbl_objet = _texte(bas, 17)
+	lbl_objet.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	var sortir := _bouton(qg, "Sortir (Échap)", _quitter_qg)
+	sortir.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 14)
+	sortir.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	sortir.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	# La planète.
+	var p := _ecran_qg("planete", "Planète vivante")
+	p.custom_minimum_size.x = 400
+	lbl_vie = _texte(p, 52)
+	jauge_vie = _jauge(p, Color(0.45, 0.78, 0.35))
+	lbl_progres = _texte(p, 16, Color(1, 1, 1, 0.8))
+	lbl_peuple = _texte(p, 15, Color(0.7, 0.9, 1.0))
+	lbl_drones = _texte(p, 15, Color(1.0, 0.8, 0.45))
+	for l in [lbl_progres, lbl_peuple, lbl_drones]:
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# L'établi.
+	var e := _ecran_qg("etabli", "L'établi")
+	var grille := GridContainer.new()
+	grille.columns = 2
+	e.add_child(grille)
+	for id in Economie.AMELIORATIONS:
+		if not id in Economie.SUR_PLACE:
+			_bouton_achat(grille, id)
+	# La maquette du QG.
+	var m := _ecran_qg("plan", "Agrandir le QG")
+	m.custom_minimum_size.x = 420
+	lbl_paliers = _texte(m, 16)
+	btn_module = _bouton(m, "", _ameliorer_qg)
+	# Le poste de commande.
+	var c := _ecran_qg("radio", "Réglages")
+	c.custom_minimum_size.x = 400
+	btn_sons = _bouton(c, "", _changer_sons)
+	btn_coin = _bouton(c, "Mettre le jeu dans un coin de l'écran", _basculer_coin)
 	btn_coin.visible = not OS.has_feature("web")
-	for b in [btn_sons, btn_coin]:
-		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	btn_agrandir = _bouton(ui, "Agrandir (Échap)", _basculer_coin)
 	btn_agrandir.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 14)
 	btn_agrandir.grow_horizontal = Control.GROW_DIRECTION_BEGIN
@@ -1146,20 +1222,114 @@ func _interface() -> void:
 	if reglages.load("user://reglages.cfg") == OK:
 		sons.actifs = reglages.get_value("jeu", "sons", true)
 		soirees = reglages.get_value("jeu", "soirees", true)
-	btn_qualite = _bouton(gauche, "", _changer_qualite)
-	btn_soirees = _bouton(gauche, "", func():
+	btn_qualite = _bouton(c, "", _changer_qualite)
+	btn_soirees = _bouton(c, "", func():
 		soirees = not soirees
 		_garder_reglages())
-	lbl_carte = _texte(gauche, 12, Color(1, 1, 1, 0.5))
+	lbl_carte = _texte(c, 12, Color(1, 1, 1, 0.5))
 	lbl_carte.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var aide := _texte(gauche, 12, Color(1, 1, 1, 0.5))
-	aide.text = "Clic maintenu ou ZQSD + Espace : arroser\nClic droit : tourner et pencher la vue  ·  Molette : s'éloigner"
-	var etabli := GridContainer.new()
-	etabli.columns = 2
-	cotes.add_child(etabli)
-	for id in Economie.AMELIORATIONS:
-		if not id in Economie.SUR_PLACE:
-			_bouton_achat(etabli, id)
+	var aide := _texte(c, 13, Color(1, 1, 1, 0.6))
+	aide.text = "Clic maintenu ou ZQSD + Espace : arroser\nClic droit : tourner et pencher la vue  ·  Molette : s'éloigner\nE : utiliser  ·  F : véhicule  ·  Tab : tablette"
+	# La table des villages : elle s'ouvre aussi depuis la tablette.
+	var v := _ecran_qg("villages", "Les villages")
+	registre = ecrans.villages
+	lbl_registre = _texte(v, 15, Color(0.7, 0.9, 1.0))
+	lbl_registre.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var defile := ScrollContainer.new()
+	defile.custom_minimum_size = Vector2(610, 400)
+	defile.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(defile)
+	lignes_registre = VBoxContainer.new()
+	lignes_registre.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	lignes_registre.add_theme_constant_override("separation", 12)
+	defile.add_child(lignes_registre)
+
+func _ouvrir_meuble(id: String) -> void:
+	match id:
+		"": return
+		"porte":
+			_quitter_qg()
+			return
+		"espace":
+			_ouvrir_espace()
+			return
+	_fermer_meuble()
+	interieur.ouvert = id
+	interieur.vers_meuble = ""
+	ecrans[id].visible = true
+	sons.jouer("achat", -8.0)
+	temps_ui = 1.0
+
+func _fermer_meuble() -> void:
+	interieur.ouvert = ""
+	for id in ecrans:
+		ecrans[id].visible = false
+	temps_ui = 1.0
+
+func _quitter_qg() -> void:
+	_fermer_meuble()
+	qg.visible = false
+	clic = false
+	temps_ui = 1.0
+
+## Depuis la tablette : le même registre, sans passer par le QG.
+func _ouvrir_registre() -> void:
+	tablette.visible = false
+	registre.visible = true
+	temps_ui = 1.0
+
+## Une ligne par village : qui y vit, ce qui s'y passe, et son métier, que l'on change d'ici.
+func _afficher_registre() -> void:
+	lbl_registre.text = "Aucun colon pour l'instant. Le Semeur attend que la planète soit accueillante." if eco.villages.is_empty() else "%d colons  ·  nourriture %s, bois %s, pierre %s" % [eco.population(), _nombre(eco.nourriture), _nombre(eco.bois), _nombre(eco.pierre)]
+	while lignes_registre.get_child_count() < eco.villages.size():
+		var k := lignes_registre.get_child_count()
+		var bloc := VBoxContainer.new()
+		bloc.add_theme_constant_override("separation", 3)
+		lignes_registre.add_child(bloc)
+		_texte(bloc, 17, Color(1.0, 0.93, 0.75))
+		var detail := _texte(bloc, 14, Color(1, 1, 1, 0.8))
+		detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		var rangee := HBoxContainer.new()
+		bloc.add_child(rangee)
+		for m in Village.METIERS.size():
+			var b := _bouton(rangee, Village.METIERS[m].nom, _confier.bind(k, m))
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_serrer(b)
+	for k in eco.villages.size():
+		var v := eco.villages[k]
+		var bloc := lignes_registre.get_child(k)
+		bloc.get_child(0).text = "%s  ·  %s de %d habitants  ·  à %d m du QG" % [v.nom(), Village.RANGS[v.rang()].nom.to_lower(), v.habitants, int(Globe.distance(v.centre, Economie.BASE))]
+		bloc.get_child(1).text = _besoins(v)
+		for m in Village.METIERS.size():
+			var b: Button = bloc.get_child(2).get_child(m)
+			b.disabled = v.metier == m
+			b.text = Village.METIERS[m].nom + (" (actuel)" if v.metier == m else "")
+
+func _confier(k: int, m: int) -> void:
+	eco.villages[k].metier = m
+	eco.decouvertes["village"] = true
+	sons.jouer("foret")
+	temps_ui = 1.0
+
+## Ce que fait un village, et ce qui lui manque.
+func _besoins(v: Village) -> String:
+	if v.metier < 0:
+		return "Ils attendent que tu leur confies un métier."
+	var t: Array[String] = ["%d champ%s, %d maison%s" % [v.champs.size(), "s" if v.champs.size() > 1 else "", v.cabanes.size(), "s" if v.cabanes.size() > 1 else ""]]
+	var chantier := (v.batiments + v.cabanes).filter(func(m): return m.fait < 1.0)
+	if not chantier.is_empty():
+		t.append("en chantier : %s (%d %%)" % [Village.BATIMENTS[chantier[0].k].nom if chantier[0].has("k") else "une maison", int(chantier[0].fait * 100.0)])
+	if v.habitants >= v.places():
+		t.append("il manque des maisons")
+	elif eco.nourriture < v.prix_habitant():
+		t.append("il manque de la nourriture")
+	for f in Village.BATIMENTS.size():
+		if not v.batiments.any(func(b): return b.k == f):
+			var b: Dictionary = Village.BATIMENTS[f]
+			if v.rang() >= b.rang and (eco.bois < b.bois or eco.pierre < b.pierre):
+				t.append("%s : il faut %d de bois et %d de pierre" % [b.nom, b.bois, b.pierre])
+			break
+	return "  ·  ".join(t)
 
 ## Le garage : on y construit le véhicule suivant, ou on reprend un ancien.
 func _faire_garage() -> void:
@@ -1304,7 +1474,7 @@ func _basculer_arche() -> void:
 	get_tree().call_group("message", "queue_free")
 	if not eco.arche.construite:
 		if eco.arche.construire():
-			labo.mesh = Formes.arche(true)
+			_grandir()
 			sons.jouer("decouverte")
 		else:
 			_message("Il faut %s de sève pour ouvrir l'Arche." % _nombre(Arche.PRIX), 5.0)
@@ -1320,6 +1490,7 @@ func _agir_espece(k: int) -> void:
 	if not eco.arche.agir(k):
 		return
 	if eco.arche.libre(k):
+		_grandir()
 		arche.visible = false
 		sons.jouer("colons")
 		var fin := "\nLe Semeur : « La planète respire. Dès qu'elle sera assez verte, je réveillerai des colons. »" if eco.arche.relachees() == Arche.AVANT_COLONS and eco.colonies.is_empty() else ""
@@ -1381,7 +1552,7 @@ func _basculer_garage() -> void:
 	get_tree().call_group("message", "queue_free")
 	if not eco.garage:
 		if eco.construire_garage():
-			batiment.mesh = Formes.garage(true)
+			_grandir()
 			sons.jouer("decouverte")
 		else:
 			_message("Il faut %s de sève pour construire le garage." % _nombre(Economie.PRIX_GARAGE), 5.0)
@@ -1409,6 +1580,8 @@ func _choisir_vehicule(k: int) -> void:
 func _monter() -> void:
 	var k := eco.vehicule
 	monture.choisir(k if k >= 0 else eco.gare)
+	if vitrine.is_inside_tree():
+		_grandir()
 	arrive = false
 	pousse.assis = k > 0                 # ensuite, l'eau sort du véhicule
 	var assise := 0.0 if k < 0 else float(Economie.VEHICULES[k].assise)
@@ -1418,7 +1591,7 @@ func _monter() -> void:
 
 ## F : descendre n'importe où, même en roulant ; remonter à côté ; sinon appeler le véhicule, qui vient tout seul.
 func _monter_ou_descendre() -> void:
-	if espace or saut > 0.0 or tablette.visible or qg.visible or garage.visible or village.visible or arche.visible or coin_ecran:
+	if espace or saut > 0.0 or registre.visible or tablette.visible or qg.visible or garage.visible or village.visible or arche.visible or coin_ecran:
 		return
 	if eco.vehicule >= 0:
 		var k := eco.vehicule
@@ -1514,7 +1687,8 @@ func _basculer_tablette() -> void:
 
 func _ameliorer_qg() -> void:
 	if eco.ameliorer_qg():
-		modules.mesh = Formes.modules(eco.modules)
+		_grandir()
+		interieur.meubler(eco.modules)
 		sons.jouer("colons")
 		temps_ui = 1.0
 
@@ -1544,19 +1718,29 @@ func _basculer_qg() -> void:
 		return
 	get_tree().call_group("message", "queue_free")
 	tablette.visible = false
-	if not qg.visible and not _qg_ouvrable():
+	if qg.visible:
+		_quitter_qg()
 		return
-	qg.visible = not qg.visible
+	if not _qg_ouvrable():
+		return
+	_entrer()
+
+func _entrer() -> void:
+	registre.visible = false
+	qg.visible = true
+	clic = false
 	temps_ui = 1.0
-	if qg.visible:                       # la mesure est prise maintenant, et ne bouge plus jusqu'à la prochaine visite
-		var progres := eco.mesurer()
-		lbl_vie.text = _pourcent(eco.releve)
-		jauge_vie.value = eco.releve
-		lbl_progres.text = "Rien de neuf depuis ta dernière visite." if progres < 0.00005 else "+ %s depuis ta dernière visite" % _pourcent(progres)
-		ecran.text = _pourcent(eco.releve)
+	# La mesure est prise maintenant, et ne bouge plus jusqu'à la prochaine visite.
+	var progres := eco.mesurer()
+	lbl_vie.text = _pourcent(eco.releve)
+	jauge_vie.value = eco.releve
+	lbl_progres.text = "Rien de neuf depuis ta dernière visite." if progres < 0.00005 else "+ %s depuis ta dernière visite" % _pourcent(progres)
+	ecran.text = _pourcent(eco.releve)
+	interieur.pourcent.text = ecran.text
+	interieur.entrer(eco.modules, eco.releve, eco.villages.map(func(v): return v.centre))
 
 func _ouvrir_espace() -> void:
-	qg.visible = false
+	_quitter_qg()
 	espace = true
 	orbite = Basis(avant.cross(ici), ici, -avant)
 	elan = Vector2.ZERO
@@ -1572,6 +1756,10 @@ func _quitter_espace() -> void:
 		zoom_voulu = 20.0
 		btn_retour.visible = false
 		repere_qg.visible = false
+		if _qg_ouvrable():               # on se retrouve devant le hublot
+			zoom = 20.0
+			_entrer()
+			interieur.ou = interieur.devant("espace")
 		temps_ui = 1.0
 
 func _changer_sons() -> void:
@@ -1748,7 +1936,7 @@ func _rafraichir_ui() -> void:
 	lbl_carte.text = "Image : %.0f ms  ·  3D en %d x %d\nCarte : %s" % [Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
 		int(get_window().size.x * get_viewport().scaling_3d_scale), int(get_window().size.y * get_viewport().scaling_3d_scale), carte]
 	btn_sons.text = "Sons : oui" if sons.actifs else "Sons : non"
-	var libre: bool = not (tablette.visible or qg.visible or garage.visible or village.visible or arche.visible or espace or coin_ecran)
+	var libre: bool = not (tablette.visible or qg.visible or garage.visible or village.visible or arche.visible or registre.visible or espace or coin_ecran)
 	bloc_eau.visible = libre and part < 0.995
 	jauge_eau.value = part
 	var source := eco.eau_proche(ici)
@@ -1800,11 +1988,18 @@ func _rafraichir_ui() -> void:
 		var suite: Dictionary = {} if fini else Economie.MODULES[eco.modules]
 		btn_module.text = "QG au niveau maximum" if fini else "Agrandir le QG : %s  ·  %s\n%s" % [suite.nom, _nombre(suite.cout), suite.aide]
 		btn_module.disabled = fini or eco.seve < suite.cout
+		var liste := ""
+		for k in Economie.MODULES.size():
+			liste += "%s : %s%s\n" % [Economie.MODULES[k].nom, Economie.MODULES[k].aide, "  (installé)" if k < eco.modules else ""]
+		lbl_paliers.text = liste.strip_edges()
+		var nom: String = Interieur.MEUBLES[interieur.proche][0] if interieur.proche != "" else ""
+		lbl_objet.text = "" if interieur.ouvert != "" else ("%s  (E)" % nom if nom != "" else "Approche-toi d'un objet, ou clique dessus")
+	if registre.visible:
+		_afficher_registre()
 	if libre:
 		_rencontres()
 	btn_tablette.visible = libre
-	if qg.visible and not _qg_ouvrable():
-		qg.visible = false
+	btn_registre.visible = not eco.villages.is_empty()
 	atelier.visible = not eco.drones.is_empty()
 	if tablette.visible:
 		boutons["balise"].visible = eco.glace_proche(ici)
@@ -1849,7 +2044,14 @@ func _unhandled_key_input(e: InputEvent) -> void:
 			KEY_R: _teleporter()
 			KEY_F: _monter_ou_descendre()
 			KEY_E:
-				if rocher >= 0 and not qg.visible and not espace:
+				if registre.visible and not qg.visible:
+					registre.visible = false
+				elif qg.visible:
+					if interieur.ouvert != "":
+						_fermer_meuble()
+					else:
+						_ouvrir_meuble(interieur.proche)
+				elif rocher >= 0 and not espace:
 					_casser_rocher()
 				elif garage.visible or _pres_du_garage():
 					_basculer_garage()
@@ -1860,7 +2062,13 @@ func _unhandled_key_input(e: InputEvent) -> void:
 				else:
 					_basculer_qg()
 			KEY_ESCAPE:
-				_quitter_espace()
+				if espace:
+					_quitter_espace()
+					return
+				if qg.visible and interieur.ouvert != "":
+					_fermer_meuble()
+					return
+				registre.visible = false
 				if coin_ecran:
 					_basculer_coin()
 				tablette.visible = false
@@ -1873,7 +2081,14 @@ func _unhandled_key_input(e: InputEvent) -> void:
 func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton:
 		match e.button_index:
-			MOUSE_BUTTON_LEFT: clic = e.pressed
+			MOUSE_BUTTON_LEFT:
+				clic = e.pressed
+				if qg.visible and e.pressed:
+					clic = false
+					if interieur.ouvert != "":
+						_fermer_meuble()
+					else:
+						interieur.vers_meuble = interieur.sous(camera, get_viewport().get_mouse_position(), get_viewport().get_visible_rect().size)
 			MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE: tourne = e.pressed
 			MOUSE_BUTTON_WHEEL_UP: zoom_voulu = _borner(zoom_voulu / 1.15)
 			MOUSE_BUTTON_WHEEL_DOWN: zoom_voulu = _borner(zoom_voulu * 1.15)
@@ -1923,7 +2138,7 @@ func _touche(a: Key, b: Key) -> float:
 
 func _process(dt: float) -> void:
 	dt = minf(dt, 0.1)
-	var arrose := not espace and (clic or Input.is_physical_key_pressed(KEY_SPACE))
+	var arrose := not espace and not qg.visible and (clic or Input.is_physical_key_pressed(KEY_SPACE))
 	var vers := Vector3.ZERO
 	var loin := INF
 	if espace:
@@ -1932,6 +2147,9 @@ func _process(dt: float) -> void:
 			_tourner_planete(elan * minf(1.0, dt * 60.0))
 		var f := 500.0 * dt
 		_tourner_planete(Vector2(_touche(KEY_A, KEY_LEFT) - _touche(KEY_D, KEY_RIGHT), _touche(KEY_W, KEY_UP) - _touche(KEY_S, KEY_DOWN)) * f)
+	elif qg.visible:
+		var sens := Vector2(_touche(KEY_D, KEY_RIGHT) - _touche(KEY_A, KEY_LEFT), _touche(KEY_W, KEY_UP) - _touche(KEY_S, KEY_DOWN))
+		_ouvrir_meuble(interieur.animer(dt, sens))
 	elif clic:
 		var but := _vise()
 		if but != Vector3.ZERO:
@@ -2052,6 +2270,13 @@ func _soir(dt: float) -> float:
 	return smoothstep(660.0, 710.0, heure) * (1.0 - smoothstep(790.0, 838.0, heure)) * (1.0 - smoothstep(70.0, 110.0, zoom))
 
 func _placer_camera(dt: float) -> void:
+	soleil.visible = not qg.visible
+	interieur.visible = qg.visible
+	if qg.visible:
+		interieur.placer_camera(camera, dt)
+		return
+	camera.environment = null
+	camera.cull_mask = 0xFFFFF & ~Interieur.COUCHE
 	var soir := _soir(0.0 if demo else dt)
 	var crepuscule := 4.0 * soir * (1.0 - soir)
 	Formes.matiere_maison().set_shader_parameter("nuit", soir)

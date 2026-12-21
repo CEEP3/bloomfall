@@ -39,6 +39,7 @@ static func lieu() -> Vector3:
 
 func libre(k: int) -> bool: return etats[k].etat == LIBRE
 func relachees() -> int: return etats.filter(func(s): return s.etat == LIBRE).size()
+func palier() -> int: return 0 if not construite else (3 if relachees() >= 5 else (2 if relachees() >= 2 else 1))
 func colons_possibles() -> bool: return relachees() >= AVANT_COLONS
 
 ## L'espèce sur laquelle on travaille : la première pas encore relâchée (-1 : toutes le sont).

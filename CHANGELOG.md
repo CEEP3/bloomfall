@@ -1,6 +1,13 @@
 # Journal des versions
 
 ## Lot 1 (en cours)
+- **On entre dans le QG** (étape 4) : une vraie pièce où Pousse marche. Au milieu, la vraie planète en miniature ; autour,
+  l'établi (améliorations), la maquette (agrandir le QG), le poste de commande (réglages) et le grand hublot vers l'espace.
+- **Le QG, l'Arche et le garage changent à chaque palier** : le QG passe de la capsule de travers à une tour à étage, toit
+  planté et vigie ; la pièce s'agrandit et se meuble ; l'Arche grandit avec les espèces relâchées ; le garage grandit avec
+  les véhicules, et les derniers achetés y sont garés.
+- **La table des villages** (étape 6) : au QG et sur la tablette, tous les villages sur un écran, leurs besoins et leur
+  métier, que l'on change sans se déplacer.
 - **L'arrivée des colons** (étape 3) : la capsule descend sur ses quatre moteurs, déplie ses pieds, soulève la cendre,
   ouvre ses pétales en rampes ; les colons descendent un par un et leurs tentes se dressent.
 - **Vrais champs** (étape 3) : terre en sillons, conduite d'arrosage, épouvantail ; blé, tournesols, choux, carottes, tomates

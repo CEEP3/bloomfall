@@ -5,7 +5,7 @@ func _initialize() -> void:
 	var r := Node3D.new()
 	root.add_child(r)
 	var noms := q.slice(3)
-	var large := 7.4
+	var large := 15.0 if noms[0].begins_with("qg") else 12.0 if noms[0].begins_with("arche") or noms[0].begins_with("garage") else 7.4
 	for k in noms.size():
 		var n := Node3D.new()
 		if noms[k].begins_with("v"):         # v3 : le véhicule 3, avec Pousse au volant
@@ -25,6 +25,11 @@ func _initialize() -> void:
 				mi.mesh = Nature.culture(nom, 0)
 				n.add_child(mi)
 			large = 9.0
+		elif noms[k].begins_with("int_"):     # les meubles du QG, tout allumés
+			var mi := MeshInstance3D.new()
+			mi.mesh = Nature.construction(noms[k], 0)
+			n.add_child(mi)
+			large = 3.4
 		elif noms[k].begins_with("capsule"):   # capsule14 : à la 14e seconde
 			var va := Vaisseau.new()
 			n.add_child(va)
@@ -59,7 +64,7 @@ func _initialize() -> void:
 	var c := Camera3D.new()
 	r.add_child(c)
 	c.fov = 38
-	var d := (1.0 if large < 6.0 else 4.0) + 4.2 * mini(noms.size(), 3)
+	var d := (-2.0 if large < 4.0 else 1.0 if large < 6.0 else 8.0 if noms[0].begins_with("qg") else 4.0) + 4.2 * mini(noms.size(), 3)
 	c.look_at_from_position(Vector3(0, d * 0.42, d), Vector3(0, 1.9, -2.0 if noms.size() > 3 else 0.0))
 	var l := DirectionalLight3D.new()
 	l.rotation = Vector3(-0.85, 0.6, 0)

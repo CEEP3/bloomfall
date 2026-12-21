@@ -195,53 +195,6 @@ static func boite(x: float, y: float, z: float) -> BoxMesh:
 	b.size = Vector3(x, y, z)
 	return b
 
-## Le garage : d'abord une dalle et une pancarte, puis le bâtiment.
-static func garage(construit: bool) -> ArrayMesh:
-	var orange := Color(0.92, 0.48, 0.2)
-	var creme := Color(0.9, 0.88, 0.82)
-	var sombre := Color(0.3, 0.32, 0.36)
-	var m := [[boite(8.0, 0.24, 7.0), sombre, Vector3(0, 0.1, 0)], [boite(0.14, 0.02, 5.0), Color(0.95, 0.8, 0.3), Vector3(-1.9, 0.24, 0.8)], [boite(0.14, 0.02, 5.0), Color(0.95, 0.8, 0.3), Vector3(1.9, 0.24, 0.8)]]
-	if not construit:
-		m.append_array([[boite(0.12, 1.6, 0.12), Color(0.5, 0.34, 0.2), Vector3(0, 0.9, 3.2)], [boite(1.6, 0.8, 0.1), creme, Vector3(0, 1.8, 3.2)], [boite(1.0, 0.12, 0.12), orange, Vector3(0, 1.8, 3.27)]])
-		for x in [-3.7, 3.7]:
-			for z in [-3.2, 3.2]:
-				m.append([cylindre(0.02, 0.22, 0.6, 8), orange, Vector3(x, 0.5, z)])
-		return fondre(m)
-	m.append_array([[boite(8.0, 4.0, 0.3), creme, Vector3(0, 2.2, -3.3)], [boite(0.3, 4.0, 5.2), creme, Vector3(-3.85, 2.2, -0.8)], [boite(0.3, 4.0, 5.2), creme, Vector3(3.85, 2.2, -0.8)],
-		[boite(4.5, 0.25, 6.2), orange, Vector3(-2.1, 4.7, -0.6), Vector3(0, 0, 14)], [boite(4.5, 0.25, 6.2), orange, Vector3(2.1, 4.7, -0.6), Vector3(0, 0, -14)],
-		[boite(1.8, 0.9, 0.7), Color(0.5, 0.34, 0.2), Vector3(-2.6, 0.7, -2.7)], [boite(0.8, 1.6, 0.6), Color(0.75, 0.25, 0.2), Vector3(2.9, 1.0, -2.8)],
-		[boite(5.0, 0.7, 0.15), sombre, Vector3(0, 4.1, 2.2)]])
-	for k in 3:
-		m.append([cylindre(0.42, 0.42, 0.28, 12), Color(0.14, 0.14, 0.16), Vector3(1.6, 0.36 + 0.29 * k, -2.7)])
-	return fondre(m)
-
-## Les modules du QG, posés autour de la capsule au fil des améliorations.
-static func modules(n: int) -> ArrayMesh:
-	var blanc := Color(0.86, 0.87, 0.88)
-	var orange := Color(0.92, 0.48, 0.2)
-	var sombre := Color(0.25, 0.28, 0.33)
-	var verre := Color(0.5, 0.78, 0.8)
-	var m := []
-	if n >= 1:                               # la serre
-		m.append_array([[cylindre(1.5, 1.6, 0.5, 14), blanc, Vector3(-5.2, 0.25, -2.4)], [boule(1.45, 2.7, 14, 7), verre, Vector3(-5.2, 0.5, -2.4)],
-			[cylindre(0.45, 0.45, 2.6, 8), blanc, Vector3(-3.2, 0.7, -1.6), Vector3(0, 22, 90)], [boule(0.3, 0.3, 7, 3), orange, Vector3(-5.2, 1.88, -2.4)]])
-	if n >= 2:                               # les panneaux solaires
-		for x in [-1.9, 0.0, 1.9]:
-			m.append_array([[boite(1.7, 0.08, 1.3), Color(0.16, 0.28, 0.55), Vector3(x, 1.3, -4.6), Vector3(28, 0, 0)], [boite(1.8, 0.05, 1.4), blanc, Vector3(x, 1.26, -4.62), Vector3(28, 0, 0)],
-				[cylindre(0.07, 0.1, 1.2, 6), sombre, Vector3(x, 0.6, -4.7)]])
-	if n >= 3:                               # la grande antenne
-		m.append_array([[cylindre(0.12, 0.45, 8.0, 6), blanc, Vector3(4.6, 4.0, -2.6)], [cylindre(1.5, 0.2, 0.6, 14), blanc, Vector3(4.6, 7.6, -2.1), Vector3(50, 0, 0)],
-			[cylindre(0.3, 0.3, 0.15, 8), orange, Vector3(4.6, 3.0, -2.6)], [cylindre(0.24, 0.24, 0.15, 8), orange, Vector3(4.6, 5.4, -2.6)], [boule(0.22, 0.44, 8, 4), Color(1.0, 0.4, 0.3), Vector3(4.6, 8.2, -2.6)]])
-	if n >= 4:                               # le téléporteur
-		m.append_array([[cylindre(1.3, 1.5, 0.25, 16), sombre, Vector3(-5.6, 0.12, 3.6)], [cylindre(1.0, 1.0, 0.1, 16), Color(0.4, 0.95, 0.9), Vector3(-5.6, 0.28, 3.6)]])
-		for k in 3:
-			var a := k * TAU / 3.0
-			m.append([cylindre(0.08, 0.16, 2.6, 6), blanc, Vector3(-5.6 + cos(a) * 1.35, 1.3, 3.6 + sin(a) * 1.35), Vector3(-sin(a) * 14.0, 0, cos(a) * 14.0)])
-	if n >= 5:                               # le grand dôme
-		m.append_array([[cylindre(3.6, 3.8, 0.8, 20), blanc, Vector3(0.4, 0.4, -9.4)], [boule(3.4, 6.4, 20, 9), verre, Vector3(0.4, 0.7, -9.4)], [cylindre(0.7, 0.7, 2.4, 10), blanc, Vector3(0.4, 0.9, -5.6), Vector3(90, 0, 0)],
-			[cylindre(0.25, 0.4, 0.9, 6), Color(0.45, 0.3, 0.2), Vector3(0.4, 4.0, -9.4)], [boule(0.9, 1.0, 10, 5), orange, Vector3(0.4, 4.1, -9.4)]])
-	return fondre(m) if n > 0 else null
-
 static var _mat_maison: ShaderMaterial
 ## Une seule matière pour toutes les maisons : leurs fenêtres s'allument ensemble.
 static func matiere_maison() -> ShaderMaterial:
@@ -254,29 +207,6 @@ static func _habiter(m: Array) -> ArrayMesh:
 	var maille := fondre(m)
 	maille.surface_set_material(0, matiere_maison())
 	return maille
-
-## Une cabane agrandie : un étage, un balcon, quatre fenêtres.
-## Les bâtiments communs, dans l'ordre de Village.BATIMENTS : puits, moulin (sans ses ailes), école, marché.
-## Les quatre ailes du moulin, qui tournent autour de leur axe z.
-## L'Arche : une dalle et sa pancarte, puis le laboratoire en forme de graine ouverte.
-static func arche(construite: bool) -> ArrayMesh:
-	var blanc := Color(0.86, 0.87, 0.88)
-	var vert := Color(0.36, 0.66, 0.42)
-	var verre := Color(0.45, 0.85, 0.75)
-	var sombre := Color(0.3, 0.32, 0.36)
-	var m := [[cylindre(4.4, 4.6, 0.26, 18), sombre, Vector3(0, 0.1, 0)], [cylindre(3.4, 3.4, 0.04, 18), vert, Vector3(0, 0.25, 0)], [cylindre(3.15, 3.15, 0.05, 18), sombre, Vector3(0, 0.26, 0)]]
-	if not construite:
-		m.append_array([[boite(0.12, 1.6, 0.12), Color(0.5, 0.34, 0.2), Vector3(0, 0.9, 3.4)], [boite(1.6, 0.8, 0.1), Color(0.9, 0.88, 0.82), Vector3(0, 1.8, 3.4)], [boule(0.26, 0.5, 8, 4), vert, Vector3(0, 1.8, 3.45)]])
-		return fondre(m)
-	m.append_array([[boule(2.3, 5.4, 16, 9), verre, Vector3(0, 2.7, 0)], [cylindre(2.5, 2.7, 0.9, 16), blanc, Vector3(0, 0.6, 0)], [boule(0.55, 1.1, 10, 6), Color(1.0, 0.75, 0.35), Vector3(0, 6.0, 0)],
-		[boite(1.4, 1.9, 0.5), blanc, Vector3(0, 1.1, 2.4)], [boite(0.9, 1.5, 0.1), vert, Vector3(0, 1.0, 2.68)]])
-	for k in 6:
-		var a := k * TAU / 6.0 + 0.5
-		m.append([boite(0.5, 4.6, 0.16), blanc, Vector3(cos(a) * 2.45, 2.7, sin(a) * 2.45), Vector3(0, 90.0 - rad_to_deg(a), 0)])
-		m.append([boite(0.5, 1.7, 0.16), blanc, Vector3(cos(a) * 1.9, 5.3, sin(a) * 1.9), Vector3(-38, 90.0 - rad_to_deg(a), 0)])
-	for x in [-3.5, 3.5]:
-		m.append_array([[cylindre(0.45, 0.5, 1.7, 10), Color(0.5, 0.9, 0.8), Vector3(x, 1.0, 1.2)], [cylindre(0.52, 0.52, 0.2, 10), blanc, Vector3(x, 1.95, 1.2)]])
-	return fondre(m)
 
 ## Un échantillon : un éclat d'ambre qui dépasse de la cendre.
 static func echantillon() -> ArrayMesh:

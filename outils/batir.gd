@@ -9,6 +9,10 @@ var a: A
 var fin := true
 
 func _init() -> void:
+	_tout()
+	quit()
+
+func _tout() -> void:
 	_peindre()
 	for niveau in 2:
 		fin = niveau == 0
@@ -17,7 +21,6 @@ func _init() -> void:
 			a.ombre_sol = not nom in ["pales", "colonie_coque", "colonie_petale", "colonie_pied"]
 			call("_" + nom)
 			a.ecrire("%s_%d" % [nom, niveau])
-	quit()
 
 # --- Les images -------------------------------------------------------------------------------------
 
