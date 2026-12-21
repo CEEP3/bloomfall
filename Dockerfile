@@ -19,5 +19,6 @@ COPY serveur/equipage.js serveur/lancer.sh ./
 COPY --from=caddy /usr/bin/caddy /usr/bin/caddy
 COPY Caddyfile /etc/caddy/Caddyfile
 COPY --from=fabrique /projet/build/web /srv
+COPY web/ /srv/
 EXPOSE 8080
 CMD ["sh", "/serveur/lancer.sh"]
