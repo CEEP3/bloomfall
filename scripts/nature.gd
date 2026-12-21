@@ -77,8 +77,16 @@ static func culture(nom: String, niveau: int) -> ArrayMesh:
 ## 0 = jour, 1 = soir : fenêtres, lampes et reflets.
 static var nuit := 0.0
 
+static var _halo: ShaderMaterial
+static func halo() -> ShaderMaterial:
+	if _halo == null:
+		_halo = ShaderMaterial.new()
+		_halo.shader = preload("res://shaders/halo.gdshader")
+	return _halo
+
 static func soir(n: float) -> void:
 	nuit = n
+	halo().set_shader_parameter("nuit", n)
 	for m in [batisse(), batisse_proche(), verre(), verre_proche()] + ([_culture] if _culture else []):
 		m.set_shader_parameter("nuit", n)
 

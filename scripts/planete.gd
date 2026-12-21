@@ -49,12 +49,14 @@ var _ombres_plantes: Array = []
 var _ombres_murs: Array[MultiMesh] = []      # cabanes a, b, c, maison, pompe, éolienne, école, marché
 var _plantes: Array = []             # [niveau de détail][espèce] : de près, à mi-distance, de loin (sans ombre)
 var _forestiers := MultiMesh.new()
-var _roules: Array[Vector3] = []
 var _attente_plantes := 0.0
 var _drones := MultiMesh.new()
 var _jets := MultiMesh.new()         # le cône d'eau sous chaque drone
-var _vols: Array[Vector3] = []       # position affichée de chaque drone (lissée)
-var _caps: Array[Vector3] = []
+var _helices := MultiMesh.new()
+var _equipes: Array[MultiMesh] = []  # lampes, panneaux, tours ; de près puis de loin
+var _halos := MultiMesh.new()
+var _brumes := MultiMesh.new()
+var _tours: Array[Vector3] = []      # les tours à brume qui soufflent
 var _centre := Vector3.ZERO
 var _attente := 0.0
 var _face := 0                       # dernière face relue par la carte graphique
@@ -83,8 +85,10 @@ func preparer(e: Economie) -> void:
 			_plantes[niveau].append(gp)
 	for nom in Nature.ESPECES:           # les ombres : le modèle le plus simple suffit
 		_ombres_plantes.append(_ombre(Nature.maille(nom, 2), Nature.matiere(nom)))
-	_forestiers = _groupe(Formes.forestier(), 12, true)
+	_forestiers = _groupe(Nature.construction("forestier", 0), 12, true)
 	_faire_drones()
+	for mm: MultiMesh in [_forestiers, _drones]:     # eux ne s'effacent pas près de la caméra
+		mm.mesh.surface_set_material(0, Nature.batisse_proche())
 	_gros = _groupe(Nature.maille("gros_rocher", 0), Economie.NB_ROCHERS, true)
 	_gros.mesh.surface_set_material(0, Nature.matiere("gros_rocher"))
 	_colons = _groupe(Nature.bete("colon", 1.0, true), Economie.MAX_COLONIES * COLONS_VUS, false, true)
@@ -98,6 +102,18 @@ func preparer(e: Economie) -> void:
 	for nom in ["cabane_a", "cabane_b", "cabane_c", "maison", "pompe", "eolienne", "ecole", "marche"]:
 		_ombres_murs.append(_ombre(Nature.maille(nom, 1), Nature.batisse()))
 	_voiles = _groupe(Nature.construction("pales", 0), Economie.MAX_COLONIES, false)
+	for niveau in 2:
+		for nom in ["lampe", "panneaux", "tour_brume"]:
+			_equipes.append(_groupe(Nature.construction(nom, niveau), 560 if nom == "lampe" else Economie.MAX_COLONIES, niveau == 0))
+	var rond := PlaneMesh.new()
+	rond.size = Vector2(7.0, 7.0)
+	rond.material = Nature.halo()
+	_halos = _groupe(rond, 560, false)
+	var bouffee := Formes.boule(1.0, 1.5, 14, 8)
+	var mb := ShaderMaterial.new()
+	mb.shader = preload("res://shaders/brume.gdshader")
+	bouffee.material = mb
+	_brumes = _groupe(bouffee, 72, false, true)
 	for niveau in 2:
 		_champs.append(_groupe(Nature.culture("champ", niveau), Economie.MAX_COLONIES * Village.CHAMPS_MAX, niveau == 0))
 		for k in 3:
@@ -176,6 +192,18 @@ func _animer_colons() -> void:
 			n += 1
 	_colons.visible_instance_count = n
 	_remplir(_ombres_colons, ombres)
+	var bouffees := 0
+	for k in mini(_tours.size(), 4):         # la brume sort des quatre anneaux, s'étale et retombe
+		var d := _tours[k]
+		var t := Globe.tangente(d)
+		for j in 18:
+			var age := fposmod(temps * 0.16 + j * 0.618, 1.0)
+			var vers := t.rotated(d, j * 2.4 + floorf(temps * 0.16 + j * 0.618) * 1.7)
+			var p := Globe.point(d) + d * (7.3 + 1.1 * age - 5.6 * age * age) + vers * (1.6 + 7.5 * age)
+			_brumes.set_instance_transform(bouffees, Transform3D(repere(d).scaled_local(Vector3.ONE * (0.5 + 2.6 * age)), p))
+			_brumes.set_instance_custom_data(bouffees, Color(0.34 * (1.0 - age) * smoothstep(0.0, 0.12, age), 0, 0, 0))
+			bouffees += 1
+	_brumes.visible_instance_count = bouffees
 	for k in _moulins.size():
 		_voiles.set_instance_transform(k, _moulins[k].rotated_local(Vector3.BACK, temps * 1.1 + k))
 
@@ -208,6 +236,9 @@ func _montrer_villages(dt: float) -> void:
 	np.fill(0)
 	var nm := [0, 0, 0, 0, 0, 0]
 	var ng := [0, 0]
+	var ne := [0, 0, 0, 0, 0, 0]
+	var nh := 0
+	_tours.clear()
 	var nb := [0, 0, 0, 0, 0, 0, 0, 0]
 	_moulins.clear()
 	var portent := [[], [], [], [], [], [], [], []]
@@ -247,6 +278,20 @@ func _montrer_villages(dt: float) -> void:
 			portent[sorte % 3].append(Transform3D(b, Globe.point(d)))
 			_cabanes[sorte].set_instance_transform(nm[sorte], Transform3D(b, Globe.point(d)))
 			nm[sorte] += 1
+		for m in v.equipements:
+			for d: Vector3 in (v.lampes() if m.k == 0 else [v.lieu(m)]):
+				var z := (v.centre - d * v.centre.dot(d)).normalized()
+				var b := Basis(d.cross(z), d, z).scaled_local(Vector3(1, maxf(0.05, m.fait), 1))
+				var e: int = m.k + (0 if _centre != Vector3.ZERO and Globe.distance(d, _centre) < proche else 3)
+				if ne[e] >= _equipes[e].instance_count:
+					continue
+				_equipes[e].set_instance_transform(ne[e], Transform3D(b, Globe.point(d)))
+				ne[e] += 1
+				if m.k == 0 and m.fait >= 1.0:
+					_halos.set_instance_transform(nh, Transform3D(b, Globe.point(d) + d * 0.45))
+					nh += 1
+				elif m.k == 2 and m.fait >= 1.0:
+					_tours.append(d)
 		for m in v.batiments:
 			var d := v.lieu(m)
 			var z := (v.centre - d * v.centre.dot(d)).normalized()
@@ -264,6 +309,9 @@ func _montrer_villages(dt: float) -> void:
 	_voiles.visible_instance_count = _moulins.size()
 	for k in 8:
 		_remplir(_ombres_murs[k], portent[k])
+	for k in 6:
+		_equipes[k].visible_instance_count = ne[k]
+	_halos.visible_instance_count = nh
 	for k in nb.size():
 		_batiments[k].visible_instance_count = nb[k]
 	for k in 2:
@@ -464,36 +512,35 @@ func _remplir(mm: MultiMesh, poses: Array) -> void:
 		mm.set_instance_transform(k, poses[k])
 
 func _faire_drones() -> void:
-	_drones = _groupe(Formes.drone(), 40, true)
-	var cone := Formes.cylindre(0.12, 1.0, 1.0, 14)
+	_drones = _groupe(Nature.construction("drone", 0), 40, true)
+	_helices = _groupe(Nature.construction("drone_helice", 0), 160, false)
+	var cone := Formes.cylindre(0.12, 1.0, 1.0, 40)
 	cone.cap_top = false
 	cone.cap_bottom = false
-	var m := StandardMaterial3D.new()
-	m.albedo_color = Color(0.6, 0.85, 1.0, 0.28)
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var m := ShaderMaterial.new()
+	m.shader = preload("res://shaders/pluie.gdshader")
 	cone.material = m
 	_jets = _groupe(cone, 40, false)
 
 ## Les drones glissent vers leur position calculée ; ils flottent, et une gerbe d'eau s'ouvre quand ils arrosent.
 func animer_drones(dt: float) -> void:
 	var n := eco.drones.size()
-	while _vols.size() < n:
-		_vols.append(eco.drones[_vols.size()].ici)
-		_caps.append(Vector3.ZERO)
 	_drones.visible_instance_count = n
+	_helices.visible_instance_count = n * 4
 	var jets := 0
 	var temps := Time.get_ticks_msec() / 1000.0
 	for k in n:
 		var v := eco.drones[k]
-		var reste := Globe.distance(_vols[k], v.ici)
+		if not v.has("vol"):                 # position affichée, lissée
+			v.vol = v.ici
+			v.cap = Globe.tangente(v.ici)
+		var reste := Globe.distance(v.vol, v.ici)
 		if reste > 0.05:
-			var vers: Vector3 = v.ici - _vols[k] * _vols[k].dot(v.ici)
-			_caps[k] = vers.normalized()
-			_vols[k] = Globe.avancer(_vols[k], vers, minf(reste, maxf(16.0, reste) * dt))
-		var d := _vols[k]
-		var cap := _caps[k] - d * _caps[k].dot(d)
+			var vers: Vector3 = v.ici - v.vol * v.ici.dot(v.vol)
+			v.cap = vers.normalized()
+			v.vol = Globe.avancer(v.vol, vers, minf(reste, maxf(16.0, reste) * dt))
+		var d: Vector3 = v.vol
+		var cap: Vector3 = v.cap - d * v.cap.dot(d)
 		cap = cap.normalized() if cap.length_squared() > 0.01 else Globe.tangente(d)
 		var pose: bool = v.etat == "attend"
 		var h := 0.5 if pose else 3.6 + 0.25 * sin(temps * 2.0 + k)
@@ -501,7 +548,11 @@ func animer_drones(dt: float) -> void:
 		if reste > 0.5:
 			b = b.rotated(b.x, -0.28)
 		var p := Globe.point(d)
-		_drones.set_instance_transform(k, Transform3D(b.scaled_local(Vector3.ONE * 1.25), p + d * h))
+		b = b.scaled_local(Vector3.ONE * 1.25)
+		_drones.set_instance_transform(k, Transform3D(b, p + d * h))
+		for j in 4:                          # les hélices, au bout des bras ; à l'arrêt quand il est posé
+			var bras := Vector3(cos(PI / 4.0 + j * PI / 2.0), 0, sin(PI / 4.0 + j * PI / 2.0)) * 0.92 + Vector3(0, 0.14, 0)
+			_helices.set_instance_transform(k * 4 + j, Transform3D(b.rotated(d, 0.0 if pose else temps * (23.0 if j % 2 else -23.0) + j), p + d * h + b * bras))
 		if v.etat == "arrose" and reste < 0.5:
 			var r := eco.rayon_drone() * 0.92
 			_jets.set_instance_transform(jets, Transform3D(repere(d, temps).scaled_local(Vector3(r, h - 0.3, r)), p + d * (h - 0.3) * 0.5))
@@ -511,17 +562,17 @@ func animer_drones(dt: float) -> void:
 func _animer_forestiers(dt: float) -> void:
 	var n := eco.forestiers.size()
 	var temps := Time.get_ticks_msec() / 1000.0
-	while _roules.size() < n:
-		_roules.append(eco.forestiers[_roules.size()].ici)
 	_forestiers.visible_instance_count = n
 	for k in n:
 		var v := eco.forestiers[k]
-		var reste := Globe.distance(_roules[k], v.ici)
+		if not v.has("vol"):
+			v.vol = v.ici
+		var reste := Globe.distance(v.vol, v.ici)
 		if reste > 0.03:
-			var vers: Vector3 = v.ici - _roules[k] * _roules[k].dot(v.ici)
+			var vers: Vector3 = v.ici - v.vol * v.ici.dot(v.vol)
 			v.cap = vers.normalized()
-			_roules[k] = Globe.avancer(_roules[k], vers, minf(reste, maxf(5.5, reste) * dt))
-		var d := _roules[k]
+			v.vol = Globe.avancer(v.vol, vers, minf(reste, maxf(5.5, reste) * dt))
+		var d: Vector3 = v.vol
 		var cap: Vector3 = v.get("cap", Globe.tangente(d))
 		cap = (cap - d * cap.dot(d)).normalized()
 		var b := Basis(cap.cross(d), d, -cap)

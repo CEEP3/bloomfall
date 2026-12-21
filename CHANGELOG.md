@@ -1,6 +1,11 @@
 # Journal des versions
 
 ## Lot 1 (en cours)
+- **Les vieux robots ont une deuxième vie** (étape 7) : à la table des villages, on peut confier un drone ou un robot forestier
+  aux colons. Il va au village, ils le démontent et en tirent des pièces. Avec elles, on choisit d'installer dans un village des
+  lampes (le soir, elles éclairent les chemins), des panneaux solaires ou une tour à brume qui arrose à la place des drones.
+- Drone, robot forestier, atelier, puits, arroseur et balise entièrement redessinés, dans la famille de Pousse. Les hélices
+  tournent, et les drones font tomber une vraie pluie.
 - **On entre dans le garage** (demande du patron humain) : une rotonde avec une place par véhicule. Les tiens sont garés, le
   prochain est projeté en lumière, les autres sont encore en caisse. On s'approche, la fiche s'ouvre, on repart au volant.
 - **On entre dans le QG** (étape 4) : une vraie pièce où Pousse marche. Au milieu, la vraie planète en miniature ; autour,

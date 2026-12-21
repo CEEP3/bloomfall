@@ -116,6 +116,7 @@ var heure := 60.0
 var btn_soirees: Button
 var carte := ""                       # la carte graphique utilisée
 var lbl_carte: Label
+var btn_rendre := {}                     # confier un robot aux colons
 var lbl_drones: Label
 
 var ui := CanvasLayer.new()
@@ -312,6 +313,20 @@ func _capturer() -> void:
 			eco.seve = 5e5
 			foret = true
 			_basculer_tablette()
+		elif args[3] == "atelier" or args[3] == "drones":
+			ici = Globe.avancer(Economie.BASE, Vector3(-0.9, 0, -0.5).normalized(), 17.0)
+			avant = (Economie.BASE - ici * ici.dot(Economie.BASE)).normalized()
+			regard = avant
+			inclinaison = 66.0
+			if args[3] == "drones":
+				ici = Globe.avancer(Economie.BASE, Vector3(0.2, 0, 1).normalized(), 40.0)
+				for k in eco.drones.size():
+					eco.drones[k].ici = Globe.avancer(ici, Vector3(cos(k * 2.4), 0, sin(k * 2.4)), 3.0 + 2.0 * k)
+					eco.drones[k].etat = "attend" if k == 1 else "arrose"
+					eco.drones[k].but = eco.drones[k].ici
+				_poser(_puits(), Globe.avancer(ici, avant + avant.cross(ici) * 0.7, 6.0))
+				_poser(_arroseur(), Globe.avancer(ici, avant - avant.cross(ici) * 0.6, 5.0))
+				_poser(_balise(), Globe.avancer(ici, avant - avant.cross(ici) * 1.6, 5.0))
 		elif args[3] == "coin":
 			_basculer_coin()
 		elif args[3].begins_with("vue"):      # vue0 = planète morte, vue1 = vivante, à hauteur d'horizon
@@ -494,6 +509,12 @@ func _capturer() -> void:
 				if args[3] == "village4":           # le soir, sur le chemin, la tête un peu levée
 					inclinaison = 72.0
 				print("ESSAI bourg : ", v.rang(), " ", v.batiments, " chemin ", v.chemin.size(), v.chemin_fini)
+			if args[3] in ["village3", "village4", "villagetable", "villagebrume"]:     # avec les pièces des vieux drones
+				eco.pieces = 60
+				v.metier = 1
+				v.habitants = maxi(v.habitants, 8)
+				for k in 3:
+					print("ESSAI équipement : ", v.equiper(k))
 			for m in [0, 1, 0]:
 				v.metier = m
 				for k in 500:
@@ -509,6 +530,16 @@ func _capturer() -> void:
 				inclinaison = 35.0
 				ici = v.chemin[v.chemin.size() / 2]
 				avant = (v.centre - ici * ici.dot(v.centre)).normalized()
+			if args[3] == "villagebrume":
+				var tour := v.lieu(v.equipements[2])
+				ici = Globe.avancer(tour, v.lieu(v.equipements[1]) - tour, 8.0)
+				avant = (tour - ici * ici.dot(tour)).normalized()
+				regard = avant
+				inclinaison = 72.0
+			if args[3] == "village4":
+				ici = Globe.avancer(v.lampes()[9], Vector3(0.5, 0, 1), 3.0)
+				avant = (v.centre - ici * ici.dot(v.centre)).normalized()
+				regard = avant
 			if args[3] == "villagetable":
 				eco.modules = 2
 				_entrer()
@@ -858,36 +889,13 @@ func _grandir() -> void:
 
 ## L'atelier des drones, descendu du Semeur avec le premier drone.
 func _atelier() -> Node3D:
-	var b := Node3D.new()
-	var blanc := _matiere(Color(0.86, 0.87, 0.88), 0.4)
-	var orange := _matiere(Color(0.9, 0.45, 0.18), 0.5)
-	var sombre := _matiere(Color(0.2, 0.23, 0.27), 0.6)
-	_piece(b, _cyl(2.6, 2.8, 0.3, 8), sombre, Vector3(0, 0.15, 0))
-	_piece(b, _cyl(1.7, 1.7, 0.06, 24), orange, Vector3(0, 0.33, 0))
-	_piece(b, _cyl(1.45, 1.45, 0.08, 24), sombre, Vector3(0, 0.34, 0))
-	for x in [-2.0, 2.0]:
-		_piece(b, _boite(0.3, 3.0, 0.3), blanc, Vector3(x, 1.6, 1.6))
-	_piece(b, _boite(4.8, 0.25, 1.9), blanc, Vector3(0, 3.15, 1.1), Vector3(-10, 0, 0))
-	_piece(b, _boite(4.85, 0.12, 0.2), orange, Vector3(0, 3.0, 0.15), Vector3(-10, 0, 0))
-	return b
+	return _machine("atelier")
 
 func _puits() -> Node3D:
-	var b := Node3D.new()
-	var pierre := _matiere(Color(0.55, 0.53, 0.5), 1.0)
-	var bois := _matiere(Color(0.5, 0.33, 0.2), 0.9)
-	_piece(b, _cyl(0.95, 1.05, 0.9, 12), pierre, Vector3(0, 0.45, 0))
-	_piece(b, _cyl(0.78, 0.78, 0.05, 12), _matiere(Color(0.25, 0.6, 0.9), 0.1, 0.3), Vector3(0, 0.91, 0))
-	for x in [-0.85, 0.85]:
-		_piece(b, _boite(0.14, 2.0, 0.14), bois, Vector3(x, 1.5, 0))
-	_piece(b, _cyl(0.0, 1.5, 0.8, 4), _matiere(Color(0.75, 0.38, 0.22), 0.8), Vector3(0, 2.8, 0), Vector3(0, 45, 0))
-	return b
+	return _machine("puits")
 
 func _balise() -> Node3D:
-	var b := Node3D.new()
-	_piece(b, _cyl(0.5, 0.75, 0.4, 8), _matiere(Color(0.25, 0.27, 0.32), 0.6), Vector3(0, 0.2, 0))
-	_piece(b, _cyl(0.12, 0.16, 1.8, 8), _matiere(Color(0.6, 0.62, 0.66), 0.5), Vector3(0, 1.2, 0))
-	_piece(b, _boule(0.42, 0.9), _matiere(Color(1.0, 0.5, 0.2), 0.4, 1.8), Vector3(0, 2.4, 0))
-	return b
+	return _machine("balise")
 
 func _colonie() -> Node3D:
 	var n := Vaisseau.new()
@@ -984,6 +992,8 @@ func _rencontres() -> void:
 		_decouvrir("garage", "Une dalle toute prête… Le Semeur voulait un garage ici. De quoi construire des véhicules, un par un !")
 	if ou_village >= 0 and eco.villages[ou_village].metier < 0:
 		_decouvrir("village", "Les colons attendent… Va leur parler (E) et confie-leur un métier !")
+	if not eco.drones.is_empty() and eco.demonteur(ici) != null and eco.planete_vivante() > 0.4:
+		_decouvrir("recyclage", "Les colons : « Tes vieux drones, on saurait en faire des lampes et des panneaux ! » À la table des villages, tu peux leur en confier.")
 	if rocher >= 0:
 		_decouvrir("rocher", "Ce rocher brille… On dirait que quelque chose est caché dessous.")
 
@@ -993,14 +1003,18 @@ func _decouvrir(quoi: String, texte: String) -> void:
 		_message(texte, 8.0)
 
 func _arroseur() -> Node3D:
-	var b := Node3D.new()
-	_piece(b, _cyl(0.1, 0.3, 1.1, 10), _matiere(Color(0.3, 0.55, 0.8), 0.4), Vector3(0, 0.55, 0))
-	var tete := Node3D.new()
+	var b := _machine("arroseur")
+	var tete := _machine("arroseur_tete")
 	tete.name = "Tete"
 	tete.position.y = 1.15
 	b.add_child(tete)
-	_piece(tete, _cyl(0.06, 0.06, 1.1, 8), _matiere(Color(0.9, 0.55, 0.2), 0.4), Vector3.ZERO, Vector3(0, 0, 90))
 	return b
+
+func _machine(nom: String) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.mesh = Nature.construction(nom, 0)
+	m.visibility_range_end = 330.0
+	return m
 
 # --- Interface ---------------------------------------------------------------------------------
 
@@ -1267,8 +1281,13 @@ func _faire_qg() -> void:
 	registre = ecrans.villages
 	lbl_registre = _texte(v, 15, Color(0.7, 0.9, 1.0))
 	lbl_registre.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var rang := HBoxContainer.new()
+	v.add_child(rang)
+	for quoi in Economie.PIECES:
+		btn_rendre[quoi] = _bouton(rang, "", _rendre.bind(quoi))
+		btn_rendre[quoi].size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var defile := ScrollContainer.new()
-	defile.custom_minimum_size = Vector2(610, 400)
+	defile.custom_minimum_size = Vector2(640, 380)
 	defile.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	v.add_child(defile)
 	lignes_registre = VBoxContainer.new()
@@ -1327,8 +1346,35 @@ func _afficher_registre() -> void:
 			var b := _bouton(rangee, Village.METIERS[m].nom, _confier.bind(k, m))
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			_serrer(b)
+		var ateliers := HBoxContainer.new()
+		bloc.add_child(ateliers)
+		for m in Village.EQUIPEMENTS.size():
+			var b := _bouton(ateliers, "", _equiper.bind(k, m))
+			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			b.add_theme_font_size_override("font_size", 13)
+			_serrer(b)
+	var pret := eco.demonteur(Economie.BASE) != null
+	for quoi in Economie.PIECES:
+		var b: Button = btn_rendre[quoi]
+		var liste: Array = eco.drones if quoi == "drone" else eco.forestiers
+		var reste: int = eco.niveaux[quoi]
+		b.visible = reste > 0
+		var oisifs := liste.filter(func(r): return r.etat in ["attend", "fini"] and not r.has("rend")).size()
+		b.text = "Confier un %s aux colons  (+%d pièces)\n%s" % ["drone" if quoi == "drone" else "robot forestier", Economie.PIECES[quoi],
+			"il faut d'abord un hameau de 6 habitants" if not pret else "%d en service%s" % [reste, ", dont %d sans travail" % oisifs if oisifs > 0 else ""]]
+		b.disabled = not pret
+	if eco.pieces > 0 or eco.rendus.drone + eco.rendus.forestier > 0:
+		lbl_registre.text += "  ·  %d pièces" % eco.pieces
 	for k in eco.villages.size():
 		var v := eco.villages[k]
+		for m in Village.EQUIPEMENTS.size():
+			var f: Dictionary = Village.EQUIPEMENTS[m]
+			var b: Button = lignes_registre.get_child(k).get_child(3).get_child(m)
+			var la := v.equipements.filter(func(q): return q.k == m)
+			var refus := v.refus_equipement(m)
+			b.get_parent().visible = eco.pieces > 0 or eco.rendus.drone + eco.rendus.forestier > 0
+			b.disabled = refus != "" or not la.is_empty()
+			b.text = "%s\n%s" % [f.nom + ("" if not la.is_empty() else "  ·  %d pièces" % f.pieces), f.effet if la.is_empty() and refus in ["", "%d pièces" % f.pieces] else refus if la.is_empty() else "en place" if la[0].fait >= 1.0 else "en chantier : %d %%" % int(la[0].fait * 100.0)]
 		var bloc := lignes_registre.get_child(k)
 		bloc.get_child(0).text = "%s  ·  %s de %d habitants  ·  à %d m du QG" % [v.nom(), Village.RANGS[v.rang()].nom.to_lower(), v.habitants, int(Globe.distance(v.centre, Economie.BASE))]
 		bloc.get_child(1).text = _besoins(v)
@@ -1336,6 +1382,19 @@ func _afficher_registre() -> void:
 			var b: Button = bloc.get_child(2).get_child(m)
 			b.disabled = v.metier == m
 			b.text = Village.METIERS[m].nom + (" (actuel)" if v.metier == m else "")
+
+func _rendre(quoi: String) -> void:
+	if eco.rendre(quoi):
+		eco.decouvertes["recyclage"] = true
+		sons.jouer("foret")
+		temps_ui = 1.0
+
+func _equiper(k: int, m: int) -> void:
+	if eco.villages[k].equiper(m):
+		sons.jouer("decouverte", -4.0)
+	elif eco.villages[k].refus_equipement(m) == "":
+		_message("Pas de place dégagée autour de %s pour l'instant." % eco.villages[k].nom())
+	temps_ui = 1.0
 
 func _confier(k: int, m: int) -> void:
 	eco.villages[k].metier = m
@@ -2081,7 +2140,7 @@ func _rafraichir_ui() -> void:
 		_rencontres()
 	btn_tablette.visible = libre
 	btn_registre.visible = not eco.villages.is_empty()
-	atelier.visible = not eco.drones.is_empty()
+	atelier.visible = not eco.drones.is_empty() or eco.rendus.drone > 0
 	if tablette.visible:
 		boutons["balise"].visible = eco.glace_proche(ici)
 		var ou := _ou_planter()

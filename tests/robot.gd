@@ -110,9 +110,29 @@ func _init() -> void:
 		if k % 750 == 749:
 			print("OK +%d min : %s" % [(k + 1) / 75.0, " | ".join(eco.villages.map(func(v): return "%s %d hab, %d bât, chemin %d%s" % [Village.RANGS[v.rang()].nom, v.habitants, v.batiments.size(), v.chemin.size(), " fini" if v.chemin_fini else ""]))])
 	print("OK villages : %.2f ms par passage, réserves %d %d %d" % [(Time.get_ticks_usec() - avant_v) / 3000000.0, eco.nourriture, eco.bois, eco.pierre])
+	for quoi in ["drone", "forestier"]:     # les robots confiés aux colons deviennent des pièces, puis des équipements
+		eco.seve = 1e15
+		for k in 4:
+			if eco.niveaux[quoi] < 4:
+				eco.acheter(quoi)
+	var prix := eco.cout("drone")
+	eco.rendre("drone")
+	eco.rendre("drone")
+	eco.rendre("forestier")
+	var promis: int = Economie.new().charger(eco.sauver(ici)) * 0.0 + eco._en_route()
+	for k in 9000:
+		eco._tic(0.1)
+	print("Recyclage : ", "OK" if eco.pieces == 20 and promis == 20 and eco.drones.size() == eco.niveaux.drone and eco.cout("drone") == prix else "ÉCHEC", " %d pièces, %d drones" % [eco.pieces, eco.drones.size()])
+	eco.pieces += 100
+	var poses := []
+	for k in 3:
+		poses.append(eco.villages[0].equiper(k))
+	for k in 400:
+		eco.villages[0].vivre(1.0)
+	print("OK équipements : ", poses, " ", eco.villages[0].equipements, " lampes ", eco.villages[0].lampes().size())
 	var copie := Economie.new()
 	copie.charger(eco.sauver(ici))
-	var pareil := copie.villages.size() == eco.villages.size() and copie.population() >= eco.population() and copie.villages[0].champs.size() == eco.villages[0].champs.size() and copie.achetes == eco.achetes and copie.villages[0].batiments.size() == eco.villages[0].batiments.size() and copie.chemins.size() == eco.chemins.size()
+	var pareil := copie.villages.size() == eco.villages.size() and copie.population() >= eco.population() and copie.villages[0].champs.size() == eco.villages[0].champs.size() and copie.achetes == eco.achetes and copie.villages[0].batiments.size() == eco.villages[0].batiments.size() and copie.chemins.size() == eco.chemins.size() and copie.pieces == eco.pieces and copie.villages[0].equipements.size() == eco.villages[0].equipements.size()
 	print("Sauvegarde des villages : ", "OK" if pareil else "ÉCHEC %s" % [[copie.population(), eco.population(), copie.villages[0].champs.size(), eco.villages[0].champs.size(), copie.villages[0].batiments.size(), copie.chemins.size(), eco.chemins.size(), copie.achetes, eco.achetes]])
 	var vieille := eco.sauver(ici)          # une partie d'avant les villages et le garage
 	for cle in ["villages", "nourriture", "bois", "pierre", "garage", "achetes", "vehicule", "modules", "arche"]:

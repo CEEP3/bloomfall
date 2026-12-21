@@ -30,6 +30,12 @@ func _initialize() -> void:
 			mi.mesh = Nature.construction(noms[k], 0)
 			n.add_child(mi)
 			large = 3.4
+		elif noms[k].begins_with("m_"):       # m_drone : une petite machine, vue de près
+			var mi := MeshInstance3D.new()
+			mi.mesh = Nature.construction(noms[k].substr(2), 0)
+			mi.position.y = 1.3 if noms[k] == "m_drone" else 1.15 if noms[k].ends_with("tete") else 0.0
+			n.add_child(mi)
+			large = 2.9
 		elif noms[k].begins_with("capsule"):   # capsule14 : à la 14e seconde
 			var va := Vaisseau.new()
 			n.add_child(va)

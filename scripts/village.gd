@@ -22,6 +22,13 @@ const BATIMENTS := [
 	{"nom": "école",  "rang": 2, "bois": 120.0, "pierre": 90.0,  "effet": "+3 % de sève sur toute la planète"},
 	{"nom": "marché", "rang": 3, "bois": 200.0, "pierre": 150.0, "effet": "les habitants arrivent deux fois plus vite"},
 ]
+## Ce que les colons fabriquent avec les pièces des vieux robots ; c'est le joueur qui choisit où.
+const EQUIPEMENTS := [
+	{"nom": "Lampes",             "pieces": 8,  "effet": "de nouveaux habitants plus vite"},
+	{"nom": "Panneaux solaires",  "pieces": 12, "effet": "tous travaillent un quart plus vite"},
+	{"nom": "Tour à brume",       "pieces": 16, "effet": "arrose la cendre à 150 m à la ronde"},
+]
+const PORTEE_BRUME := 150.0
 const BOIS_MAISON := 45.0                # une cabane agrandie en maison à étage
 const PIERRE_MAISON := 40.0
 const PAS_CHEMIN := 2.0
@@ -40,6 +47,7 @@ var champs: Array[Dictionary] = []       # a, r, c (culture), age
 var cabanes: Array[Dictionary] = []      # a, r, fait (0..1)
 var arbres := 0
 var batiments: Array[Dictionary] = []    # k (lequel), a, r, fait
+var equipements: Array[Dictionary] = []  # k (lequel), a, r, fait
 var chemin: Array[Vector3] = []          # du dôme vers le village voisin, ou vers la capsule
 var chemin_fini := false
 var _rang_vu := 0
@@ -47,6 +55,7 @@ var _labour := 0.0
 var _marche := 0.0
 var _travail := 0.0
 var _naissance := 0.0
+var _brume := 0.0
 var _essais := 0
 
 func nom() -> String: return NOMS[numero % NOMS.size()]
@@ -64,7 +73,46 @@ func rang() -> int:
 	return r
 func a_batiment(k: int) -> bool: return batiments.any(func(b): return b.k == k and b.fait >= 1.0)
 func prix_habitant() -> float: return 10.0 + 3.0 * maxi(0, habitants - 4)
-func bras() -> float: return habitants / 4.0
+func bras() -> float: return habitants / 4.0 * (1.25 if a_equipement(1) else 1.0)
+func a_equipement(k: int) -> bool: return equipements.any(func(b): return b.k == k and b.fait >= 1.0)
+
+## Pourquoi on ne peut pas fabriquer cet équipement ici ; "" si tout va bien.
+func refus_equipement(k: int) -> String:
+	if rang() < 1:
+		return "il faut un hameau"
+	if metier < 0:
+		return "ils attendent un métier"
+	return "%d pièces" % EQUIPEMENTS[k].pieces if eco.pieces < EQUIPEMENTS[k].pieces else ""
+
+func equiper(k: int) -> bool:
+	if refus_equipement(k) != "" or equipements.any(func(b): return b.k == k):
+		return false
+	var p := {"a": 0.0, "r": 0.0}
+	if k > 0:
+		for n in 8:
+			p = _place(16.0, 28.0 + 3.0 * n, 3.6)
+			if not p.is_empty():
+				break
+		if p.is_empty():
+			return false
+		eco.nettoyer(lieu(p), 3.4)
+	eco.pieces -= EQUIPEMENTS[k].pieces
+	p.k = k
+	p.fait = 0.0
+	equipements.append(p)
+	eco.villages_changes = true
+	return true
+
+## Les lampes : une ronde autour du dôme, puis une tous les dix mètres au bord du chemin.
+func lampes() -> Array[Vector3]:
+	var res: Array[Vector3] = []
+	var t := Globe.tangente(centre)
+	for n in 7:
+		res.append(Globe.avancer(centre, t.rotated(centre, n * TAU / 7.0 + 0.2), 8.4))
+	for n in range(6, mini(chemin.size() - 1, 150), 5):
+		var d := chemin[n]
+		res.append(Globe.avancer(d, d.cross(chemin[n + 1] - d) * (1.0 if n % 2 else -1.0), 1.7))
+	return res
 
 func lieu(p: Dictionary) -> Vector3:
 	return Globe.avancer(centre, Globe.tangente(centre).rotated(centre, p.a), p.r)
@@ -77,7 +125,9 @@ func vivre(dt: float) -> void:
 		_jardiner(dt * (1.0 if metier == 2 else aide))
 		if rang() > 0 and not chemin_fini:
 			_tracer(dt)
-	_naissance += dt * (2.0 if a_batiment(3) else 1.0)
+	if a_equipement(2):
+		_brumiser(dt)
+	_naissance += dt * (2.0 if a_batiment(3) else 1.0) * (1.25 if a_equipement(0) else 1.0)
 	if habitants < places() and eco.nourriture >= prix_habitant() and _naissance > 40.0 + 8.0 * maxi(0, habitants - 4):
 		_naissance = 0.0
 		eco.nourriture -= prix_habitant()
@@ -85,6 +135,21 @@ func vivre(dt: float) -> void:
 	if rang() > _rang_vu:
 		_rang_vu = rang()
 		eco.nouvelles.append("%s grandit : c'est maintenant un %s de %d habitants !" % [nom(), RANGS[_rang_vu].nom.to_lower(), habitants])
+
+## La tour à brume : elle prend le relais des drones autour du village.
+func _brumiser(dt: float) -> void:
+	_brume += dt
+	if _brume < 7.0:
+		return
+	_brume = 0.0
+	var t := Globe.tangente(centre)
+	for n in 16:
+		_essais += 1
+		var d := Globe.avancer(centre, t.rotated(centre, _essais * 2.39996), PORTEE_BRUME * sqrt(fposmod(_essais * 0.618, 1.0)))
+		if eco.sec(d):
+			for i in Globe.autour(d, 8.0):
+				eco._mouiller(i, 1.0)
+			return
 
 func _cultiver(dt: float, force: float) -> void:
 	for c in champs:
@@ -111,6 +176,13 @@ func _batir(dt: float) -> void:
 		return
 	eco.bois += 0.30 * bras() * dt
 	eco.pierre += 0.16 * bras() * dt
+	for m in equipements:
+		if m.fait < 1.0:
+			m.fait = minf(1.0, m.fait + dt * bras() / 60.0)
+			eco.villages_changes = true
+			if m.fait >= 1.0:
+				eco.nouvelles.append("%s a installé : %s ! (%s)" % [nom(), EQUIPEMENTS[m.k].nom.to_lower(), EQUIPEMENTS[m.k].effet])
+			return
 	for m in cabanes + batiments:
 		if m.fait < 1.0:
 			m.fait = minf(1.0, m.fait + dt * bras() / (90.0 if m.has("k") else 40.0))
@@ -220,6 +292,8 @@ func _place(rmin: float, rmax: float, large: float) -> Dictionary:
 				gene = gene or Globe.distance(d, v.lieu(q)) < large + 4.2
 			for q in v.cabanes:
 				gene = gene or Globe.distance(d, v.lieu(q)) < large + 2.6
+			for q in v.equipements:
+				gene = gene or q.k > 0 and Globe.distance(d, v.lieu(q)) < large + 3.4
 			for q in v.batiments:
 				gene = gene or Globe.distance(d, v.lieu(q)) < large + 4.0
 		if not gene:
@@ -237,6 +311,8 @@ func parole(k: int) -> String:
 		if a_batiment(1): choix.append("Tu entends l'éolienne tourner ? C'est elle qui arrose les champs.")
 		if a_batiment(2): choix.append("À l'école, les petits ont dessiné un robot avec une pousse sur la tête. C'est toi !")
 		if a_batiment(3): choix.append("Au marché, on échange des tournesols contre des histoires.")
+		if a_equipement(0): choix.append("Ces lampes, c'étaient des drones. Je trouve qu'ils ont une belle retraite.")
+		if a_equipement(2): choix.append("Le matin, la tour à brume fait des arcs-en-ciel. Tu devrais venir voir !")
 		if chemin_fini: choix.append("En traçant le chemin, on est tombés sur des pavés. Très, très vieux.")
 	elif eco.nourriture < prix_habitant() and habitants < places():
 		choix = ["La cabane est prête, mais il faudrait plus de nourriture pour accueillir quelqu'un.", "Un village d'agriculteurs nous aiderait bien !"]
@@ -250,7 +326,7 @@ func parole(k: int) -> String:
 
 func sauver() -> Dictionary:
 	return {"metier": metier, "habitants": habitants, "champs": champs.duplicate(true), "cabanes": cabanes.duplicate(true), "arbres": arbres, "essais": _essais,
-		"batiments": batiments.duplicate(true), "chemin": chemin.duplicate(), "chemin_fini": chemin_fini}
+		"batiments": batiments.duplicate(true), "equipements": equipements.duplicate(true), "chemin": chemin.duplicate(), "chemin_fini": chemin_fini}
 
 func charger(d: Dictionary) -> void:
 	metier = d.metier
@@ -260,6 +336,7 @@ func charger(d: Dictionary) -> void:
 	arbres = d.arbres
 	_essais = d.essais
 	batiments.assign(d.get("batiments", []))
+	equipements.assign(d.get("equipements", []))
 	chemin.assign(d.get("chemin", []))
 	chemin_fini = d.get("chemin_fini", false)
 	_rang_vu = rang()

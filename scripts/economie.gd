@@ -66,6 +66,7 @@ const FORET := 8                         # plantes posées d'un coup par « plan
 const FORET_COMPTE := 3                  # combien font monter le prix (une forêt revient moins cher que 8 plantes)
 const PAR_FORESTIER := 60                # plantes qu'un robot forestier pose dans sa vie
 const TEMPS_FORESTIER := 22.0            # secondes pour planter, une fois sur place
+const PIECES := {"drone": 5, "forestier": 10}      # ce que les colons tirent d'un robot démonté
 const PORTEE_DRONE := 200.0              # un drone ne s'éloigne pas plus d'un point d'eau : les puits lui ouvrent la route
 
 # Le terrain, par blocs de 4 x 4 cases (environ 7 m). Les freins naturels de la planète.
@@ -109,6 +110,8 @@ var niveaux := {}
 var puits: Array[Vector3] = []
 var arroseurs: Array[Vector3] = []
 var drones: Array[Dictionary] = []       # ici, but, travail (secondes déjà passées à arroser), etat
+var pieces := 0                          # pièces tirées des robots confiés aux colons
+var rendus := {"drone": 0, "forestier": 0}
 var modules := 0                         # niveau du QG
 var garage := false                      # le garage est-il construit ?
 var achetes := 0                         # véhicules achetés (toujours dans l'ordre)
@@ -236,7 +239,7 @@ func _mesure(id: String) -> String:
 
 func cout(id: String) -> float:
 	var a: Dictionary = AMELIORATIONS[id]
-	return ceil(a.base * pow(a.facteur, niveaux[id]))
+	return ceil(a.base * pow(a.facteur, niveaux[id] + rendus.get(id, 0)))
 
 # --- Terrain ---
 
@@ -555,6 +558,7 @@ func _tic(dt: float) -> void:
 		_grandir(dt * PARTS)
 		_etendre()
 		_accueillir()
+		_demonter()
 		arche.vivre(dt * PARTS)
 		for v in villages:
 			v.vivre(dt * PARTS)
@@ -603,8 +607,47 @@ func _pousser(part: int, dt: float) -> void:
 func _nouveau_drone() -> void:
 	drones.append({"ici": BASE, "but": Vector3.ZERO, "travail": 0.0, "etat": "cherche"})
 
+## Le village qui démonterait un robot : le plus proche, à partir du hameau.
+func demonteur(d: Vector3) -> Village:
+	var res: Village = null
+	for v in villages:
+		if v.rang() >= 1 and (res == null or d.dot(v.centre) > d.dot(res.centre)):
+			res = v
+	return res
+
+## Confie un robot aux colons : il va au village, ils le démontent. En premier, un robot qui n'a plus rien à faire.
+func rendre(quoi: String) -> bool:
+	var libres := (drones if quoi == "drone" else forestiers).filter(func(v): return not v.has("rend"))
+	if libres.is_empty() or demonteur(BASE) == null:
+		return false
+	var choisi: Dictionary = libres[-1]
+	for v in libres:
+		if v.etat in ["attend", "fini"]:
+			choisi = v
+			break
+	var village := demonteur(choisi.ici)
+	choisi.rend = village.numero
+	choisi.but = Globe.avancer(village.centre, Globe.tangente(village.centre).rotated(village.centre, rendus[quoi] * 1.3), 7.0)
+	niveaux[quoi] -= 1
+	rendus[quoi] += 1
+	return true
+
+func _demonter() -> void:
+	for quoi in PIECES:
+		var liste := drones if quoi == "drone" else forestiers
+		for v in liste.filter(func(x): return x.etat == "rendu"):
+			liste.erase(v)
+			pieces += PIECES[quoi]
+			nouvelles.append("%s a démonté un %s : + %d pièces." % [villages[v.rend].nom(), "drone" if quoi == "drone" else "robot forestier", PIECES[quoi]])
+
+func _en_route() -> int:
+	return drones.filter(func(v): return v.has("rend")).size() * PIECES.drone + forestiers.filter(func(v): return v.has("rend")).size() * PIECES.forestier
+
 func _piloter(k: int, dt: float) -> void:
 	var v := drones[k]
+	if v.has("rend") and v.but == Vector3.ZERO or v.etat == "rendu":
+		v.etat = "rendu"
+		return
 	if v.but == Vector3.ZERO:
 		v.but = _chercher(k, v.ici)
 		if v.but == Vector3.ZERO:
@@ -614,6 +657,9 @@ func _piloter(k: int, dt: float) -> void:
 	if reste > 0.5:
 		v.etat = "vole"
 		v.ici = v.but if reste < 14.0 * dt else Globe.avancer(v.ici, v.but - v.ici * v.ici.dot(v.but), 14.0 * dt)
+		return
+	if v.has("rend"):
+		v.etat = "rendu"
 		return
 	v.etat = "arrose"
 	v.travail += dt
@@ -673,7 +719,7 @@ func refus_plante(e: int, d: Vector3, voisines := plantes) -> String:
 			return "les colons vivent ici"
 	for v in villages:
 		if d.dot(v.centre) > 0.993:
-			for q in v.champs + v.cabanes + v.batiments:
+			for q in v.champs + v.cabanes + v.batiments + v.equipements.filter(func(m): return m.k > 0):
 				if Globe.distance(d, v.lieu(q)) < 5.0:
 					return "le village occupe la place"
 	var limite := cos(0.5 * PLANTES[4].ecart * 2.0 / Globe.RAYON)
@@ -734,7 +780,9 @@ func _nouveau_forestier(poses := 0) -> void:
 ## Le robot choisit une clairière, y plante une quinzaine d'arbres serrés, puis va en faire une autre.
 func _conduire(k: int, dt: float) -> void:
 	var v := forestiers[k]
-	if v.poses >= PAR_FORESTIER:
+	if v.etat == "rendu":
+		return
+	if v.poses >= PAR_FORESTIER and not v.has("rend"):
 		v.etat = "fini"
 		return
 	if v.but == Vector3.ZERO:
@@ -746,6 +794,9 @@ func _conduire(k: int, dt: float) -> void:
 	if reste > 0.3:
 		v.etat = "roule"
 		v.ici = v.but if reste < 5.0 * dt else Globe.avancer(v.ici, v.but - v.ici * v.ici.dot(v.but), 5.0 * dt)
+		return
+	if v.has("rend"):
+		v.etat = "rendu"
 		return
 	v.etat = "plante"
 	v.travail += dt
@@ -821,7 +872,8 @@ func sauver(ici: Vector3) -> Dictionary:
 		"villages": villages.map(func(v): return v.sauver()), "nourriture": nourriture, "bois": bois, "pierre": pierre,
 		"arche": arche.sauver(),
 		"modules": modules, "garage": garage, "achetes": achetes, "vehicule": vehicule, "gare": gare, "lieu_gare": lieu_gare, "cap_gare": cap_gare,
-		"forestiers": forestiers.map(func(v): return v.poses),
+		"forestiers": forestiers.filter(func(v): return not v.has("rend")).map(func(v): return v.poses),
+		"pieces": pieces + _en_route(), "rendus": rendus.duplicate(),
 		"heure": Time.get_unix_time_from_system()}
 
 ## Recharge une sauvegarde ; renvoie la sève gagnée pendant l'absence (12 h au plus).
@@ -856,6 +908,8 @@ func charger(d: Dictionary) -> float:
 	plantes.assign(d.get("plantes", []))
 	plantes_changees = true
 	modules = d.get("modules", 0)
+	pieces = d.get("pieces", 0)
+	rendus = d.get("rendus", {"drone": 0, "forestier": 0})
 	garage = d.get("garage", false)
 	achetes = mini(d.get("achetes", 0), VEHICULES.size())
 	vehicule = mini(d.get("vehicule", -1), achetes - 1)
@@ -901,6 +955,9 @@ func charger(d: Dictionary) -> float:
 			nettoyer(villages[k].lieu(q), 3.4)
 		for q in villages[k].batiments:
 			nettoyer(villages[k].lieu(q), 4.0)
+		for q in villages[k].equipements:
+			if q.k > 0:
+				nettoyer(villages[k].lieu(q), 3.4)
 		for q in villages[k].chemin:
 			paver(q)
 	drones.clear()
@@ -933,6 +990,10 @@ func rattraper(secondes: float) -> float:
 					for i in Globe.autour(but, rayon_drone()):
 						_mouiller(i, 1.0)
 	if absence > 20.0:
+		for v in drones + forestiers:
+			if v.has("rend"):
+				v.etat = "rendu"
+		_demonter()
 		var tours := mini(int(absence / 15.0), 160)
 		for n in tours:
 			for v in villages:
