@@ -12,7 +12,12 @@ const NOMS_QUALITE := ["légère", "moyenne", "belle"]
 var eco := Economie.new()
 var planete := Planete.new()
 var pousse: Node3D
-var gouttes: CPUParticles3D
+var jet := MultiMeshInstance3D.new()  # l'eau qui sort de l'arrosoir
+var mat_jet: ShaderMaterial
+var force_jet := 0.0
+var arrosoir := Node3D.new()
+var atelier: Node3D
+var boutons_plantes: Array[Button] = []
 var camera := Camera3D.new()
 var env := Environment.new()
 var soleil := DirectionalLight3D.new()
@@ -42,6 +47,7 @@ var nb_images := 0
 var soleil_sans_ombre := 2.5
 var carte := ""                       # la carte graphique utilisée
 var lbl_carte: Label
+var lbl_drones: Label
 
 var ui := CanvasLayer.new()
 var lbl_seves: Array[Label] = []      # la sève, affichée sur la tablette et au QG
@@ -78,6 +84,8 @@ func _ready() -> void:
 		_charger()
 	add_child(planete)
 	planete.preparer(eco)
+	atelier = _atelier()
+	_poser(atelier, Globe.avancer(Economie.BASE, Vector3(-0.9, 0, -0.5).normalized(), 10.0), 0.9)
 	for p in eco.puits:
 		_poser(_puits(), p)
 	for a in eco.arroseurs:
@@ -143,8 +151,21 @@ func _preparer_demo() -> void:
 		var d := Globe.avancer(ici, Vector3(cos(k * 2.1), 0, sin(k * 2.1)), 35.0 + 14.0 * k)
 		eco.seve = 1e9
 		eco.acheter("puits" if k % 3 == 2 else "arroseur", d)
-	for k in 700:
-		eco._tic(1.0)
+	for k in 7:
+		eco.seve = 1e12
+		eco.niveaux.drone_zone = 2
+		eco.acheter("drone")
+	for k in 12:
+		eco._grand_pas(20.0)
+	eco.total_seve = 1e6
+	for k in 46:
+		eco.seve = 1e12
+		var e := [0, 0, 1, 2, 0, 3, 1, 0, 2, 4][k % 10] as int
+		eco.planter(e, Globe.avancer(Economie.BASE, Vector3(cos(k * 2.4), 0, sin(k * 2.4)), 9.0 + 2.9 * sqrt(k) * 1.6))
+	eco._grandir(400.0)
+	eco._grandir(1.0)
+	for k in 160:
+		eco._tic(0.1)
 	eco.seve = 1840.0
 	eco.reserve = 21.0
 	avant = Vector3(-1, 0, -0.3).normalized()
@@ -328,26 +349,31 @@ func _robot() -> Node3D:
 	_piece(r, _boule(0.17, 0.1), vert, Vector3(-0.15, 2.12, 0), Vector3(0, 0, -28))
 	_piece(r, _boule(0.17, 0.1), vert, Vector3(0.15, 2.12, 0), Vector3(0, 0, 28))
 	var cuivre := _matiere(Color(0.75, 0.42, 0.22), 0.35)
-	_piece(r, _cyl(0.2, 0.24, 0.4), cuivre, Vector3(0.62, 0.85, -0.25))   # l'arrosoir
-	_piece(r, _cyl(0.04, 0.05, 0.55, 8), cuivre, Vector3(0.62, 1.0, -0.62), Vector3(-55, 0, 0))
-	gouttes = CPUParticles3D.new()       # une pluie fine qui remplit exactement la zone arrosée
-	gouttes.emitting = false
-	gouttes.lifetime = 0.5
-	gouttes.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
-	gouttes.emission_ring_axis = Vector3.UP
-	gouttes.emission_ring_height = 0.2
-	gouttes.emission_ring_inner_radius = 0.0
-	gouttes.position = Vector3(0, 2.2, 0)
-	gouttes.direction = Vector3.DOWN
-	gouttes.spread = 4.0
-	gouttes.initial_velocity_min = 2.0
-	gouttes.initial_velocity_max = 3.0
-	gouttes.local_coords = true
-	gouttes.gravity = Vector3(0, -7, 0)
-	var goutte := _cyl(0.012, 0.03, 0.22, 5)
-	goutte.material = _matiere(Color(0.6, 0.85, 1.0), 0.2, 0.5)
-	gouttes.mesh = goutte
-	r.add_child(gouttes)
+	arrosoir.position = Vector3(0.5, 1.0, -0.45)          # tenu devant lui, le bec vers l'avant
+	r.add_child(arrosoir)
+	_piece(arrosoir, _cyl(0.2, 0.24, 0.42), cuivre, Vector3.ZERO)
+	_piece(arrosoir, _cyl(0.035, 0.05, 0.6, 8), cuivre, Vector3(0, 0.08, -0.42), Vector3(-62, 0, 0))
+	_piece(arrosoir, _cyl(0.13, 0.05, 0.1, 10), cuivre, Vector3(0, 0.24, -0.7), Vector3(-62, 0, 0))
+	_piece(arrosoir, _cyl(0.025, 0.025, 0.42, 6), sombre, Vector3(0, 0.3, 0.06), Vector3(90, 0, 0))
+	_piece(r, _cyl(0.06, 0.08, 0.5, 8), sombre, Vector3(0.5, 1.02, -0.1), Vector3(-80, 0, 0))   # le bras
+	_piece(r, _cyl(0.06, 0.08, 0.45, 8), sombre, Vector3(-0.52, 0.85, 0))
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = _cyl(0.014, 0.034, 0.17, 5)
+	mm.instance_count = 420
+	for k in mm.instance_count:
+		var a := k * 2.39996
+		var d := sqrt((k + 0.5) / mm.instance_count)
+		mm.set_instance_transform(k, Transform3D.IDENTITY)
+		mm.set_instance_custom_data(k, Color(cos(a) * d, sin(a) * d, fposmod(k * 0.7549, 1.0), fposmod(k * 0.5698, 1.0)))
+	mat_jet = ShaderMaterial.new()
+	mat_jet.shader = preload("res://shaders/jet.gdshader")
+	jet.multimesh = mm
+	jet.material_override = mat_jet
+	jet.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	jet.custom_aabb = AABB(Vector3(-12, -3, -24), Vector3(24, 10, 26))
+	r.add_child(jet)
 	return r
 
 ## La capsule du Semeur, plantée dans la cendre : réservoir, établi et antenne.
@@ -384,6 +410,21 @@ func _base() -> Node3D:
 	ecran.modulate = Color(0.55, 1.0, 0.7)
 	ecran.position = Vector3(2.6, 2.1, 3.08)
 	b.add_child(ecran)
+	return b
+
+## L'atelier des drones, descendu du Semeur avec le premier drone.
+func _atelier() -> Node3D:
+	var b := Node3D.new()
+	var blanc := _matiere(Color(0.86, 0.87, 0.88), 0.4)
+	var orange := _matiere(Color(0.9, 0.45, 0.18), 0.5)
+	var sombre := _matiere(Color(0.2, 0.23, 0.27), 0.6)
+	_piece(b, _cyl(2.6, 2.8, 0.3, 8), sombre, Vector3(0, 0.15, 0))
+	_piece(b, _cyl(1.7, 1.7, 0.06, 24), orange, Vector3(0, 0.33, 0))
+	_piece(b, _cyl(1.45, 1.45, 0.08, 24), sombre, Vector3(0, 0.34, 0))
+	for x in [-2.0, 2.0]:
+		_piece(b, _boite(0.3, 3.0, 0.3), blanc, Vector3(x, 1.6, 1.6))
+	_piece(b, _boite(4.8, 0.25, 1.9), blanc, Vector3(0, 3.15, 1.1), Vector3(-10, 0, 0))
+	_piece(b, _boite(4.85, 0.12, 0.2), orange, Vector3(0, 3.0, 0.15), Vector3(-10, 0, 0))
 	return b
 
 func _puits() -> Node3D:
@@ -532,16 +573,17 @@ func _interface() -> void:
 	# La tablette : ce qu'on fait sur le terrain.
 	var a := _appareil("Tablette de Pousse", _basculer_tablette)
 	tablette = a[0]
+	tablette.anchor_left = 0.62              # sur le côté : on voit ce qu'on plante
 	for id in Economie.SUR_PLACE:
 		_bouton_achat(a[1], id)
-	var note := _texte(a[1], 14, Color(1, 1, 1, 0.65))
-	note.text = "Les améliorations et l'état de la planète\nse consultent au QG, à la capsule."
-	var aide := _texte(a[1], 13, Color(1, 1, 1, 0.5))
-	aide.text = "Clic maintenu : avancer et arroser\nZQSD : marcher  ·  Espace : arroser\nClic droit : tourner la vue  ·  Molette : s'éloigner un peu"
-	btn_qualite = _bouton(a[1], "", _changer_qualite)
-	lbl_carte = _texte(a[1], 12, Color(1, 1, 1, 0.5))
-	lbl_carte.custom_minimum_size.x = 330
-	lbl_carte.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	for e in Economie.PLANTES.size():
+		var b := _bouton(a[1], "", _planter.bind(e))
+		b.custom_minimum_size = Vector2(330, 54)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		boutons_plantes.append(b)
+	var note := _texte(a[1], 13, Color(1, 1, 1, 0.6))
+	note.text = "Améliorations, état de la planète et réglages : au QG."
+	a[1].add_theme_constant_override("separation", 7)
 	# Le QG : l'écran de la planète à gauche, l'établi à droite.
 	var q := _appareil("QG du Semeur", _basculer_qg)
 	qg = q[0]
@@ -558,8 +600,16 @@ func _interface() -> void:
 	jauge_vie = _jauge(gauche, Color(0.45, 0.78, 0.35))
 	lbl_progres = _texte(gauche, 15, Color(1, 1, 1, 0.75))
 	lbl_progres.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl_drones = _texte(gauche, 14, Color(1.0, 0.8, 0.45))
+	lbl_drones.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_bouton(gauche, "Voir la planète depuis l'espace", _ouvrir_espace)
-	var etabli := VBoxContainer.new()
+	btn_qualite = _bouton(gauche, "", _changer_qualite)
+	lbl_carte = _texte(gauche, 12, Color(1, 1, 1, 0.5))
+	lbl_carte.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var aide := _texte(gauche, 12, Color(1, 1, 1, 0.5))
+	aide.text = "Clic maintenu ou ZQSD + Espace : arroser\nClic droit : tourner la vue  ·  Molette : s'éloigner"
+	var etabli := GridContainer.new()
+	etabli.columns = 2
 	cotes.add_child(etabli)
 	for id in Economie.AMELIORATIONS:
 		if not id in Economie.SUR_PLACE:
@@ -665,6 +715,13 @@ func _surveiller_images(ecoule: float) -> void:
 func _pourcent(x: float) -> String:
 	return ("%.2f %%" % (x * 100.0)).replace(".", ",")
 
+func _planter(e: int) -> void:
+	if eco.planter(e, _ou_planter()):
+		temps_ui = 1.0
+
+func _ou_planter() -> Vector3:
+	return Globe.avancer(ici, regard, 1.5 + Economie.PLANTES[2].ecart * 0.5)
+
 func _acheter(id: String) -> void:
 	if (id == "puits" or id == "arroseur") and Globe.distance(ici, Economie.BASE) < 7.0:
 		_message("Trop près de la capsule : éloigne-toi un peu avant de construire.", 4.0)
@@ -731,6 +788,21 @@ func _rafraichir_ui() -> void:
 	btn_tablette.visible = libre
 	if qg.visible and not _pres_du_qg():
 		qg.visible = false
+	atelier.visible = not eco.drones.is_empty()
+	if tablette.visible:
+		var ou := _ou_planter()
+		for e in boutons_plantes.size():
+			boutons_plantes[e].visible = eco.plante_connue(e)
+			if not eco.plante_connue(e):
+				continue
+			var refus := eco.refus_plante(e, ou)
+			var gain := "+%s sève/s une fois adulte" % _nombre(Economie.PLANTES[e].seve * eco.rendement())
+			boutons_plantes[e].text = "%s  (%d)  ·  %s de sève\n%s" % [Economie.PLANTES[e].nom, eco.nombre_plantes(e), _nombre(eco.cout_plante(e)), refus.capitalize().left(1) + refus.substr(1) if refus != "" else gain]
+			boutons_plantes[e].disabled = refus != "" or eco.seve < eco.cout_plante(e)
+	if qg.visible:
+		var attente := eco.drones_en_attente()
+		lbl_drones.visible = attente > 0
+		lbl_drones.text = "%d drone%s en attente : creuse un puits plus loin pour leur ouvrir la route." % [attente, "s" if attente > 1 else ""]
 	for id in boutons:
 		var a: Dictionary = Economie.AMELIORATIONS[id]
 		var fini: bool = eco.niveaux[id] >= a.max
@@ -793,6 +865,10 @@ func _vise() -> Vector3:
 		return Vector3.ZERO
 	return (o + d * (-b - sqrt(delta))).normalized()
 
+## Le centre de la zone arrosée : devant Pousse, là où retombe l'eau.
+func _zone_arrosee() -> Vector3:
+	return Globe.avancer(ici, regard, eco.devant())
+
 func _touche(a: Key, b: Key) -> float:
 	return 1.0 if Input.is_physical_key_pressed(a) or Input.is_key_pressed(b) else 0.0
 
@@ -816,9 +892,14 @@ func _process(dt: float) -> void:
 		var droite := avant.cross(ici)
 		vers += avant * (_touche(KEY_W, KEY_UP) - _touche(KEY_S, KEY_DOWN))
 		vers += droite * (_touche(KEY_D, KEY_RIGHT) - _touche(KEY_A, KEY_LEFT))
-	var marche := vers.length_squared() > 1e-12 and loin > 0.4
-	if marche:
+	# À la souris, Pousse s'arrête quand l'eau tombe sur l'endroit visé ; trop près, il se tourne seulement.
+	if clic and not espace:
+		loin -= eco.devant()
+	var marche := vers.length_squared() > 1e-12 and loin > 0.15
+	if vers.length_squared() > 1e-7:
 		vers = vers.normalized()
+		regard = regard.slerp(vers, minf(1.0, dt * 10.0)) if regard.dot(vers) > -0.99 else (regard + regard.cross(ici) * 0.3).normalized()
+	if marche:
 		var neuf := Globe.avancer(ici, vers, minf(eco.vitesse() * dt, loin))
 		if Globe.distance(neuf, Economie.BASE) < 2.9:      # la capsule est solide : on la contourne
 			neuf = Globe.avancer(Economie.BASE, neuf - Economie.BASE * neuf.dot(Economie.BASE), 2.9)
@@ -826,20 +907,21 @@ func _process(dt: float) -> void:
 		var q := Quaternion(ici, neuf) if ici.dot(neuf) < 0.9999999999 else Quaternion.IDENTITY
 		ici = neuf
 		avant = q * avant
-		regard = regard.slerp(vers, minf(1.0, dt * 10.0)) if regard.dot(vers) > -0.99 else vers
+		regard = q * regard
 		pas_de_pousse += dt * eco.vitesse() * 3.0
 	avant = (avant - ici * avant.dot(ici)).normalized()
 	regard = (regard - ici * regard.dot(ici)).normalized()
 	eco.remplir(ici, dt)
-	var coule := arrose and eco.arroser(ici, dt)
-	gouttes.emitting = coule or demo
+	var zone := _zone_arrosee()
+	var coule := arrose and eco.arroser(zone, dt)
+	force_jet = move_toward(force_jet, 1.0 if coule or demo else 0.0, dt * 5.0)
 	planete.reactif = coule
 	if espace:
 		planete.cercle(ici, 0.0, Color.WHITE, 0.0)
 	elif tablette.visible:
 		planete.cercle(ici, eco.portee_arroseur(), Color(1.0, 0.8, 0.4), 0.9)
 	else:
-		planete.cercle(ici, eco.rayon_arrosoir(), Color(0.55, 0.85, 1.0), 0.85 if coule or demo else 0.35)
+		planete.cercle(zone, eco.rayon_arrosoir(), Color(0.55, 0.85, 1.0), 0.85 if coule or demo else 0.35)
 	# Temps réel écoulé : si l'onglet était caché, la planète a continué de vivre.
 	var maintenant := Time.get_ticks_msec()
 	var ecoule := (maintenant - derniere_image) / 1000.0
@@ -868,9 +950,11 @@ func _process(dt: float) -> void:
 
 func _placer_pousse(marche: bool) -> void:
 	var r := eco.rayon_arrosoir()
-	if not is_equal_approx(gouttes.emission_ring_radius, r):
-		gouttes.emission_ring_radius = r
-		gouttes.amount = clampi(int(r * r * 11.0), 40, 420)
+	mat_jet.set_shader_parameter("rayon", r)
+	mat_jet.set_shader_parameter("devant", eco.devant())
+	mat_jet.set_shader_parameter("force", force_jet * clampf(0.3 + r * 0.1, 0.0, 1.0))
+	jet.visible = force_jet > 0.01
+	arrosoir.rotation.x = -0.5 * force_jet
 	pousse.transform = Transform3D(Basis(regard.cross(ici), ici, -regard), Globe.point(ici) + ici * (absf(sin(pas_de_pousse)) * 0.1 if marche else 0.0))
 	pousse.get_node("PiedG").position.z = sin(pas_de_pousse) * 0.2 if marche else 0.0
 	pousse.get_node("PiedD").position.z = -sin(pas_de_pousse) * 0.2 if marche else 0.0

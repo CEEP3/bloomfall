@@ -1,6 +1,14 @@
 # Journal des versions
 
 ## Lot 1 (en cours)
+- **L'eau sort de l'arrosoir** : un jet en arc part du bec et tombe dans la zone, qui est maintenant devant Pousse (et
+  plus tout autour). Le cercle au sol montre exactement cette zone.
+- **Drones jardiniers** : construits au QG, ils partent arroser seuls au bord de la zone verte, jusqu'à 200 m d'un point
+  d'eau. Pour les envoyer plus loin, il faut creuser un puits. Deux améliorations : plus rapides, plus larges.
+- **5 plantes** à poser depuis la tablette (fleurs, buisson, bouleau, pommier, chêne) : elles grandissent et donnent
+  bien plus de sève que l'herbe.
+- Tablette sur le côté pour voir où l'on plante ; réglages graphiques et rappel des commandes déplacés au QG.
+- Rythme (joueur robot) : premier drone avant 40 min, 6 % en 1 h, 30 % vers 1 h 45.
 - **Beaucoup moins de travail pour la carte graphique** : 592 000 → 101 000 triangles par image, sol et rochers cachés
   par l'horizon non dessinés, 3D limitée en nombre de points sur les grands écrans. La tablette indique la carte
   utilisée, et le jeu prévient si le navigateur ne s'en sert pas.

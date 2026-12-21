@@ -21,7 +21,20 @@ const AMELIORATIONS := {
 	"puits":     {"nom": "Creuser un puits ici",  "aide": "remplit le réservoir, loin de la base", "base": 60.0, "facteur": 1.5, "max": 60},
 	"arroseur":  {"nom": "Poser un arroseur ici", "aide": "arrose tout seul autour de lui", "base": 90.0,  "facteur": 1.3, "max": 80},
 	"portee":    {"nom": "Arroseurs plus forts",  "aide": "tous les arroseurs vont plus loin", "base": 400.0, "facteur": 2.6, "max": 8},
+	"drone":     {"nom": "Construire un drone",   "aide": "arrose seul la cendre",          "base": 1500.0, "facteur": 1.36, "max": 40},
+	"drone_jet": {"nom": "Drones plus rapides",   "aide": "arrosent plus vite",             "base": 6000.0, "facteur": 2.3, "max": 10},
+	"drone_zone": {"nom": "Drones plus larges",   "aide": "arrosent une plus grande zone",  "base": 9000.0, "facteur": 2.8, "max": 6},
 }
+
+## Ce que Pousse plante lui-même, sur une herbe déjà haute. duree : secondes pour devenir adulte.
+const PLANTES := [
+	{"nom": "Massif de fleurs", "cout": 35.0,     "facteur": 1.16, "seve": 0.12,  "duree": 45.0,  "ecart": 2.4},
+	{"nom": "Buisson à baies",  "cout": 300.0,    "facteur": 1.16, "seve": 0.8,   "duree": 90.0,  "ecart": 3.0},
+	{"nom": "Bouleau",          "cout": 2500.0,   "facteur": 1.16, "seve": 5.0,   "duree": 180.0, "ecart": 4.5},
+	{"nom": "Pommier",          "cout": 20000.0,  "facteur": 1.16, "seve": 32.0,  "duree": 260.0, "ecart": 6.0},
+	{"nom": "Grand chêne",      "cout": 160000.0, "facteur": 1.16, "seve": 200.0, "duree": 420.0, "ecart": 9.0},
+]
+const PORTEE_DRONE := 200.0              # un drone ne s'éloigne pas plus d'un point d'eau : les puits lui ouvrent la route
 
 var vie := PackedFloat32Array()          # 0 = cendre, 1 = herbe haute
 var eau := PackedFloat32Array()          # eau bue par la case, pas encore transformée en herbe
@@ -33,6 +46,9 @@ var reserve := 30.0
 var niveaux := {}
 var puits: Array[Vector3] = []
 var arroseurs: Array[Vector3] = []
+var drones: Array[Dictionary] = []       # ici, but, travail (secondes déjà passées à arroser), etat
+var plantes: Array[Dictionary] = []      # e (espèce), d (direction), age
+var plantes_changees := true
 
 var releve := 0.0                        # dernier pourcentage lu sur l'écran du QG (0..1)
 
@@ -42,6 +58,8 @@ var _zones: Array = []                   # par arroseur : les cases encore à ar
 var _somme_vie := 0.0
 var _somme_prod := 0.0
 var _reste := 0.0
+var _prod_plantes := 0.0
+var _recherches := 0
 
 func _init() -> void:
 	vie.resize(Globe.CASES)
@@ -58,7 +76,10 @@ func capacite() -> float: return 30.0 * pow(1.3, niveaux.reservoir)
 func vitesse() -> float: return 3.0 * pow(1.12, niveaux.vitesse)
 func rendement() -> float: return pow(1.2, niveaux.rendement)
 func portee_arroseur() -> float: return 7.0 * pow(1.3, niveaux.portee)
-func production() -> float: return _somme_prod * PROD_HERBE * rendement()
+func production() -> float: return (_somme_prod * PROD_HERBE + _prod_plantes) * rendement()
+func rayon_drone() -> float: return 4.0 * pow(1.16, niveaux.drone_zone)
+func temps_drone() -> float: return 11.0 / pow(1.2, niveaux.drone_jet)   # pour bien mouiller une zone
+func devant() -> float: return rayon_arrosoir() + 0.9    # de Pousse au centre de la zone arrosée
 func planete_vivante() -> float: return _somme_vie / Globe.CASES
 func cases_vertes() -> int: return int(_somme_prod)
 
@@ -85,6 +106,9 @@ func _mesure(id: String) -> String:
 		"debit": return ("jet x %.2f" % pow(1.25, niveaux.debit)).replace(".", ",")
 		"reservoir": return "%d s d'eau" % int(capacite())
 		"vitesse": return ("%.1f m/s" % vitesse()).replace(".", ",")
+		"drone": return "%d drone%s" % [niveaux.drone, "s" if niveaux.drone > 1 else ""]
+		"drone_jet": return ("%.1f s par zone" % temps_drone()).replace(".", ",")
+		"drone_zone": return ("zone de %.1f m" % (rayon_drone() * 2.0)).replace(".", ",")
 		"rendement": return ("sève x %.2f" % rendement()).replace(".", ",")
 	return ""
 
@@ -106,6 +130,7 @@ func acheter(id: String, ici := BASE) -> bool:
 		"arroseur":
 			arroseurs.append(ici)
 			_zones.append(_zone(ici))
+		"drone": _nouveau_drone()
 		"portee":
 			for k in arroseurs.size():
 				_zones[k] = _zone(arroseurs[k])
@@ -160,7 +185,11 @@ func _tic(dt: float) -> void:
 	_part = (_part + 1) % PARTS
 	for k in range(_part, _zones.size(), PARTS):
 		_arroser_zone(k, dt * PARTS)
+	for k in range(_part, drones.size(), PARTS):
+		_piloter(k, dt * PARTS)
 	_pousser(_part, dt * PARTS)
+	if _part == 0:
+		_grandir(dt * PARTS)
 	_recolter(dt)
 
 func _arroser_zone(k: int, dt: float) -> void:
@@ -199,6 +228,97 @@ func _pousser(part: int, dt: float) -> void:
 	for i in finies:
 		groupe.erase(i)
 
+# --- Drones ---
+
+func _nouveau_drone() -> void:
+	drones.append({"ici": BASE, "but": Vector3.ZERO, "travail": 0.0, "etat": "cherche"})
+
+func _piloter(k: int, dt: float) -> void:
+	var v := drones[k]
+	if v.but == Vector3.ZERO:
+		v.but = _chercher(k, v.ici)
+		if v.but == Vector3.ZERO:
+			v.etat = "attend"                    # plus rien de sec à portée d'un point d'eau
+			return
+	var reste := Globe.distance(v.ici, v.but)
+	if reste > 0.5:
+		v.etat = "vole"
+		v.ici = v.but if reste < 14.0 * dt else Globe.avancer(v.ici, v.but - v.ici * v.ici.dot(v.but), 14.0 * dt)
+		return
+	v.etat = "arrose"
+	v.travail += dt
+	var q := dt / temps_drone()
+	for i in Globe.autour(v.ici, rayon_drone()):
+		_mouiller(i, q)
+	if v.travail >= temps_drone():
+		v.travail = 0.0
+		v.but = Vector3.ZERO
+
+## La case sèche la plus proche, en regardant de plus en plus loin. Chaque drone part d'un angle différent.
+func _chercher(k: int, d: Vector3) -> Vector3:
+	_recherches += 1
+	var t := Globe.tangente(d)
+	var b := d.cross(t)
+	var r := rayon_drone() * 1.5
+	var angle := k * 2.4 + _recherches * 0.37
+	while r < 420.0:
+		for j in 12:
+			var a := angle + j * TAU / 12.0
+			var p := Globe.avancer(d, t * cos(a) + b * sin(a), r)
+			var c := Globe.case_de(p)
+			if vie[c] + eau[c] < 0.4 and Globe.distance(p, eau_proche(p)) < PORTEE_DRONE:
+				return p
+		angle += 0.26
+		r += maxf(5.0, r * 0.12)
+	return Vector3.ZERO
+
+func drones_en_attente() -> int:
+	return drones.filter(func(v): return v.etat == "attend").size()
+
+# --- Plantes ---
+
+func nombre_plantes(e: int) -> int:
+	return plantes.reduce(func(n, p): return n + int(p.e == e), 0)
+
+func cout_plante(e: int) -> float:
+	return ceil(PLANTES[e].cout * pow(PLANTES[e].facteur, nombre_plantes(e)))
+
+## Une espèce apparaît sur la tablette quand on approche de son prix.
+func plante_connue(e: int) -> bool:
+	return total_seve >= PLANTES[e].cout * 0.4
+
+## "" si on peut planter là, sinon la raison.
+func refus_plante(e: int, d: Vector3) -> String:
+	if vie[Globe.case_de(d)] < 0.9:
+		return "il faut de l'herbe haute"
+	if Globe.distance(d, BASE) < 6.0:
+		return "trop près de la capsule"
+	var limite := cos(0.5 * PLANTES[4].ecart * 2.0 / Globe.RAYON)
+	for p in plantes:
+		if d.dot(p.d) > limite and Globe.distance(d, p.d) < (PLANTES[e].ecart + PLANTES[p.e].ecart) * 0.5:
+			return "trop près d'une autre plante"
+	return ""
+
+func planter(e: int, d: Vector3) -> bool:
+	if seve < cout_plante(e) or refus_plante(e, d) != "":
+		return false
+	seve -= cout_plante(e)
+	plantes.append({"e": e, "d": d, "age": 0.0})
+	plantes_changees = true
+	return true
+
+func taille_plante(p: Dictionary) -> float:
+	return clampf(p.age / PLANTES[p.e].duree, 0.0, 1.0)
+
+func _grandir(dt: float) -> void:
+	var total := 0.0
+	for p in plantes:
+		if p.age < PLANTES[p.e].duree:
+			p.age += dt
+			plantes_changees = true
+		total += PLANTES[p.e].seve * taille_plante(p)
+	_prod_plantes = total
+
 func _recolter(dt: float) -> void:
 	var p := production() * dt
 	seve += p
@@ -219,7 +339,7 @@ func sauver(ici: Vector3) -> Dictionary:
 	return {"version": 2, "vie": vie.to_byte_array().compress(FileAccess.COMPRESSION_ZSTD),
 		"eau": eau.to_byte_array().compress(FileAccess.COMPRESSION_ZSTD),
 		"seve": seve, "total": total_seve, "reserve": reserve, "niveaux": niveaux.duplicate(),
-		"releve": releve, "puits": puits.duplicate(), "arroseurs": arroseurs.duplicate(), "ici": ici,
+		"releve": releve, "puits": puits.duplicate(), "plantes": plantes.duplicate(true), "arroseurs": arroseurs.duplicate(), "ici": ici,
 		"heure": Time.get_unix_time_from_system()}
 
 ## Recharge une sauvegarde ; renvoie la sève gagnée pendant l'absence (12 h au plus).
@@ -251,6 +371,12 @@ func charger(d: Dictionary) -> float:
 		niveaux[k] = int(d.niveaux.get(k, 0))
 	puits.assign(d.puits)
 	arroseurs.assign(d.arroseurs)
+	plantes.assign(d.get("plantes", []))
+	plantes_changees = true
+	drones.clear()
+	for k in niveaux.drone:
+		_nouveau_drone()
+		drones[k].ici = Globe.avancer(BASE, Vector3(cos(k * 2.4), 0, sin(k * 2.4)), 6.0 + k)
 	_zones.clear()
 	for a in arroseurs:
 		_zones.append(_zone(a))
@@ -261,11 +387,23 @@ func charger(d: Dictionary) -> float:
 func rattraper(secondes: float) -> float:
 	var absence := clampf(secondes, 0.0, 43200.0)
 	var avant := seve
-	# D'abord la végétation finit de pousser (pas de 5 s), puis tout est stable : calcul direct.
+	# Les drones avancent zone par zone, avec un plafond : leurs batteries ne durent pas toute la nuit.
+	if not drones.is_empty() and absence > 20.0:
+		@warning_ignore("integer_division")
+		var tours := mini(int(absence / (temps_drone() + 2.0)), 1600 / drones.size())
+		for n in tours:
+			for k in drones.size():
+				var but := _chercher(k, drones[k].ici)
+				if but != Vector3.ZERO:
+					drones[k].ici = but
+					for i in Globe.autour(but, rayon_drone()):
+						_mouiller(i, 1.0)
+	# La végétation pousse par grands pas, puis tout est stable : calcul direct.
 	var t := 0.0
-	while t < absence and t < 1200.0 and not _calme():
-		var pas := minf(5.0, absence - t)
+	while t < absence and t < 1200.0 and not (_calme() and t > 500.0):
+		var pas := minf(maxf(1.0, minf(absence, 1200.0) / 12.0), absence - t)
 		_grand_pas(pas)
+		_grandir(pas)
 		t += pas
 	var gain := production() * (absence - t)
 	seve += gain

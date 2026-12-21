@@ -25,6 +25,12 @@ var _mats_herbe: Array[ShaderMaterial] = []
 var _mats_fleur: Array[ShaderMaterial] = []
 var _carres := {}                    # numéro du carré : ses deux nœuds
 var _voulus: Array = []              # carrés visibles, du plus proche au plus lointain
+var _especes: Array[MultiMesh] = []
+var _attente_plantes := 0.0
+var _drones := MultiMesh.new()
+var _jets := MultiMesh.new()         # le cône d'eau sous chaque drone
+var _vols: Array[Vector3] = []       # position affichée de chaque drone (lissée)
+var _caps: Array[Vector3] = []
 var _centre := Vector3.ZERO
 var _attente := 0.0
 
@@ -43,6 +49,9 @@ func preparer(e: Economie) -> void:
 		_faire_face(f)
 	_faire_herbe()
 	_faire_rochers()
+	for espece in Economie.PLANTES.size():
+		_especes.append(_groupe(Formes.plante(espece), 64, true))
+	_faire_drones()
 
 func _image(f: int) -> Image:
 	var k := Globe.N * Globe.N * 2
@@ -176,8 +185,91 @@ static func repere(d: Vector3, angle := 0.0) -> Basis:
 	var t := Globe.tangente(d).rotated(d, angle)
 	return Basis(t, d, t.cross(d))
 
+func _groupe(maille: Mesh, nombre: int, ombre: bool) -> MultiMesh:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = maille
+	mm.instance_count = nombre
+	mm.visible_instance_count = 0
+	var n := MultiMeshInstance3D.new()
+	n.multimesh = mm
+	n.custom_aabb = AABB(Vector3.ONE * -400.0, Vector3.ONE * 800.0)
+	if not ombre:
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(n)
+	return mm
+
+func _faire_drones() -> void:
+	_drones = _groupe(Formes.drone(), 40, true)
+	var cone := Formes.cylindre(0.12, 1.0, 1.0, 14)
+	cone.cap_top = false
+	cone.cap_bottom = false
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.6, 0.85, 1.0, 0.28)
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	cone.material = m
+	_jets = _groupe(cone, 40, false)
+
+## Les drones glissent vers leur position calculée ; ils flottent, et une gerbe d'eau s'ouvre quand ils arrosent.
+func animer_drones(dt: float) -> void:
+	var n := eco.drones.size()
+	while _vols.size() < n:
+		_vols.append(eco.drones[_vols.size()].ici)
+		_caps.append(Vector3.ZERO)
+	_drones.visible_instance_count = n
+	var jets := 0
+	var temps := Time.get_ticks_msec() / 1000.0
+	for k in n:
+		var v := eco.drones[k]
+		var reste := Globe.distance(_vols[k], v.ici)
+		if reste > 0.05:
+			var vers: Vector3 = v.ici - _vols[k] * _vols[k].dot(v.ici)
+			_caps[k] = vers.normalized()
+			_vols[k] = Globe.avancer(_vols[k], vers, minf(reste, maxf(16.0, reste) * dt))
+		var d := _vols[k]
+		var cap := _caps[k] - d * _caps[k].dot(d)
+		cap = cap.normalized() if cap.length_squared() > 0.01 else Globe.tangente(d)
+		var pose: bool = v.etat == "attend"
+		var h := 0.5 if pose else 3.6 + 0.25 * sin(temps * 2.0 + k)
+		var b := Basis(cap.cross(d), d, -cap)
+		if reste > 0.5:
+			b = b.rotated(b.x, -0.28)
+		var p := Globe.point(d)
+		_drones.set_instance_transform(k, Transform3D(b.scaled_local(Vector3.ONE * 1.25), p + d * h))
+		if v.etat == "arrose" and reste < 0.5:
+			var r := eco.rayon_drone() * 0.92
+			_jets.set_instance_transform(jets, Transform3D(repere(d, temps).scaled_local(Vector3(r, h - 0.3, r)), p + d * (h - 0.3) * 0.5))
+			jets += 1
+	_jets.visible_instance_count = jets
+
+## Les plantes : replacées seulement quand l'une d'elles grandit ou vient d'être plantée.
+func _montrer_plantes(dt: float) -> void:
+	_attente_plantes += dt
+	if not eco.plantes_changees or _attente_plantes < 0.7:
+		return
+	_attente_plantes = 0.0
+	eco.plantes_changees = false
+	var nb := [0, 0, 0, 0, 0]
+	for p in eco.plantes:
+		nb[p.e] += 1
+	for e in nb.size():
+		if nb[e] > _especes[e].instance_count:
+			_especes[e].instance_count = nb[e] * 2
+		_especes[e].visible_instance_count = nb[e]
+	nb.fill(0)
+	for k in eco.plantes.size():
+		var p := eco.plantes[k]
+		var t := 0.12 + 0.88 * smoothstep(0.0, 1.0, eco.taille_plante(p))
+		t *= 0.85 + 0.3 * fposmod(k * 0.618, 1.0)
+		_especes[p.e].set_instance_transform(nb[p.e], Transform3D(repere(p.d, k * 1.7).scaled_local(Vector3.ONE * t), Globe.point(p.d) - p.d * 0.05))
+		nb[p.e] += 1
+
 ## Appelé à chaque image : au plus un carré d'herbe préparé à la fois, pour ne jamais bloquer le jeu.
 func actualiser(ici: Vector3, pres: bool, dt: float) -> void:
+	_montrer_plantes(dt)
+	animer_drones(dt)
 	_attente += dt
 	if _attente > (0.12 if reactif else 0.4):
 		_attente = 0.0

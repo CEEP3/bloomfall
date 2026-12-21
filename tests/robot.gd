@@ -5,7 +5,7 @@
 extends SceneTree
 
 const DUREE := 2.0 * 3600.0
-const A_L_ETABLI := ["portee", "rendement", "rayon", "debit", "reservoir", "vitesse"]
+const A_L_ETABLI := ["drone", "drone_jet", "drone_zone", "portee", "rendement", "rayon", "debit", "reservoir", "vitesse"]
 
 func _init() -> void:
 	var globe_ok := _verifier_globe()
@@ -58,10 +58,16 @@ func _init() -> void:
 				libre = false
 		if libre and not retour and eco.acheter("arroseur", ici):
 			achats += 1
+		if fmod(t, 5.0) < pas:                   # il plante ce qu'il peut s'offrir de mieux, sans vider sa bourse
+			for e in [4, 3, 2, 1, 0]:
+				if eco.plante_connue(e) and eco.seve > eco.cout_plante(e) * 1.5 and eco.cout_plante(e) < eco.PLANTES[e].cout * 60.0:
+					var ou := Globe.avancer(ici, Globe.tangente(ici).rotated(ici, t), 12.0)
+					if eco.planter(e, ou):
+						break
 		t += pas
 		if t >= releve:
-			print("%3d min : planète %.2f %%, %d cases vertes, %.1f sève/s, %d achats %s" % [int(t / 60.0),
-				eco.planete_vivante() * 100.0, eco.cases_vertes(), eco.production(), achats, eco.niveaux])
+			print("%3d min : planète %.2f %%, %d cases vertes, %.1f sève/s, %d achats, %d plantes, %d drones (%d en attente) %s" % [int(t / 60.0),
+				eco.planete_vivante() * 100.0, eco.cases_vertes(), eco.production(), achats, eco.plantes.size(), eco.drones.size(), eco.drones_en_attente(), eco.niveaux])
 			releve += 600.0
 	quit(0 if globe_ok else 1)
 
