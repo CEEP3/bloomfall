@@ -19,11 +19,13 @@ var jet := MultiMeshInstance3D.new()  # l'eau qui sort de l'arrosoir
 var mat_jet: ShaderMaterial
 var force_jet := 0.0
 var atelier: Node3D
-var boutons_plantes: Array[Button] = []
-var btn_foret: Button
+var boutons_plantes: Array[Carte] = []
+var btns_foret: Array[Button] = []
+var rang_plantes: HBoxContainer
+var lbl_refus: Label                    # pourquoi rien ne peut être planté ici
 var arche: Control
 var btn_arche: Button
-var boutons_especes: Array[Button] = []
+var boutons_especes: Array[Carte] = []
 var place := MeshInstance3D.new()     # la place ronde, au milieu du campement
 var labo := MeshInstance3D.new()      # l'Arche, ou sa dalle en attendant
 var faune := Faune.new()
@@ -36,13 +38,13 @@ var but_piste := Vector3.ZERO
 var village: Control
 var btn_village: Button
 var lbl_village: Array[Label] = []    # titre, parole, état
-var boutons_metiers: Array[Button] = []
+var boutons_metiers: Array[Carte] = []
 var ou_village := -1                  # village à portée
 var qui := -1                         # le colon tout près, -1 = aucun
 var interlocuteur := 0
 var lbl_peuple: Label
 var hauteur_vue := 0.0
-var btn_module: Button
+var cartes_modules: Array[Carte] = []
 var batisse_qg := MeshInstance3D.new()   # le QG, à son palier
 var vitrine := Node3D.new()          # les véhicules rangés au garage
 var interieur := Interieur.new()     # la pièce du QG
@@ -176,7 +178,6 @@ var lbl_eau: Label
 var lbl_vie: Label
 var lbl_progres: Label
 var jauge_vie: ProgressBar
-var lbl_paliers: Label
 var jauge_eau: ProgressBar
 var bloc_eau: Control
 var tablette: Control
@@ -1618,14 +1619,14 @@ func _texte(parent: Node, taille: int, c := Color.WHITE) -> Label:
 	parent.add_child(l)
 	return l
 
-func _jauge(parent: Node, c: Color) -> ProgressBar:
+func _jauge(parent: Node, c: Color, papier := false) -> ProgressBar:
 	var j := ProgressBar.new()
 	j.custom_minimum_size = Vector2(270, 12)
 	j.show_percentage = false
 	j.max_value = 1.0
 	j.step = 0.0
 	j.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var fond := _style(Color(0, 0, 0, 0.45), 6)
+	var fond := _style(Color(0.86, 0.79, 0.69) if papier else Color(0, 0, 0, 0.45), 6)
 	var plein := _style(c, 6)
 	fond.set_content_margin_all(0)
 	plein.set_content_margin_all(0)
@@ -1637,47 +1638,61 @@ func _jauge(parent: Node, c: Color) -> ProgressBar:
 func _bouton(parent: Node, texte: String, action: Callable) -> Button:
 	var b := Button.new()
 	b.text = texte
-	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_size_override("font_size", 15)
-	b.add_theme_stylebox_override("normal", _style(Color(0.16, 0.33, 0.2, 0.92)))
-	b.add_theme_stylebox_override("hover", _style(Color(0.22, 0.45, 0.26, 0.95)))
-	b.add_theme_stylebox_override("pressed", _style(Color(0.12, 0.26, 0.16, 0.95)))
-	b.add_theme_stylebox_override("disabled", _style(Color(0.13, 0.16, 0.18, 0.9)))
+	Carte.habiller(b)
 	b.pressed.connect(action)
 	parent.add_child(b)
 	return b
 
-func _bouton_achat(parent: Node, id: String) -> void:
-	var b := _bouton(parent, "", _acheter.bind(id))
-	b.custom_minimum_size = Vector2(330, 62)
-	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	boutons[id] = b
+## Une carte illustrée : voir carte.gd.
+func _carte(parent: Node, image: String, action: Callable, taille := Vector2(350, 54)) -> Carte:
+	var c := Carte.new(image, taille)
+	c.pressed.connect(action)
+	parent.add_child(c)
+	return c
 
-## Une fenêtre au look d'appareil : coque claire, écran sombre. Renvoie la boîte à remplir.
+func _bouton_achat(parent: Node, id: String) -> void:
+	boutons[id] = _carte(parent, id, _acheter.bind(id), Vector2(350, 54) if id in Economie.SUR_PLACE else Vector2(382, 62))
+
+## Une fenêtre au look du Semeur et du carnet : du papier crème, une bande orange. Renvoie la boîte à remplir.
 func _appareil(titre: String, fermer: Callable) -> Array:
 	var cadre := CenterContainer.new()
 	cadre.set_anchors_preset(Control.PRESET_FULL_RECT)
 	cadre.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	cadre.visible = false
 	ui.add_child(cadre)
-	var coque := PanelContainer.new()
-	coque.add_theme_stylebox_override("panel", _style(Color(0.86, 0.83, 0.76), 22))
-	cadre.add_child(coque)
-	var dalle := PanelContainer.new()
-	var fond := _style(Color(0.06, 0.1, 0.11, 0.98), 14)
+	var page := PanelContainer.new()
+	var fond := _style(Color(Carte.PAGE, 0.98), 24)
 	fond.set_content_margin_all(18)
-	dalle.add_theme_stylebox_override("panel", fond)
-	coque.add_child(dalle)
+	fond.content_margin_top = 14
+	fond.border_width_top = 9
+	fond.border_color = Carte.ORANGE
+	fond.shadow_color = Color(0.16, 0.08, 0.05, 0.28)
+	fond.shadow_size = 14
+	fond.shadow_offset = Vector2(0, 5)
+	page.add_theme_stylebox_override("panel", fond)
+	cadre.add_child(page)
 	var boite := VBoxContainer.new()
 	boite.add_theme_constant_override("separation", 10)
-	dalle.add_child(boite)
+	page.add_child(boite)
 	var haut := HBoxContainer.new()
+	haut.add_theme_constant_override("separation", 10)
 	boite.add_child(haut)
-	var t := _texte(haut, 20, Color(0.62, 0.9, 0.8))
+	var t := _texte(haut, 22, Carte.BRIQUE)
 	t.text = titre
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_bouton(haut, "Fermer", fermer)
-	lbl_seves.append(_texte(boite, 20, Color(0.8, 0.95, 0.55)))
+	var bourse := PanelContainer.new()       # la sève, toujours en vert
+	bourse.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bourse.add_theme_stylebox_override("panel", Carte.fond(Carte.SEVE, 14, 12, 4))
+	haut.add_child(bourse)
+	lbl_seves.append(_texte(bourse, 16, Carte.PAGE))
+	var croix := _bouton(haut, "×", fermer)
+	croix.add_theme_font_size_override("font_size", 22)
+	croix.custom_minimum_size = Vector2(38, 38)
+	croix.tooltip_text = "Fermer"
+	for e in ["normal", "hover", "pressed"]:
+		var rond: StyleBoxFlat = croix.get_theme_stylebox(e)
+		rond.set_content_margin_all(0)
 	return [cadre, boite]
 
 func _interface() -> void:
@@ -1781,22 +1796,24 @@ func _interface() -> void:
 	tablette.anchor_left = 0.62              # sur le côté : on voit ce qu'on plante
 	for id in Economie.SUR_PLACE:
 		_bouton_achat(a[1], id)
-		_serrer(boutons[id])
-	btn_foret = _bouton(a[1], "", _changer_foret)
-	_serrer(btn_foret)
+	rang_plantes = HBoxContainer.new()
+	a[1].add_child(rang_plantes)
+	var planter := _texte(rang_plantes, 19, Carte.BRIQUE)
+	planter.text = "Planter"
+	planter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for k in 2:                              # une par une, ou par forêt entière
+		var b := _bouton(rang_plantes, ["une par une", "une forêt"][k], _choisir_foret.bind(k == 1))
+		_serrer(b)
+		btns_foret.append(b)
+	lbl_refus = _texte(a[1], 14, Carte.BRIQUE)
 	for e in Economie.PLANTES.size():
-		var b := _bouton(a[1], "", _planter.bind(e))
+		var b := _carte(a[1], Nature.ESPECES[e], _planter.bind(e))
 		b.mouse_entered.connect(func(): survol = e)
 		b.mouse_exited.connect(func(): survol = -1)
-		b.custom_minimum_size = Vector2(330, 54)
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		boutons_plantes.append(b)
-		_serrer(b)
 	btn_registre = _bouton(a[1], "Les villages", _ouvrir_registre)
 	_serrer(btn_registre)
-	var note := _texte(a[1], 13, Color(1, 1, 1, 0.6))
-	note.text = "Améliorations, état de la planète et réglages : au QG."
-	a[1].add_theme_constant_override("separation", 7)
+	a[1].add_theme_constant_override("separation", 6)
 	_faire_carnet()
 	_faire_garage()
 	_faire_village()
@@ -1938,11 +1955,11 @@ func _faire_qg() -> void:
 	# La planète.
 	var p := _ecran_qg("planete", "Planète vivante")
 	p.custom_minimum_size.x = 400
-	lbl_vie = _texte(p, 52)
-	jauge_vie = _jauge(p, Color(0.45, 0.78, 0.35))
-	lbl_progres = _texte(p, 16, Color(1, 1, 1, 0.8))
-	lbl_peuple = _texte(p, 15, Color(0.7, 0.9, 1.0))
-	lbl_drones = _texte(p, 15, Color(1.0, 0.8, 0.45))
+	lbl_vie = _texte(p, 52, Carte.SEVE)
+	jauge_vie = _jauge(p, Color(0.45, 0.72, 0.28), true)
+	lbl_progres = _texte(p, 16, Carte.ENCRE)
+	lbl_peuple = _texte(p, 15, Carte.DOUX)
+	lbl_drones = _texte(p, 15, Carte.BRIQUE)
 	for l in [lbl_progres, lbl_peuple, lbl_drones]:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	# La carte postale : ce que verront les amis (lot 2, jardins des amis). Faite à l'ouverture de l'écran.
@@ -1954,7 +1971,7 @@ func _faire_qg() -> void:
 	img_carte.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	img_carte.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	cadre.add_child(img_carte)
-	var legende := _texte(cadre, 14, Color(1, 1, 1, 0.65))
+	var legende := _texte(cadre, 14, Carte.DOUX)
 	legende.text = "Ta carte postale, vue d'en haut :\nc'est ce que tes amis verront\nde ton jardin."
 	legende.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	# L'établi.
@@ -1962,6 +1979,8 @@ func _faire_qg() -> void:
 	ecrans.etabli.anchor_left = 0.30         # deux colonnes : il lui faut plus de place
 	var grille := GridContainer.new()
 	grille.columns = 2
+	grille.add_theme_constant_override("h_separation", 8)
+	grille.add_theme_constant_override("v_separation", 8)
 	e.add_child(grille)
 	for id in Economie.AMELIORATIONS:
 		if not id in Economie.SUR_PLACE:
@@ -1969,8 +1988,8 @@ func _faire_qg() -> void:
 	# La maquette du QG.
 	var m := _ecran_qg("plan", "Agrandir le QG")
 	m.custom_minimum_size.x = 420
-	lbl_paliers = _texte(m, 16)
-	btn_module = _bouton(m, "", _ameliorer_qg)
+	for k in Economie.MODULES.size():
+		cartes_modules.append(_carte(m, ["serre", "panneaux", "antenne", "teleport", "dome"][k], _ameliorer_qg, Vector2(560, 62)))
 	btn_agrandir = _bouton(ui, "Agrandir (Échap)", _basculer_coin)
 	btn_agrandir.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 14)
 	btn_agrandir.grow_horizontal = Control.GROW_DIRECTION_BEGIN
@@ -1978,13 +1997,13 @@ func _faire_qg() -> void:
 	btn_agrandir.visible = false
 	# L'étagère des souvenirs.
 	var s := _ecran_qg("souvenirs", "Les anciens jardiniers")
-	lbl_souvenirs = _texte(s, 16, Color(0.72, 1.0, 0.94))
+	lbl_souvenirs = _texte(s, 16, Carte.ENCRE)
 	lbl_souvenirs.custom_minimum_size.x = 470
 	lbl_souvenirs.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	# La table des villages : elle s'ouvre aussi depuis la tablette.
 	var v := _ecran_qg("villages", "Les villages")
 	registre = ecrans.villages
-	lbl_registre = _texte(v, 15, Color(0.7, 0.9, 1.0))
+	lbl_registre = _texte(v, 15, Carte.DOUX)
 	lbl_registre.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var rang := HBoxContainer.new()
 	v.add_child(rang)
@@ -2048,8 +2067,8 @@ func _afficher_registre() -> void:
 		var bloc := VBoxContainer.new()
 		bloc.add_theme_constant_override("separation", 3)
 		lignes_registre.add_child(bloc)
-		_texte(bloc, 17, Color(1.0, 0.93, 0.75))
-		var detail := _texte(bloc, 14, Color(1, 1, 1, 0.8))
+		_texte(bloc, 17, Carte.BRIQUE)
+		var detail := _texte(bloc, 14, Carte.DOUX)
 		detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		var rangee := HBoxContainer.new()
 		bloc.add_child(rangee)
@@ -2092,7 +2111,8 @@ func _afficher_registre() -> void:
 		for m in Village.METIERS.size():
 			var b: Button = bloc.get_child(2).get_child(m)
 			b.disabled = v.metier == m
-			b.text = Village.METIERS[m].nom + (" (actuel)" if v.metier == m else "")
+			b.text = Village.METIERS[m].nom
+			Carte.choisi(b, v.metier == m)
 
 func _rendre(quoi: String) -> void:
 	_faire("rendre", [quoi], func(ok):
@@ -2152,9 +2172,9 @@ func _faire_garage() -> void:
 	a[1].custom_minimum_size.x = 400
 	lbl_fiche = a[1].get_child(0).get_child(0)
 	for q in [["Vitesse", Color(1.0, 0.70, 0.35)], ["Eau à bord", Color(0.35, 0.68, 0.98)], ["Largeur du jet", Color(0.50, 0.85, 0.45)]]:
-		_texte(a[1], 15, Color(1, 1, 1, 0.8)).text = q[0]
-		jauges_fiche.append(_jauge(a[1], q[1]))
-	var aide := _texte(a[1], 15, Color(1.0, 0.93, 0.75))
+		_texte(a[1], 15, Carte.DOUX).text = q[0]
+		jauges_fiche.append(_jauge(a[1], q[1], true))
+	var aide := _texte(a[1], 15, Carte.ENCRE)
 	aide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	aide.name = "Aide"
 	btn_conduire = _bouton(a[1], "", func(): _choisir_vehicule(int(hangar.ouvert)))
@@ -2192,14 +2212,13 @@ func _faire_village() -> void:
 	var a := _appareil("", _basculer_village)
 	village = a[0]
 	lbl_village.append(a[1].get_child(0).get_child(0))
-	for reglage in [[19, Color(1.0, 0.93, 0.75)], [15, Color(1, 1, 1, 0.8)]]:
+	for reglage in [[19, Carte.ENCRE], [15, Carte.DOUX]]:
 		var l := _texte(a[1], reglage[0], reglage[1])
 		l.custom_minimum_size.x = 560
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lbl_village.append(l)
 	for k in Village.METIERS.size():
-		var b := _bouton(a[1], "", _choisir_metier.bind(k))
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var b := _carte(a[1], ["recolte", "village", "puits"][k], _choisir_metier.bind(k), Vector2(560, 58))
 		boutons_metiers.append(b)
 
 func _chercher_village() -> void:
@@ -2247,8 +2266,7 @@ func _afficher_village() -> void:
 		"  ·  une en chantier" if finies < v.cabanes.size() else "", _etat_batiments(v), _nombre(eco.nourriture), _nombre(eco.bois), _nombre(eco.pierre),
 		"\nUn nouvel habitant arrive quand il y a une place et %d de nourriture." % v.prix_habitant() if v.habitants < v.places() or v.metier == 1 else ""]
 	for k in boutons_metiers.size():
-		boutons_metiers[k].text = "%s%s\n%s" % [Village.METIERS[k].nom, "  ·  leur métier actuel" if v.metier == k else "", Village.METIERS[k].aide]
-		boutons_metiers[k].disabled = v.metier == k
+		boutons_metiers[k].montrer(Village.METIERS[k].nom, Village.METIERS[k].aide, "métier actuel" if v.metier == k else "", v.metier != k, v.metier != k)
 
 func _etat_batiments(v: Village) -> String:
 	var t: Array[String] = []
@@ -2295,20 +2313,20 @@ func _faire_arche() -> void:
 	arche = a[0]
 	var grille := GridContainer.new()
 	grille.columns = 2
+	grille.add_theme_constant_override("h_separation", 8)
+	grille.add_theme_constant_override("v_separation", 8)
 	a[1].add_child(grille)
 	for k in Arche.ESPECES.size():
-		var b := _bouton(grille, "", _agir_espece.bind(k))
-		b.custom_minimum_size = Vector2(530, 0)
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var b := _carte(grille, "bete_" + ["papillon", "abeille", "mesange", "lapin", "canard", "cerf", "renard", "raie"][k], _agir_espece.bind(k), Vector2(530, 76))
 		boutons_especes.append(b)
-	var note := _texte(a[1], 14, Color(1, 1, 1, 0.7))
+	var note := _texte(a[1], 14, Carte.DOUX)
 	note.text = "Trouver les échantillons (flèche verte)  >  analyser  >  faire éclore  >  préparer l'habitat  >  relâcher"
 
 ## Le grand jardin : l'étape en cours, ce qu'elle demande, et le bouton pour la lancer.
 func _faire_jardin() -> void:
 	var a := _appareil("Le grand jardin", _basculer_jardin)
 	jardin = a[0]
-	lbl_jardin = _texte(a[1], 17)
+	lbl_jardin = _texte(a[1], 17, Carte.ENCRE)
 	lbl_jardin.custom_minimum_size.x = 500
 	lbl_jardin.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	btn_batir = _bouton(a[1], "", _batir_jardin)
@@ -2409,22 +2427,23 @@ func _afficher_arche() -> void:
 		var f: Dictionary = Arche.ESPECES[k]
 		var s: Dictionary = a.etats[k]
 		var b := boutons_especes[k]
-		b.disabled = not a.peut_agir(k)
-		if k > limite + 1 and s.etat == Arche.CHERCHER:
-			b.text = "? ? ?\n%s" % ("échantillons mystérieux déjà trouvés : %d" % s.ech if s.ech > 0 else "une espèce encore endormie")
-			b.disabled = true
+		var peut := a.peut_agir(k)
+		var secret: bool = k > limite + 1 and s.etat == Arche.CHERCHER
+		b.cacher(secret)
+		if secret:
+			b.montrer("? ? ?", "échantillons mystérieux déjà trouvés : %d" % s.ech if s.ech > 0 else "une espèce encore endormie", "", false)
 			continue
 		match s.etat:
 			Arche.CHERCHER:
 				if s.ech < f.ech:
-					b.text = "%s  ·  échantillons : %d sur %d\ncherche %s dans la cendre" % [f.nom, s.ech, f.ech, f.trouve]
+					b.montrer(f.nom, "cherche %s dans la cendre" % f.trouve, "%d sur %d" % [s.ech, f.ech], peut)
 				else:
-					b.text = "%s  ·  analyser et faire éclore : %s de sève\n%s" % [f.nom, _nombre(f.cout), f.effet]
-			Arche.ECLORE: b.text = "%s  ·  éclosion : %d %%\n%s" % [f.nom, int(100.0 * s.t / f.duree), f.effet]
+					b.montrer(f.nom, "analyser et faire éclore  ·  %s" % f.effet, _nombre(f.cout), peut)
+			Arche.ECLORE: b.montrer(f.nom, f.effet, "éclosion %d %%" % int(100.0 * s.t / f.duree), peut, false)
 			Arche.PRETE:
 				var h := a.habitat(k)
-				b.text = "%s  ·  %s\nhabitat : %s" % [f.nom, "RELÂCHER" if h[1] else "éclosion réussie, il manque un habitat", h[0]]
-			Arche.LIBRE: b.text = "%s  ·  de retour\n%s" % [f.nom, f.effet]
+				b.montrer(f.nom, "habitat : %s" % h[0], "relâcher !" if h[1] else "il manque un habitat", peut)
+			Arche.LIBRE: b.montrer(f.nom, f.effet, "de retour", peut, false)
 
 ## Ramasser, découvrir, et orienter la flèche verte.
 func _explorer() -> void:
@@ -2818,8 +2837,8 @@ func _plante_ok(ok, son: String) -> void:
 		pousse.planter()
 	temps_ui = 1.0
 
-func _changer_foret() -> void:
-	foret = not foret
+func _choisir_foret(oui: bool) -> void:
+	foret = oui
 	temps_ui = 1.0
 
 ## La forêt pousse devant Pousse, sans l'enfermer.
@@ -2854,9 +2873,9 @@ func _message(t: String, duree := 6.0) -> void:
 	ui.add_child(cadre)
 	var p := PanelContainer.new()
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	p.add_theme_stylebox_override("panel", _style(Color(0.07, 0.1, 0.12, 0.85)))
+	p.add_theme_stylebox_override("panel", Carte.fond(Color(Carte.PAGE, 0.95), 18, 18, 10))
 	cadre.add_child(p)
-	var l := _texte(p, 18)
+	var l := _texte(p, 18, Carte.ENCRE)
 	l.text = Reglages.lettres(Recit.lier(t))
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	l.custom_minimum_size.x = 560
@@ -2874,7 +2893,7 @@ func _nombre(x: float) -> String:
 	return ("%.1f %s" % [x, unites[i]]).replace(".", ",")
 
 func _rafraichir_ui() -> void:
-	var texte := "Sève : %s  (+%s/s)" % [_nombre(eco.seve), _nombre(eco.production())]
+	var texte := "Sève  %s   +%s/s" % [_nombre(eco.seve), _nombre(eco.production())]
 	for l in lbl_seves:
 		l.text = texte
 	var part := eco.reserve / eco.capacite()
@@ -2943,14 +2962,9 @@ func _rafraichir_ui() -> void:
 		lbl_piste.text = "%s  %d m" % [nom_piste, int(Globe.distance(ici, but_piste))]
 	lbl_distance.text = "QG  %d m%s" % [int(loin), "  ·  R : rentrer" if eco.modules >= 4 else ""]
 	if qg.visible:
-		var fini := eco.modules >= Economie.MODULES.size()
-		var suite: Dictionary = {} if fini else Economie.MODULES[eco.modules]
-		btn_module.text = "QG au niveau maximum" if fini else "Agrandir le QG : %s  ·  %s\n%s" % [suite.nom, _nombre(suite.cout), suite.aide]
-		btn_module.disabled = fini or eco.seve < suite.cout
-		var liste := ""
-		for k in Economie.MODULES.size():
-			liste += "%s : %s%s\n" % [Economie.MODULES[k].nom, Economie.MODULES[k].aide, "  (installé)" if k < eco.modules else ""]
-		lbl_paliers.text = liste.strip_edges()
+		for k in cartes_modules.size():
+			var f: Dictionary = Economie.MODULES[k]
+			cartes_modules[k].montrer(f.nom, f.aide, "installé" if k < eco.modules else _nombre(f.cout), k == eco.modules and eco.seve >= f.cout, k >= eco.modules)
 		var nom: String = interieur.meubles[interieur.proche][0] if interieur.proche != "" else ""
 		lbl_objet.text = "" if interieur.ouvert != "" else ("%s  (E)" % nom if nom != "" else "Approche-toi d'un objet, ou clique dessus")
 	if qg.visible and interieur.ouvert == "souvenirs":
@@ -2976,23 +2990,29 @@ func _rafraichir_ui() -> void:
 		_afficher_carnet()
 		boutons["balise"].visible = eco.glace_proche(ici)
 		var ou := _ou_planter()
-		btn_foret.visible = eco.plante_connue(0)
-		btn_foret.text = "Planter : par forêt entière  (changer)" if foret else "Planter : une par une  (changer)"
+		rang_plantes.visible = eco.plante_connue(0)
+		for k in 2:
+			btns_foret[k].disabled = foret == (k == 1)
+			Carte.choisi(btns_foret[k], btns_foret[k].disabled)
+		var refus: Array[String] = []            # un par plante connue
 		for e in boutons_plantes.size():
-			boutons_plantes[e].visible = eco.plante_connue(e)
-			if not eco.plante_connue(e):
+			if eco.plante_connue(e):
+				refus.append(eco.refus_plante(e, ou) if not foret else "" if eco.places_foret(e, _centre_foret(e)).size() >= 3 else "il faut un pré d'herbe haute, devant Pousse")
+		# La même raison pour toutes : on la dit une seule fois, au-dessus.
+		var commun: String = refus[0] if not refus.is_empty() and refus.count(refus[0]) == refus.size() else ""
+		lbl_refus.visible = commun != ""
+		lbl_refus.text = "Pas ici : " + commun
+		for e in boutons_plantes.size():
+			var b := boutons_plantes[e]
+			b.visible = eco.plante_connue(e)
+			if not b.visible:
 				continue
-			if foret:
-				var places := eco.places_foret(e, _centre_foret(e)).size()
-				var prix := eco.cout_foret(e, places)
-				boutons_plantes[e].text = "Forêt : %s  ·  %s" % [Economie.PLANTES[e].nom.to_lower(), "pas de place" if places < 3 else _nombre(prix) + " de sève"]
-				boutons_plantes[e].text += "\n" + ("il faut un pré d'herbe haute, devant Pousse" if places < 3 else "%d d'un coup, +%s sève/s une fois adultes" % [places, _nombre(places * Economie.PLANTES[e].seve * eco.rendement())])
-				boutons_plantes[e].disabled = places < 3 or eco.seve < prix
-				continue
-			var refus := eco.refus_plante(e, ou)
-			var gain := "+%s sève/s une fois adulte" % _nombre(Economie.PLANTES[e].seve * eco.rendement())
-			boutons_plantes[e].text = "%s  (%d)  ·  %s de sève\n%s" % [Economie.PLANTES[e].nom, eco.nombre_plantes(e), _nombre(eco.cout_plante(e)), refus.capitalize().left(1) + refus.substr(1) if refus != "" else gain]
-			boutons_plantes[e].disabled = refus != "" or eco.seve < eco.cout_plante(e)
+			var non := refus[e]
+			var places := eco.places_foret(e, _centre_foret(e)).size() if foret else 1
+			var prix := eco.cout_foret(e, places) if foret else eco.cout_plante(e)
+			var gain := "+%s sève/s, une fois adulte%s" % [_nombre(maxi(places, 1) * Economie.PLANTES[e].seve * eco.rendement()), "s" if foret else ""]
+			var nom: String = Economie.PLANTES[e].nom + ("  × %d" % (places if foret else eco.nombre_plantes(e)) if places > 0 and (foret or eco.nombre_plantes(e) > 0) else "")
+			b.montrer(nom, non.left(1).to_upper() + non.substr(1) if non != "" and commun == "" else gain, _nombre(prix) if places > 0 else "", non == "" and eco.seve >= prix)
 	if qg.visible:
 		lbl_peuple.visible = not eco.villages.is_empty() or eco.arche.construite
 		lbl_peuple.text = "%d colons, %d villages  ·  nourriture %s, bois %s, pierre %s" % [eco.population(), eco.villages.size(), _nombre(eco.nourriture), _nombre(eco.bois), _nombre(eco.pierre)]
@@ -3004,11 +3024,12 @@ func _rafraichir_ui() -> void:
 	for id in boutons:
 		var a: Dictionary = Economie.AMELIORATIONS[id]
 		var fini: bool = eco.niveaux[id] >= a.max
-		boutons[id].text = "%s  (%d)  ·  %s\n%s" % [a.nom, eco.niveaux[id], "au maximum" if fini else _nombre(eco.cout(id)) + " de sève", eco.effet(id) if eco.effet(id) != "" else a.aide]
 		var verrou := eco.verrou(id)
+		var nom: String = a.nom + ("  · %d" % eco.niveaux[id] if eco.niveaux[id] > 0 else "")
+		var aide: String = eco.effet(id) if eco.effet(id) != "" else a.aide
 		if verrou != "":
-			boutons[id].text = "%s\nil faut d'abord : %s, au QG" % [a.nom, verrou]
-		boutons[id].disabled = not eco.peut_acheter(id)
+			aide = "il faut d'abord : %s, au QG" % verrou
+		boutons[id].montrer(nom, aide, "au maximum" if fini else "" if verrou != "" else _nombre(eco.cout(id)), eco.peut_acheter(id), not fini)
 
 # --- Jeu -----------------------------------------------------------------------------------------
 
