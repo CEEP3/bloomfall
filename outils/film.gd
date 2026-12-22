@@ -445,6 +445,101 @@ func _espace() -> void:
 		e._grand_pas(dt * 40.0))
 	await attend(9.0)
 
+## En pleine partie, à pied dans le vert.
+func _partie() -> void:
+	await continuer()
+	j.ici = pas(Economie.BASE, Vector3(-1, 0, 0.7), 40.0)
+	j.avant = Globe.tangente(j.ici)
+	j.zoom = 19.0
+	j.zoom_voulu = 19.0
+	j.inclinaison = 58.0
+	touche(KEY_W, true)
+	plan(func(dt: float, t: float):
+		e.reserve = e.capacite()
+		j.clic = t > 0.5 and t < 6.0
+		j.avant = j.avant.rotated(j.ici, 0.35 * sin(t * 0.8) * dt))
+	await attend(8.0)
+	touche(KEY_W, false)
+
+var _souris: Polygon2D
+var _ou_souris := Vector2(640, 620)
+
+func _bouge_souris(x: Vector2) -> void:
+	_ou_souris = x
+	_souris.position = x
+	var m := InputEventMouseMotion.new()
+	m.position = root.get_final_transform() * x
+	m.global_position = m.position
+	Input.parse_input_event(m)
+
+## La souris va jusqu'au bouton, comme une main, puis clique.
+func clique(b: Control, trajet := 0.7) -> void:
+	var de := _ou_souris
+	var a := b.get_global_rect().position + b.size * Vector2(0.62, 0.6)
+	for k in int(trajet * IPS):
+		_bouge_souris(de.lerp(a, smoothstep(0.0, 1.0, (k + 1) / (trajet * IPS))))
+		await process_frame
+	await attend(0.25)
+	for oui in [true, false]:
+		var c := InputEventMouseButton.new()
+		c.button_index = MOUSE_BUTTON_LEFT
+		c.pressed = oui
+		c.position = root.get_final_transform() * a
+		c.global_position = c.position
+		Input.parse_input_event(c)
+		await attend(0.12)
+
+## La tablette en action : une forêt entière, puis un arroseur, d'un clic.
+func _tablette() -> void:
+	await continuer()
+	e.seve = 1.4e5
+	e.niveaux.puits = 3                              # des prix de milieu de partie
+	e.niveaux.arroseur = 8
+	for k in e.plantes.size():
+		if k % 9 != 0:
+			e.plantes[k]["cadeau"] = true
+	e.niveaux.rendement = 3
+	var mieux := 0
+	for k in 700:                                    # un grand pré vide, où deux forêts tiendront
+		var d := pas(Economie.BASE, Vector3(cos(k * 2.4), 0, sin(k * 2.4)), 32.0 + k * 0.12)
+		var r := Globe.tangente(d).rotated(d, k * 1.3)
+		var devant := pas(d, r, e.rayon_foret(2) + 2.0)
+		var n := e.places_foret(2, devant).size() * 3 + e.places_foret(3, devant).size()
+		if n > mieux and e.terrain_libre(d, 2.0):
+			mieux = n
+			j.ici = d
+			j.regard = r
+			j.avant = r
+	print("pré : ", mieux)
+	j.zoom = 17.0
+	j.zoom_voulu = 17.0
+	j.inclinaison = 55.0
+	_souris = Polygon2D.new()
+	_souris.polygon = PackedVector2Array([Vector2(0, 0), Vector2(0, 21), Vector2(5, 16.5), Vector2(8.5, 24), Vector2(12, 22.5), Vector2(8.7, 15), Vector2(15, 15)])
+	_souris.color = Color(1.0, 0.985, 0.94)
+	var bord := Line2D.new()
+	bord.points = _souris.polygon
+	bord.closed = true
+	bord.width = 1.8
+	bord.default_color = Carte.ENCRE
+	_souris.add_child(bord)
+	_souris.z_index = 100
+	j.ui.add_child(_souris)
+	_bouge_souris(_ou_souris)
+	plan(func(dt: float, _t2: float): e._grandir(dt * 45.0))
+	await attend(0.8)
+	await tape(KEY_TAB)
+	await attend(1.6)
+	await clique(j.btns_foret[1])
+	await attend(0.4)
+	await clique(j.boutons_plantes[2])
+	await attend(2.6)
+	await clique(j.boutons["arroseur"])
+	await attend(1.6)
+	_souris.visible = false
+	await tape(KEY_TAB)
+	await attend(2.4)
+
 ## L'intérieur du QG et du garage.
 func _dedans() -> void:
 	await continuer()
