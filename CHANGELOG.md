@@ -1,5 +1,10 @@
 # Journal des versions
 
+## Version 1.4
+- **Un vrai installateur Windows** : `Bloomfall-Installer.exe` propose l'icône sur le bureau, le menu Démarrer et le dossier, puis
+  lance le jeu. Il met aussi à jour un jeu déjà installé, et se désinstalle depuis Windows. Les parties sont toujours conservées.
+- L'alerte de nouvelle version de l'appli Windows télécharge désormais l'installateur.
+
 ## Version 1.3
 - **Une touche par sorte d'action** : E entre et utilise, F s'occupe des véhicules (au garage aussi : ouvrir la fiche, prendre le
   volant), C casse les rochers, T parle aux colons et écoute les vestiges. Avant, presque tout était sur E et le jeu choisissait.

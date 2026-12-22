@@ -38,9 +38,9 @@ func _reponse(ok: int, code: int, _entetes: PackedStringArray, corps: PackedByte
 	if d is Dictionary and d.get("version") is String and d.version.length() < 16 and plus_recente(d.version, actuelle()):
 		nouvelle.emit(d.version)
 
-## Le bouton : la page se recharge, ou le navigateur ouvre la page du jeu pour retélécharger l'appli.
+## Le bouton : la page se recharge, ou le navigateur télécharge l'installateur, qui met le jeu à jour.
 static func aller() -> void:
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval("location.reload()")
 	else:
-		OS.shell_open(ADRESSE + "Bloomfall.exe")
+		OS.shell_open(ADRESSE + ("Bloomfall-Installer.exe" if OS.has_feature("windows") else ""))

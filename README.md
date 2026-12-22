@@ -5,7 +5,8 @@ colons. Studio CEEP3, moteur Godot 4.8. Proposition et fiche : dépôt Studio (`
 
 ## Jouer
 - Version web : <https://serveur.tail43c9a7.ts.net/bloomfall/> (après fusion sur `main`).
-- Windows : `Bloomfall.exe` sur la même adresse (un seul fichier).
+- Windows : `Bloomfall-Installer.exe` sur la même adresse (icône sur le bureau, menu Démarrer, désinstallation ; sans droits
+  administrateur ; `outils/installateur/`). `Bloomfall.exe`, le jeu seul sans installation, reste à la même adresse.
 
 ## Fabriquer (serveur CEEP3)
 ```sh

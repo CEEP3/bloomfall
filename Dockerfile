@@ -8,6 +8,16 @@ RUN mkdir -p build/web build/windows && \
     godot --headless --export-release "Web" build/web/index.html && \
     godot --headless --export-release "Windows Desktop" build/web/Bloomfall.exe
 
+# L'installateur Windows (icône sur le bureau, menu Démarrer, désinstallation). Bloomfall.exe reste servi seul aussi.
+FROM debian:bookworm-slim AS installateur
+RUN apt-get update && apt-get install -y --no-install-recommends nsis && rm -rf /var/lib/apt/lists/*
+WORKDIR /projet
+COPY outils/icone/bloomfall.ico outils/icone/
+COPY outils/installateur outils/installateur
+COPY --from=fabrique /projet/build/web/version.json /projet/build/web/Bloomfall.exe /jeu/
+RUN V=$(sed 's/.*:"\(.*\)"}/\1/' /jeu/version.json) && cd outils/installateur && \
+    makensis -V2 -INPUTCHARSET UTF8 -DVERSION="$V" -DJEU=/jeu/Bloomfall.exe -DSORTIE=/jeu/Bloomfall-Installer.exe bloomfall.nsi
+
 FROM caddy:2-alpine AS caddy
 
 # Le relais des équipages (Node) et Caddy vivent dans le même conteneur.
@@ -20,6 +30,7 @@ COPY serveur/equipage.js serveur/lancer.sh ./
 COPY --from=caddy /usr/bin/caddy /usr/bin/caddy
 COPY Caddyfile /etc/caddy/Caddyfile
 COPY --from=fabrique /projet/build/web /srv
+COPY --from=installateur /jeu/Bloomfall-Installer.exe /srv/
 COPY web/ /srv/
 EXPOSE 8080
 CMD ["sh", "/serveur/lancer.sh"]
