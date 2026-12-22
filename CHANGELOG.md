@@ -1,5 +1,15 @@
 # Journal des versions
 
+## Version 1.2
+- **Un rythme plus posé après 45 minutes** : drones et véhicules n'arrivent plus en même temps. Les drones demandent la centrale
+  solaire du QG, les robots forestiers l'antenne-relais (l'établi le dit). Qui en possède déjà garde le droit d'en construire.
+- La sève ne s'emballe plus : « Herbe plus riche » et les plantes montent plus vite en prix, pommiers et chênes donnent un peu
+  moins. Buggy et camion-citerne plus chers, centrale et antenne moins chères.
+- **Une tablette dans le style du jeu** : papier crème et bande orange comme le carnet, une image de chaque chose, le prix à
+  droite (vert quand on peut payer). L'établi, l'Arche, les villages, le garage et l'agrandissement du QG suivent, comme les
+  boutons et les messages. Quand on ne peut rien planter, la raison n'est dite qu'une fois. Images : `outils/images.gd`.
+- Rythme (joueur robot) : premier drone à 52 min, un véhicule toutes les 5 à 20 min, le dirigeable vers 2 h 13 (1 h 38 avant).
+
 ## Version 1.1
 - **De la musique pendant la partie** : trois morceaux doux, en cinq couches qui entrent une à une quand la planète reverdit, avec
   des silences entre les morceaux. Un air pour le soir et l'accueil, un autre pour la salle d'arcade.
