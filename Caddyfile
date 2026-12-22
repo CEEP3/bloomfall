@@ -6,7 +6,7 @@
 :8080 {
 	root * /srv
 	encode zstd gzip
-	@frais path / *.html *.js
+	@frais path / *.html *.js /version.json
 	header @frais Cache-Control "no-cache"
 	@wasm path *.wasm
 	header @wasm Content-Type "application/wasm"

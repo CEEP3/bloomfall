@@ -30,3 +30,7 @@ que l'hôte corrige en continu. Essai automatique avec trois copies du jeu : `te
 
 Essais sans écran : `tests/robot.gd` (une partie complète), `tests/commandes.gd` (les commandes), `tests/arcade.gd` (les quatre jeux),
 `tests/jardin.gd` (la carte postale du jardin : `-- /cap/x.png` pour en enregistrer l'image).
+
+## Publier une version
+Changer `config/version` dans `project.godot` à chaque mise à jour visible : le jeu compare ce numéro à `version.json` (fait par le
+Dockerfile) et prévient les joueurs. La musique se refait avec `outils/musique/faire.sh`.

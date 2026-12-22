@@ -9,7 +9,7 @@ const CREME := Color(1.0, 0.955, 0.86)
 const MIEL := Color(1.0, 0.76, 0.38)
 const NUIT := Color(0.13, 0.10, 0.13)
 ## Bus audio : nom affiché, ce qu'on y entend.
-const PISTES := [["Master", "Volume général", ""], ["Musique", "Musique", "pendant les cinématiques"], ["Voix", "Voix", "le Semeur, les anciens, les colons"],
+const PISTES := [["Master", "Volume général", ""], ["Musique", "Musique", ""], ["Voix", "Voix", "le Semeur, les anciens, les colons"],
 	["Effets", "Actions", "planter, acheter, casser, découvrir"], ["Eau", "Eau", "le jet de l'arrosoir"], ["Ambiance", "Vent", "le souffle de la planète"], ["Arcade", "Salle d'arcade", "les quatre jeux"]]
 ## Actions : nom affiché, touche d'origine (sa place sur le clavier), son nom sur un clavier français.
 const ACTIONS := {"avancer": ["Avancer", KEY_W, "Z"], "reculer": ["Reculer", KEY_S, "S"], "gauche": ["Aller à gauche", KEY_A, "Q"], "droite": ["Aller à droite", KEY_D, "D"],

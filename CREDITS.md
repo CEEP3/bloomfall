@@ -24,3 +24,6 @@ Moteur : [Godot Engine](https://godotengine.org) (licence MIT).
 Les phrases sont dites par une voix de synthèse, fabriquées à l'avance par `outils/voix/enregistrer.py` :
 - **Kokoro-82M**, de hexgrad, licence Apache 2.0 ;
 - timbre français tiré du **corpus SIWIS** (Université d'Édimbourg, Idiap), licence CC BY 4.0, mélangé à d'autres timbres de Kokoro.
+
+## Musique
+Composée et fabriquée pour le jeu par `outils/musique/composer.py`.

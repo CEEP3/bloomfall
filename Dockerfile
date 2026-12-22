@@ -3,7 +3,8 @@
 FROM ceep3/godot:4.8 AS fabrique
 WORKDIR /projet
 COPY . .
-RUN mkdir -p build/web build/windows && godot --headless --import >/dev/null 2>&1; \
+RUN mkdir -p build/web build/windows && \
+    sed -n 's/^config\/version="\(.*\)"/{"version":"\1"}/p' project.godot > build/web/version.json && grep -q version build/web/version.json && godot --headless --import >/dev/null 2>&1; \
     godot --headless --export-release "Web" build/web/index.html && \
     godot --headless --export-release "Windows Desktop" build/web/Bloomfall.exe
 

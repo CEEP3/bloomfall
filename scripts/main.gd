@@ -49,6 +49,11 @@ var interieur := Interieur.new()     # la pièce du QG
 var anciens := Anciens.new()           # les vestiges, le grand jardin, l'Arbre-Monde
 var voix := Voix.new()
 var reglages := Reglages.new()
+var musique := Musique.new()
+var carnet_ui: Control               # à gauche quand la tablette est ouverte
+var lbl_carnet: RichTextLabel
+var _etapes_faites := {}             # celles déjà franchies : on félicite une seule fois
+var _temps_carnet := 0.0
 var recit := Recit.new()             # la caméra et les sous-titres des scènes
 var scenes := Scenes.new()
 var semeur := Semeur.new()
@@ -233,6 +238,7 @@ func _ready() -> void:
 	faune.preparer(eco, planete)
 	_faire_echantillons()
 	add_child(voix)
+	add_child(musique)
 	add_child(recit)
 	recit.voix = voix
 	scenes.jeu = self
@@ -287,6 +293,10 @@ func _ready() -> void:
 	derniere_image = Time.get_ticks_msec()
 	if demo:
 		return
+	var version := Version.new()
+	add_child(version)
+	version.nouvelle.connect(accueil.annoncer_version)
+	version.demander()
 	match depart:
 		"neuve": scenes.ouverture()
 		"equipe":
@@ -1122,11 +1132,15 @@ func _capturer() -> void:
 				inclinaison = 78.0
 		elif args[3].begins_with("accueil"):
 			montrer_accueil()
+			if args[3] == "accueil3":
+				accueil.annoncer_version("1.2")
 			if args[3] == "accueil2":
 				accueil._ouvrir("ensemble")
 			for n in 30:
 				accueil.animer(0.1)
 				recit.animer(0.1)
+		elif args[3] == "carnet":
+			e_carnet()
 		elif args[3].begins_with("reglages"):    # reglagesSon, reglagesImage, reglagesPause…
 			inclinaison = 62.0
 			reglages.ouvrir(args[3].substr(8))
@@ -1781,11 +1795,80 @@ func _interface() -> void:
 	var note := _texte(a[1], 13, Color(1, 1, 1, 0.6))
 	note.text = "Améliorations, état de la planète et réglages : au QG."
 	a[1].add_theme_constant_override("separation", 7)
+	_faire_carnet()
 	_faire_garage()
 	_faire_village()
 	_faire_arche()
 	_faire_jardin()
 	_faire_qg()
+
+## Quelle musique convient à ce moment ? Les scènes et le pont ont la leur.
+func _air_voulu() -> String:
+	if accueil.visible:
+		return "soir"
+	if recit.actif or pont.ouverte or (demo and not OS.has_feature("movie")):
+		return ""
+	return "arcade" if salle.ouverte else ("soir" if Nature.nuit > 0.5 else "jour")
+
+func _faire_carnet() -> void:
+	carnet_ui = CenterContainer.new()
+	carnet_ui.set_anchors_preset(Control.PRESET_LEFT_WIDE)
+	carnet_ui.offset_left = 24
+	carnet_ui.offset_right = 24 + 400
+	carnet_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	carnet_ui.visible = false
+	ui.add_child(carnet_ui)
+	var page := PanelContainer.new()
+	page.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fond := _style(Color(0.99, 0.95, 0.86, 0.97), 20)
+	fond.set_content_margin_all(20)
+	fond.border_width_left = 10
+	fond.border_color = Color(0.93, 0.58, 0.30)
+	page.add_theme_stylebox_override("panel", fond)
+	carnet_ui.add_child(page)
+	lbl_carnet = RichTextLabel.new()
+	lbl_carnet.bbcode_enabled = true
+	lbl_carnet.fit_content = true
+	lbl_carnet.scroll_active = false
+	lbl_carnet.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl_carnet.custom_minimum_size.x = 340
+	lbl_carnet.add_theme_font_size_override("normal_font_size", 17)
+	lbl_carnet.add_theme_color_override("default_color", Color(0.24, 0.18, 0.20))
+	page.add_child(lbl_carnet)
+
+func _afficher_carnet() -> void:
+	var t := "[font_size=23][color=#b5562a]Le carnet de Pousse[/color][/font_size]\n"
+	var reste := Carnet.a_faire(eco, _nombre)
+	if reste.is_empty():
+		t += "\nTout est fait ici. Profite de ta planète." if eco.histoire.fini else "\nContinue de reverdir : il reste des choses à découvrir."
+	for k in reste.size():
+		if k == 1:
+			t += "\n\n[color=#8a6a5c]Aussi possible[/color]"
+		t += "\n%s[font_size=%d]%s[/font_size]\n[color=#6b5650]%s%s[/color]" % ["\n" if k == 0 else "", 21 if k == 0 else 17, reste[k].nom, reste[k].aide if k == 0 else "", ("\n" if k == 0 else "") + reste[k].etat if reste[k].etat != "" else ""]
+	var nouveau := Recit.lier(t)
+	if lbl_carnet.text != nouveau:
+		lbl_carnet.text = nouveau
+
+## Une étape vient d'être franchie : un petit mot, et l'idée suivante. Jamais par-dessus un autre message.
+func _suivre_carnet(dt: float) -> void:
+	_temps_carnet += dt
+	if _temps_carnet < 1.5 or demo or recit.actif or accueil.visible or pont.ouverte:
+		return
+	_temps_carnet = 0.0
+	var debut := _etapes_faites.is_empty()
+	var gagnee := {}
+	for x in Carnet.etapes(eco, _nombre):
+		if x.fait and not _etapes_faites.has(x.id):
+			if not debut and not get_tree().get_nodes_in_group("message").is_empty():
+				return                       # on le dira quand l'écran sera libre
+			_etapes_faites[x.id] = true
+			gagnee = x
+	_etapes_faites.debut = true
+	if debut or gagnee.is_empty() or _dedans() or gagnee.id in ["gardien", "jardin", "tout"]:
+		return
+	var suite := Carnet.a_faire(eco, _nombre)
+	sons.jouer("decouverte", -14.0)
+	_message("Dans le carnet : « %s », c'est fait !%s" % [gagnee.nom, "\nEt maintenant : %s. (Tab)" % suite[0].nom.to_lower() if not suite.is_empty() else ""], 7.0)
 
 ## Sur le pont : le code de l'équipage et ceux qui sont là.
 func _faire_pont() -> void:
@@ -2700,6 +2783,12 @@ func _nom_carte() -> String:
 				_message.call_deferred("Ton navigateur n'utilise pas ta carte graphique, le jeu va ramer. Active « l'accélération matérielle » dans ses réglages, ou prends la version Windows.", 20.0)
 	return nom
 
+func e_carnet() -> void:
+	eco.plantes.clear()
+	eco.niveaux.drone = 0
+	eco.seve = 212.0
+	_basculer_tablette()
+
 func _surveiller_images(ecoule: float) -> void:
 	if ecoule > 0.5:                     # onglet caché ou chargement : ne compte pas
 		return
@@ -2880,7 +2969,9 @@ func _rafraichir_ui() -> void:
 	lbl_distance.text = lbl_distance.text.replace("R : rentrer", Reglages.nom_de("rentrer") + " : rentrer")
 	btn_registre.visible = not eco.villages.is_empty()
 	atelier.visible = not eco.drones.is_empty() or eco.rendus.drone > 0
+	carnet_ui.visible = tablette.visible
 	if tablette.visible:
+		_afficher_carnet()
 		boutons["balise"].visible = eco.glace_proche(ici)
 		var ou := _ou_planter()
 		btn_foret.visible = eco.plante_connue(0)
@@ -3215,6 +3306,9 @@ func _process(dt: float) -> void:
 	var coule := arrose and eco.arroser(zone, dt)
 	sons.sourdine = voix.parle()
 	sons.arcade = salle.ouverte
+	musique.sourdine = sons.sourdine
+	musique.animer(_air_voulu(), eco.planete_vivante(), minf(get_process_delta_time(), 1.0))
+	_suivre_carnet(dt)
 	sons.ambiance(1.0 if coule else 0.0, clampf(eco.planete_vivante() * 3.0, 0.0, 1.0), dt)
 	force_jet = move_toward(force_jet, 1.0 if coule or (demo and not recit.actif) else 0.0, dt * (5.0 if not recit.actif else 60.0))
 	planete.reactif = coule
