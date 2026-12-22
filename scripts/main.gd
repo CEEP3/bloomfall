@@ -1554,7 +1554,7 @@ func _rencontres() -> void:
 	if _pres_du_garage() and not eco.garage:
 		_decouvrir("garage", "Une dalle toute prête… Le Semeur voulait un garage ici. De quoi construire des véhicules, un par un !")
 	if ou_village >= 0 and eco.villages[ou_village].metier < 0:
-		_decouvrir("village", "Les colons attendent… Va leur parler (E) et confie-leur un métier !")
+		_decouvrir("village", "Les colons attendent… Va leur parler (T) et confie-leur un métier !")
 	if not eco.drones.is_empty() and eco.demonteur(ici) != null and eco.planete_vivante() > 0.4:
 		_decouvrir("recyclage", "Les colons : « Tes vieux drones, on saurait en faire des lampes et des panneaux ! » À la table des villages, tu peux leur en confier.")
 	if rocher >= 0:
@@ -1723,7 +1723,7 @@ func _interface() -> void:
 	coin.offset_right = -14
 	coin.offset_bottom = -14
 	ui.add_child(coin)
-	btn_rocher = _bouton(coin, "Casser le rocher (E)", _casser_rocher)
+	btn_rocher = _bouton(coin, "Casser le rocher (C)", _casser_rocher)
 	var haut := CenterContainer.new()
 	haut.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE, Control.PRESET_MODE_MINSIZE, 14)
 	haut.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2645,7 +2645,7 @@ func _afficher_garage() -> void:
 	for i in 3:
 		jauges_fiche[i].value = 0.0 if secret else [v.vitesse / 2.5, sqrt(v.eau / 14.0), v.zone / 2.4][i]
 	btn_conduire.visible = not secret
-	btn_conduire.text = "Construire  ·  %s de sève" % _nombre(v.cout) if k == eco.achetes else ("Repartir avec" if k == eco.vehicule else "Prendre le volant")
+	btn_conduire.text = Reglages.lettres("Construire  ·  %s de sève (F)" % _nombre(v.cout) if k == eco.achetes else ("Repartir avec (F)" if k == eco.vehicule else "Prendre le volant (F)"))
 	btn_conduire.disabled = k == eco.achetes and eco.seve < v.cout
 	btn_pied.visible = k == eco.vehicule
 
@@ -2908,7 +2908,7 @@ func _rafraichir_ui() -> void:
 	if fleche.visible:
 		var vers := source - ici * source.dot(ici)
 		fleche.rotation = atan2(vers.dot(avant.cross(ici)), vers.dot(avant))
-	btn_qg.visible = libre and _qg_ouvrable() and (ou_village < 0 or _pres_du_qg()) and not _pres_du_garage()
+	btn_qg.visible = libre and _qg_ouvrable() and not _pres_du_garage() and not _pres_de_la_salle() and not _pres_de_l_arche() and not eco.histoire.pres_du_jardin(ici)      # un seul « (E) » à la fois
 	_explorer()
 	btn_arche.visible = libre and _pres_de_l_arche()
 	btn_arche.text = "L'Arche (E)" if eco.arche.construite else "Ouvrir l'Arche : %s de sève (E)" % _nombre(Arche.PRIX)
@@ -2922,8 +2922,8 @@ func _rafraichir_ui() -> void:
 		vestige = -1
 	btn_vestige.visible = libre and vestige >= 0
 	if vestige >= 0:
-		btn_vestige.text = ("Réécouter : %s (E)" if eco.histoire.trouve(vestige) else "Écouter : %s (E)") % Histoire.NOMS[vestige].to_lower().replace("gardien", "Gardien")
-	btn_jardin.visible = libre and eco.histoire.pres_du_jardin(ici) and vestige < 0
+		btn_vestige.text = ("Réécouter : %s (T)" if eco.histoire.trouve(vestige) else "Écouter : %s (T)") % Histoire.NOMS[vestige].to_lower().replace("gardien", "Gardien")
+	btn_jardin.visible = libre and eco.histoire.pres_du_jardin(ici)
 	if jardin.visible:
 		if eco.histoire.pres_du_jardin(ici):
 			_afficher_jardin()
@@ -2932,9 +2932,9 @@ func _rafraichir_ui() -> void:
 	if eco.histoire.phase >= 2:
 		sons.composer()
 	_chercher_village()
-	btn_village.visible = libre and vestige < 0 and not eco.histoire.pres_du_jardin(ici) and ou_village >= 0 and not _pres_du_garage() and rocher < 0
+	btn_village.visible = libre and vestige < 0 and ou_village >= 0
 	if ou_village >= 0:
-		btn_village.text = "Parler à %s (E)" % eco.villages[ou_village].prenom(qui) if qui >= 0 else "Village : %s (E)" % eco.villages[ou_village].nom()
+		btn_village.text = "Parler à %s (T)" % eco.villages[ou_village].prenom(qui) if qui >= 0 else "Village : %s (T)" % eco.villages[ou_village].nom()
 	if village.visible:
 		if ou_village >= 0:
 			_afficher_village()
@@ -2978,7 +2978,7 @@ func _rafraichir_ui() -> void:
 	btn_qg.text = "Entrer au QG (E)"
 	btn_tablette.text = "Tablette (Tab)"
 	btn_jardin.text = "Le grand jardin (E)"
-	btn_rocher.text = "Casser le rocher (E)"
+	btn_rocher.text = "Casser le rocher (C)"
 	for b: Button in btn_tablette.get_parent().get_children():
 		b.text = Reglages.lettres(b.text)
 	lbl_objet.text = Reglages.lettres(lbl_objet.text)
@@ -3071,7 +3071,24 @@ func _unhandled_key_input(e: InputEvent) -> void:
 			KEY_TAB: _basculer_tablette()
 			KEY_R: _teleporter()
 			KEY_V: _changer_vue()
-			KEY_F: _monter_ou_descendre()
+			KEY_F:
+				if not garage.visible:
+					_monter_ou_descendre()
+				elif hangar.ouvert == "":            # au garage : F ouvre la fiche du véhicule, puis prend le volant
+					if hangar.proche.is_valid_int():
+						_ouvrir_fiche(hangar.proche)
+				elif btn_conduire.visible and not btn_conduire.disabled:
+					_choisir_vehicule(int(hangar.ouvert))
+			KEY_C:
+				if rocher >= 0 and not espace and _dedans() == null:
+					_casser_rocher()
+			KEY_T:
+				if espace or _dedans() != null:
+					return
+				if vestige >= 0 and not (village.visible or arche.visible):
+					_ecouter_vestige()
+				elif village.visible or ou_village >= 0:
+					_basculer_village()
 			KEY_E:
 				if registre.visible and not qg.visible:
 					registre.visible = false
@@ -3085,19 +3102,15 @@ func _unhandled_key_input(e: InputEvent) -> void:
 						_fermer_meuble()
 					else:
 						_ouvrir_meuble(interieur.proche)
-				elif jardin.visible or (vestige < 0 and eco.histoire.pres_du_jardin(ici) and not espace):
+				elif jardin.visible or (eco.histoire.pres_du_jardin(ici) and not espace):
 					_basculer_jardin()
-				elif vestige >= 0 and not espace and not (village.visible or arche.visible):
-					_ecouter_vestige()
-				elif rocher >= 0 and not espace:
-					_casser_rocher()
 				elif garage.visible or _pres_du_garage():
 					_basculer_garage()
 				elif _pres_de_la_salle():
 					_basculer_salle()
 				elif arche.visible or _pres_de_l_arche():
 					_basculer_arche()
-				elif village.visible or (ou_village >= 0 and not _pres_du_qg()):
+				elif village.visible:
 					_basculer_village()
 				else:
 					_basculer_qg()

@@ -1,5 +1,10 @@
 # Journal des versions
 
+## Version 1.3
+- **Une touche par sorte d'action** : E entre et utilise, F s'occupe des véhicules (au garage aussi : ouvrir la fiche, prendre le
+  volant), C casse les rochers, T parle aux colons et écoute les vestiges. Avant, presque tout était sur E et le jeu choisissait.
+  Tout se change toujours dans Réglages → Commandes ; une touche déjà choisie par le joueur n'est jamais reprise.
+
 ## Version 1.2
 - **Un rythme plus posé après 45 minutes** : drones et véhicules n'arrivent plus en même temps. Les drones demandent la centrale
   solaire du QG, les robots forestiers l'antenne-relais (l'établi le dit). Qui en possède déjà garde le droit d'en construire.
