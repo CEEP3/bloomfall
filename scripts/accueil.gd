@@ -20,6 +20,7 @@ var _page := "menu"
 var _pastilles: Array[Button] = []
 var _force := 0.0
 var _glisse := 0.0
+var _nouvelle: Button
 
 func preparer(j) -> void:
 	jeu = j
@@ -187,6 +188,25 @@ func montrer(page := "menu") -> void:
 	prenom.text = jeu.equipage.nom
 	_teindre()
 	_ouvrir(page)
+
+## En haut à droite, seulement s'il y a du nouveau.
+func annoncer_version(numero: String) -> void:
+	if _nouvelle:
+		return
+	_nouvelle = Button.new()
+	_nouvelle.text = Recit.lier("Une nouvelle version est disponible (%s)\n%s" % [numero, "Clique pour la charger" if OS.has_feature("web") else "Clique pour la télécharger"])
+	_nouvelle.focus_mode = Control.FOCUS_NONE
+	_nouvelle.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_nouvelle.add_theme_font_size_override("font_size", 18)
+	for c in ["font_color", "font_hover_color", "font_pressed_color"]:
+		_nouvelle.add_theme_color_override(c, NUIT)
+	_nouvelle.add_theme_stylebox_override("normal", _fond(Color(CREME, 0.95)))
+	_nouvelle.add_theme_stylebox_override("hover", _fond(MIEL))
+	_nouvelle.add_theme_stylebox_override("pressed", _fond(Color(0.90, 0.62, 0.28)))
+	_nouvelle.pressed.connect(Version.aller)
+	add_child(_nouvelle)
+	_nouvelle.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 22)
+	_nouvelle.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 
 func _ouvrir(quoi: String) -> void:
 	_page = quoi

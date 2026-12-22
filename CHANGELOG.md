@@ -1,5 +1,12 @@
 # Journal des versions
 
+## Version 1.1
+- **De la musique pendant la partie** : trois morceaux doux, en cinq couches qui entrent une à une quand la planète reverdit, avec
+  des silences entre les morceaux. Un air pour le soir et l'accueil, un autre pour la salle d'arcade.
+- **Le carnet de Pousse**, à côté de la tablette (Tab) : la prochaine étape, où tu en es, et deux autres idées. Un petit mot quand
+  une étape est franchie. Il ne dévoile rien de l'histoire à l'avance.
+- **Alerte de nouvelle version** sur l'accueil, pour l'appli Windows comme pour la page web.
+
 ## Corrections
 - Le tableau de l'établi ne dépasse plus à droite de l'écran.
 
