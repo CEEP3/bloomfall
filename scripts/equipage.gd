@@ -121,7 +121,7 @@ func _perdue() -> void:
 		if _essai < _adresses.size():
 			_connecter()
 		else:
-			refuse.emit("Impossible de joindre le serveur du jeu. Il dort la nuit, de 1 h 30 à 12 h 30.")
+			refuse.emit("Impossible de joindre le serveur du jeu. Il dort une partie de la nuit et le matin, et se réveille vers 12 h 30.")
 	elif hote() and _cle != "":
 		_retente = 2.0                       # le relais garde la place de l'hôte un moment
 		if jeu and _derniere != "coupure":
