@@ -1874,6 +1874,7 @@ func _faire_qg() -> void:
 	legende.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	# L'établi.
 	var e := _ecran_qg("etabli", "L'établi")
+	ecrans.etabli.anchor_left = 0.30         # deux colonnes : il lui faut plus de place
 	var grille := GridContainer.new()
 	grille.columns = 2
 	e.add_child(grille)
@@ -3228,9 +3229,9 @@ func _process(dt: float) -> void:
 		planete.cercle(zone, eco.rayon_arrosoir(), Color(1.0, 0.66, 0.32) if dur else Color(0.55, 0.85, 1.0), 0.85 if coule or demo else 0.35)
 	# Temps réel écoulé : si l'onglet était caché, la planète a continué de vivre.
 	var maintenant := Time.get_ticks_msec()
-	var ecoule := (maintenant - derniere_image) / 1000.0
+	var ecoule := (maintenant - derniere_image) / 1000.0 if not OS.has_feature("movie") else dt      # quand on filme, le temps est celui du film
 	derniere_image = maintenant
-	if not demo:
+	if not demo and not OS.has_feature("movie"):
 		_surveiller_images(ecoule)
 	if accueil.visible or pont.ouverte or (recit.actif and eco.total_seve < 1.0 and not demo):
 		attente += ecoule if accueil.visible else 0.0     # la planète attend, et rattrapera ce temps
