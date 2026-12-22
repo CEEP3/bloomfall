@@ -8,7 +8,7 @@ H264 = ['-c:v','libx264','-preset','veryfast','-pix_fmt','yuv420p','-movflags','
 # nom du fichier : scène, début, durée
 SEQ = {'01 - Accueil et introduction': ('intro',.5,None), '02 - Arroser la cendre': ('arroser',.6,None), '03 - La nature revient': ('pousse',.6,None), '04 - Le campement grandit': ('campement',.7,None),
   '05 - Les véhicules': ('vehicules',.6,None), '06 - Les animaux': ('animaux',.7,None), '07 - Les villages': ('village',.7,None), '08 - Jouer ensemble': ('ensemble',.5,None),
-  '09 - La salle d\'arcade': ('arcade',.5,None), '10 - Par les yeux de Pousse': ('yeux',.6,None), '13 - En pleine partie': ('partie',.7,None), '11 - Le QG et le garage': ('dedans',.5,None), '12 - La planète vue de l\'espace': ('espace',.6,None)}
+  '09 - La salle d\'arcade': ('arcade',.5,None), '10 - Par les yeux de Pousse': ('yeux',.6,None), '13 - En pleine partie': ('partie',.7,None), '14 - La tablette et le carnet': ('tablette',.4,None), '11 - Le QG et le garage': ('dedans',.5,None), '12 - La planète vue de l\'espace': ('espace',.6,None)}
 def sequences():
     os.makedirs(S+'/Séquences', exist_ok=True)
     for n,(s,d,l) in SEQ.items():
@@ -24,9 +24,9 @@ def bande(PLANS, prepare=False):
         if os.path.exists(m+'.ok') and open(m+'.ok').read() == cle and os.path.getmtime(m+'.ok') > os.path.getmtime(src): continue
         v = f'fps=30,scale=1920:1080,setsar=1,fade=in:d=0.25,fade=out:st={t-.25}:d=0.25'
         if titre:
-            open(f'{B}/{k}.txt','w').write(titre)
+            open(f'{B}/{k}.txt','w').write(titre.lstrip('<')); x = 'w*0.32-tw/2' if titre[0] == '<' else '(w-tw)/2'    # « < » : à gauche, pour laisser voir la tablette
             a = f"if(lt(t,0.35),0,if(lt(t,0.85),(t-0.35)/0.5,if(lt(t,{t-.7}),1,max(0,({t-.25}-t)/0.45))))"
-            v = v.replace(',fade=in', f",drawtext=fontfile={TITRE}:textfile={B}/{k}.txt:fontsize=84:fontcolor=0xFFF3DC:borderw=5:bordercolor=0x2A1F30@0.75:shadowcolor=0x2A1F30@0.6:shadowx=0:shadowy=6:x=(w-tw)/2:y=h*0.80:alpha='{a}',fade=in",1)
+            v = v.replace(',fade=in', f",drawtext=fontfile={TITRE}:textfile={B}/{k}.txt:fontsize=84:fontcolor=0xFFF3DC:borderw=5:bordercolor=0x2A1F30@0.75:shadowcolor=0x2A1F30@0.6:shadowx=0:shadowy=6:x={x}:y=h*0.80:alpha='{a}',fade=in",1)
         ff('-ss',str(d),'-i',f'{F}/{s}.avi','-t',str(t),'-vf',v,'-af',f'volume={vol},afade=in:d=0.2,afade=out:st={t-.3}:d=0.3,aresample=48000,apad','-shortest','-crf','14','-c:v','libx264','-preset','ultrafast','-pix_fmt','yuv420p','-c:a','pcm_s16le','-ac','2',m)
         open(m+'.ok','w').write(cle); print(k, s, flush=True)
     if prepare: return

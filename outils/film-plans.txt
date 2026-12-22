@@ -1,5 +1,5 @@
 [('intro',6.9,5.2,None,1.7),('intro',29.9,4.0,None,1.7),('intro',49.3,7.4,None,1.5),('intro',66.0,4.4,None,1.7),
-('arroser',5.2,5.6,'Arrose la cendre',1.2),('pousse',2.0,8.8,'Fais revenir la vie',0.8),('animaux',1.6,4.2,'Retrouve les espèces disparues',0.9),
+('arroser',5.2,5.6,'Arrose la cendre',1.2),('pousse',2.0,8.8,'Fais revenir la vie',0.8),('tablette',4.4,5.0,'<Plante des forêts d’un clic',1.0),('animaux',1.6,4.2,'Retrouve les espèces disparues',0.9),
 ('campement',1.2,9.0,'Bâtis ton campement',1.0),('vehicules',7.9,2.4,'Débloque dix véhicules',0.9),('vehicules',16.4,3.0,None,0.9),('village',2.6,9.4,'Réveille les colons',0.8),
 ('ensemble',0.9,3.6,'Joue seul, ou jusqu’à six',1.0),('ensemble',7.0,5.8,None,1.0),('tir',2.2,1.8,None,1.2),('arcade',8.6,1.8,'Et entre deux arrosages…',1.2),('arcade',14.4,2.0,None,1.2),('arcade',19.4,2.0,None,1.2),
 ('yeux',1.8,3.4,None,1.0),('espace',1.4,6.6,'Une planète entière à réveiller',0.8)]
