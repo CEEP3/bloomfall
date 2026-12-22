@@ -1,5 +1,8 @@
 # Journal des versions
 
+## Corrections
+- Le tableau de l'établi ne dépasse plus à droite de l'écran.
+
 ## Icône
 - **Une icône pour Bloomfall**, la planète et sa pousse : application Windows, onglet du navigateur, écran d'accueil du téléphone,
   écran de chargement, et aperçu quand on partage le lien.
