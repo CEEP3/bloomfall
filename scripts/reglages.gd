@@ -13,7 +13,7 @@ const PISTES := [["Master", "Volume général", ""], ["Musique", "Musique", ""],
 	["Effets", "Actions", "planter, acheter, casser, découvrir"], ["Eau", "Eau", "le jet de l'arrosoir"], ["Ambiance", "Vent", "le souffle de la planète"], ["Arcade", "Salle d'arcade", "les quatre jeux"]]
 ## Actions : nom affiché, touche d'origine (sa place sur le clavier), son nom sur un clavier français.
 const ACTIONS := {"avancer": ["Avancer", KEY_W, "Z"], "reculer": ["Reculer", KEY_S, "S"], "gauche": ["Aller à gauche", KEY_A, "Q"], "droite": ["Aller à droite", KEY_D, "D"],
-	"arroser": ["Arroser (aussi : clic gauche)", KEY_SPACE, "Espace"], "utiliser": ["Utiliser, parler, entrer", KEY_E, "E"], "vehicule": ["Véhicule", KEY_F, "F"], "tablette": ["Tablette", KEY_TAB, "Tab"],
+	"arroser": ["Arroser (aussi : clic gauche)", KEY_SPACE, "Espace"], "utiliser": ["Entrer, utiliser", KEY_E, "E"], "parler": ["Parler, écouter", KEY_T, "T"], "casser": ["Casser un rocher", KEY_C, "C"], "vehicule": ["Véhicule", KEY_F, "F"], "tablette": ["Tablette", KEY_TAB, "Tab"],
 	"rentrer": ["Rentrer au QG (téléporteur)", KEY_R, "R"], "vue": ["Changer de vue", KEY_V, "V"], "saluer": ["Saluer", KEY_G, "G"]}
 const DEFAUTS := {"qualite": -1, "plein_ecran": false, "vsync": true, "images_max": 0, "champ": 48.0, "champ_yeux": 60.0, "ombres": true, "lumiere": 1.0, "images_s": false,
 	"souris": 1.0, "inverser": false, "premiere": false, "soirees": true, "interface": 1.0, "sous_titres": 1.0}
@@ -67,6 +67,17 @@ static func charger() -> void:
 		var x = c.get_value("touches", k, [])
 		if x is Array and x.size() == 2:
 			touches[k] = x
+	_eviter_les_doublons()
+
+## Une action arrivée avec une mise à jour ne prend pas une touche que le joueur a déjà choisie pour autre chose.
+static func _eviter_les_doublons() -> void:
+	for a in ACTIONS:
+		if touches.has(a) or not touches.keys().any(func(b): return touches[b][0] == ACTIONS[a][1]):
+			continue
+		for k in [KEY_C, KEY_T, KEY_X, KEY_B, KEY_H, KEY_N, KEY_J, KEY_K, KEY_L, KEY_U, KEY_I, KEY_O, KEY_P]:
+			if not ACTIONS.keys().any(func(b): return touche_de(b) == k):
+				touches[a] = [k, OS.get_keycode_string(k)]
+				break
 
 static func garder() -> void:
 	var c := ConfigFile.new()

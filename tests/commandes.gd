@@ -18,6 +18,12 @@ func clic(oui: bool) -> void:
 	e.position = Vector2(400, 300)
 	Input.parse_input_event(e)
 
+func tape(k: Key) -> void:
+	touche(k, true)
+	await dors(0.2)
+	touche(k, false)
+	await dors(0.2)
+
 func dors(s: float) -> void: await create_timer(s).timeout
 func dit(ok: bool, t: String) -> void: print("%s %s" % ["OK" if ok else "ÉCHEC", t])
 
@@ -89,6 +95,43 @@ func _essais() -> void:
 	await dors(0.3)
 	dit(j.tablette.visible and not j._jouable(), "Tab : la souris est libre pour la tablette")
 	j.tablette.visible = false
+	# Une touche par sorte d'action : C les rochers, T la parole, F les véhicules, E entrer.
+	j.premiere = false
+	j.ici = Globe.avancer(j.eco.rochers[0], Globe.tangente(j.eco.rochers[0]), 4.0)
+	await dors(0.4)
+	await tape(KEY_E)
+	var rien: bool = j.effort < 0.0
+	j.qg.visible = false
+	await tape(KEY_C)
+	dit(rien and j.effort >= 0.0 and j.btn_rocher.text.ends_with("(C)"), "C casse le rocher, E n'y touche plus")
+	await dors(5.0)
+	j.eco.colonies.append(Globe.avancer(Economie.BASE, Vector3.LEFT, 120.0))
+	j.eco._fonder()
+	j.planete.colonies_posees = 1            # la capsule a fini d'atterrir
+	j.ici = Globe.avancer(j.eco.villages[0].centre, Globe.tangente(j.eco.villages[0].centre), 6.0)
+	await dors(2.5)
+	var texte: String = j.btn_village.text
+	await tape(KEY_T)
+	var parle: bool = j.village.visible
+	await tape(KEY_T)
+	dit(parle and not j.village.visible and texte.ends_with("(T)"), "T : parler au village, puis refermer (« %s »)" % texte)
+	j.eco.garage = true
+	j.eco.achetes = 3
+	j.ici = Economie.lieu_garage()
+	await dors(0.4)
+	await tape(KEY_E)
+	var dedans: bool = j.garage.visible
+	j._ouvrir_fiche("1")
+	await dors(0.3)
+	await tape(KEY_F)
+	var roule: bool = j.eco.vehicule == 1 and not j.garage.visible
+	await dors(1.2)
+	await tape(KEY_F)
+	dit(dedans and roule and j.eco.vehicule < 0, "E entre au garage, F prend le volant, F descend")
+	Reglages.touches = {"avancer": [KEY_T, "T"]}
+	Reglages._eviter_les_doublons()
+	dit(Reglages.touche_de("parler") == KEY_X and Reglages.touche_de("casser") == KEY_C, "une touche déjà choisie par le joueur n'est pas reprise (parler : %s)" % Reglages.nom_de("parler"))
+	Reglages.touches.clear()
 	# Les réglages.
 	touche(KEY_ESCAPE, true)
 	await dors(0.2)
