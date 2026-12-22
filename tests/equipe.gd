@@ -97,6 +97,7 @@ func _jouer() -> void:
 			e._grand_pas(20.0)
 		j._faire("garage", [], func(ok): dit("garage : %s" % ok))
 		j._faire("module", [], func(ok): dit("serre : %s" % ok))
+		j._faire("module", [], func(ok): dit("centrale : %s" % ok))
 		for k in 3:
 			j._faire("acheter", ["drone", j.ici], func(ok): dit("drone : %s" % ok))
 		for k in 4:

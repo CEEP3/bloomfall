@@ -23,6 +23,7 @@ static func etapes(e: Economie, n: Callable) -> Array[Dictionary]:
 	plus.call("vehicule", "Conduire un véhicule", "Entre dans le garage et approche-toi du premier colis.", e.achetes >= 1, seve.call(Economie.VEHICULES[0].cout))
 	plus.call("serre", "Agrandir le QG", "Au QG, devant la maquette : la serre donne 20 % de sève en plus.", e.modules >= 1, seve.call(Economie.MODULES[0].cout))
 	plus.call("arbres", "Planter une forêt", "Sur la tablette, choisis « par forêt entière ».", plantes >= 25, "%d plantes sur 25" % mini(plantes, 25))
+	plus.call("centrale", "Installer la centrale solaire", "Au QG, devant la maquette : les drones ont besoin de courant.", e.modules >= 2 or e.verrou("drone") == "", seve.call(Economie.MODULES[1].cout))
 	plus.call("drone", "Construire un drone", "À l'établi : il arrose la cendre tout seul.", e.niveaux.drone + e.rendus.drone > 0, seve.call(e.cout("drone")))
 	plus.call("especes", "Faire revenir quatre espèces", "Le Semeur réveillera des colons quand la vie sera assez variée.", a.relachees() >= Arche.AVANT_COLONS, "%d sur %d" % [mini(a.relachees(), Arche.AVANT_COLONS), Arche.AVANT_COLONS])
 	plus.call("colons", "Accueillir les premiers colons", "Continue de reverdir : ils attendent un air respirable.", not e.colonies.is_empty(), vert.call(Economie.SEUIL_COLONS))

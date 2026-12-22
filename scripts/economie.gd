@@ -17,13 +17,13 @@ const AMELIORATIONS := {
 	"reservoir": {"nom": "Réservoir plus grand",  "aide": "plus d'eau à emporter",          "base": 15.0,  "facteur": 1.6, "max": 15},
 	"rayon":     {"nom": "Arrosoir plus large",   "aide": "arrose une plus grande zone",    "base": 30.0,  "facteur": 2.0, "max": 8},
 	"vitesse":   {"nom": "Jambes de Pousse",      "aide": "Pousse marche plus vite",        "base": 40.0,  "facteur": 1.9, "max": 8},
-	"rendement": {"nom": "Herbe plus riche",      "aide": "+20 % de sève",                  "base": 50.0,  "facteur": 1.9, "max": 20},
+	"rendement": {"nom": "Herbe plus riche",      "aide": "+20 % de sève",                  "base": 50.0,  "facteur": 2.5, "max": 20},
 	"puits":     {"nom": "Creuser un puits ici",  "aide": "remplit le réservoir, loin de la base", "base": 60.0, "facteur": 1.5, "max": 60},
 	"arroseur":  {"nom": "Poser un arroseur ici", "aide": "arrose tout seul autour de lui", "base": 90.0,  "facteur": 1.3, "max": 80},
 	"balise":    {"nom": "Poser une balise chaude", "aide": "fait fondre la glace autour",   "base": 2500.0, "facteur": 1.3, "max": 60},
 	"portee":    {"nom": "Arroseurs plus forts",  "aide": "tous les arroseurs vont plus loin", "base": 400.0, "facteur": 2.6, "max": 8},
 	"forestier": {"nom": "Robot forestier",       "aide": "plante des forêts tout seul",    "base": 60000.0, "facteur": 2.1, "max": 12},
-	"drone":     {"nom": "Construire un drone",   "aide": "arrose seul la cendre",          "base": 6000.0, "facteur": 1.36, "max": 40},
+	"drone":     {"nom": "Construire un drone",   "aide": "arrose seul la cendre",          "base": 12000.0, "facteur": 1.42, "max": 40},
 	"drone_jet": {"nom": "Drones plus rapides",   "aide": "arrosent plus vite",             "base": 15000.0, "facteur": 2.3, "max": 10},
 	"drone_zone": {"nom": "Drones plus larges",   "aide": "arrosent une plus grande zone",  "base": 20000.0, "facteur": 2.8, "max": 6},
 }
@@ -38,8 +38,8 @@ const VEHICULES := [
 	{"nom": "Triporteur citerne", "cout": 500.0,      "vitesse": 1.25, "eau": 2.0,  "zone": 1.0,  "assise": 0.75, "bec": Vector2(1.5, 1.2),  "aide": "deux fois plus d'eau à bord"},
 	{"nom": "Quad",               "cout": 1800.0,     "vitesse": 1.75, "eau": 1.6,  "zone": 1.1,  "assise": 0.8,  "bec": Vector2(1.5, 1.3),  "aide": "rapide et maniable"},
 	{"nom": "Tracteur arroseur",  "cout": 7000.0,     "vitesse": 1.4,  "eau": 3.0,  "zone": 1.4,  "assise": 1.35, "bec": Vector2(2.0, 1.2),  "aide": "large rampe d'arrosage"},
-	{"nom": "Buggy des dunes",    "cout": 30000.0,    "vitesse": 2.3,  "eau": 2.5,  "zone": 1.3,  "assise": 0.75, "bec": Vector2(1.9, 1.1),  "aide": "le plus rapide sur la cendre"},
-	{"nom": "Camion-citerne",     "cout": 120000.0,   "vitesse": 1.6,  "eau": 8.0,  "zone": 1.7,  "assise": 1.7,  "bec": Vector2(2.9, 1.7),  "aide": "huit fois plus d'eau"},
+	{"nom": "Buggy des dunes",    "cout": 60000.0,    "vitesse": 2.3,  "eau": 2.5,  "zone": 1.3,  "assise": 0.75, "bec": Vector2(1.9, 1.1),  "aide": "le plus rapide sur la cendre"},
+	{"nom": "Camion-citerne",     "cout": 250000.0,   "vitesse": 1.6,  "eau": 8.0,  "zone": 1.7,  "assise": 1.7,  "bec": Vector2(2.9, 1.7),  "aide": "huit fois plus d'eau"},
 	{"nom": "Foreuse",            "cout": 500000.0,   "vitesse": 1.6,  "eau": 5.0,  "zone": 1.6,  "assise": 1.6,  "bec": Vector2(3.4, 1.4),  "aide": "rochers cassés en un éclair, cendre épaisse arrosée comme la normale", "perce": true},
 	{"nom": "Fondeur de glace",   "cout": 2000000.0,  "vitesse": 1.7,  "eau": 6.0,  "zone": 1.7,  "assise": 1.7,  "bec": Vector2(2.9, 1.5),  "aide": "fait fondre la glace en roulant", "perce": true, "fond": true},
 	{"nom": "Aéroglisseur",       "cout": 8000000.0,  "vitesse": 2.5,  "eau": 7.0,  "zone": 1.9,  "assise": 1.2,  "bec": Vector2(3.0, 1.2),  "aide": "glisse partout, très vite", "perce": true, "fond": true},
@@ -49,19 +49,19 @@ const VEHICULES := [
 ## Le QG grandit : un module descend du Semeur à chaque niveau.
 const MODULES := [
 	{"nom": "Serre",            "cout": 3000.0,      "aide": "+20 % de sève"},
-	{"nom": "Centrale solaire", "cout": 60000.0,     "aide": "drones et robots 30 % plus rapides"},
-	{"nom": "Antenne-relais",   "cout": 1500000.0,   "aide": "le QG s'ouvre de partout (E)"},
+	{"nom": "Centrale solaire", "cout": 25000.0,     "aide": "drones à l'établi, machines 30 % plus rapides"},
+	{"nom": "Antenne-relais",   "cout": 800000.0,    "aide": "robots forestiers à l'établi, QG ouvert de partout (E)"},
 	{"nom": "Téléporteur",      "cout": 12000000.0,  "aide": "rentrer au QG d'un coup (R)"},
 	{"nom": "Grand dôme",       "cout": 100000000.0, "aide": "+50 % de sève"},
 ]
 
 ## Ce que Pousse plante lui-même, sur une herbe déjà haute. duree : secondes pour devenir adulte.
 const PLANTES := [
-	{"nom": "Massif de fleurs", "cout": 35.0,     "facteur": 1.16, "seve": 0.12,  "duree": 45.0,  "ecart": 2.4},
-	{"nom": "Buisson à baies",  "cout": 300.0,    "facteur": 1.16, "seve": 0.8,   "duree": 90.0,  "ecart": 3.0},
-	{"nom": "Bouleau",          "cout": 2500.0,   "facteur": 1.16, "seve": 5.0,   "duree": 180.0, "ecart": 4.5},
-	{"nom": "Pommier",          "cout": 20000.0,  "facteur": 1.16, "seve": 32.0,  "duree": 260.0, "ecart": 6.0},
-	{"nom": "Grand chêne",      "cout": 160000.0, "facteur": 1.16, "seve": 200.0, "duree": 420.0, "ecart": 9.0},
+	{"nom": "Massif de fleurs", "cout": 35.0,     "facteur": 1.22, "seve": 0.12,  "duree": 45.0,  "ecart": 2.4},
+	{"nom": "Buisson à baies",  "cout": 300.0,    "facteur": 1.22, "seve": 0.8,   "duree": 90.0,  "ecart": 3.0},
+	{"nom": "Bouleau",          "cout": 2500.0,   "facteur": 1.22, "seve": 5.0,   "duree": 180.0, "ecart": 4.5},
+	{"nom": "Pommier",          "cout": 20000.0,  "facteur": 1.22, "seve": 22.0,  "duree": 260.0, "ecart": 6.0},
+	{"nom": "Grand chêne",      "cout": 160000.0, "facteur": 1.22, "seve": 100.0, "duree": 420.0, "ecart": 9.0},
 ]
 const FORET := 8                         # plantes posées d'un coup par « planter une forêt »
 const FORET_COMPTE := 3                  # combien font monter le prix (une forêt revient moins cher que 8 plantes)
@@ -549,8 +549,18 @@ func _pre_libre(d: Vector3) -> bool:
 			return false
 	return true
 
+## Ce que le QG doit avoir avant que l'établi sache construire ces machines : elles arrivent chacune à leur tour.
+const BESOIN := {"drone": 2, "drone_jet": 2, "drone_zone": 2, "forestier": 3}
+
+## Le module qui manque encore pour construire `id`, "" sinon. Qui possède déjà la machine garde le droit d'en refaire.
+func verrou(id: String) -> String:
+	if not BESOIN.has(id) or modules >= BESOIN[id]:
+		return ""
+	var machine := "forestier" if id == "forestier" else "drone"
+	return "" if niveaux[machine] + rendus[machine] > 0 else MODULES[BESOIN[id] - 1].nom
+
 func peut_acheter(id: String) -> bool:
-	return niveaux[id] < AMELIORATIONS[id].max and seve >= cout(id)
+	return verrou(id) == "" and niveaux[id] < AMELIORATIONS[id].max and seve >= cout(id)
 
 ## `ici` : où se trouve Pousse (les puits et les arroseurs se posent à ses pieds).
 func acheter(id: String, ici := BASE) -> bool:

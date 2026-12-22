@@ -22,11 +22,17 @@ func _init() -> void:
 	var achats := 0
 	var cassees := 0
 	var arrivee := -1.0
+	var vus: Array[float] = []               # quand chaque véhicule a été acheté
+	var premier_drone := -1.0
 	while t < DUREE:
 		var but := _spirale(ecart, angle)
 		if eco.reserve <= 0.01 and not retour:
 			retour = true
 			qg = t - visite > 240.0 and (A_L_ETABLI.any(func(id): return eco.peut_acheter(id)) or eco.arche.etats.any(func(s): return s.etat == Arche.PRETE) or (eco.achetes < 10 and eco.seve >= Economie.VEHICULES[eco.achetes].cout))
+		# Comme un vrai joueur, il rentre dès que quelque chose d'important est à sa portée.
+		if not retour and t - visite > 300.0 and ((eco.achetes < 10 and eco.seve >= Economie.VEHICULES[eco.achetes].cout) or ["drone", "rendement", "forestier"].any(func(id): return eco.peut_acheter(id))):
+			retour = true
+			qg = true
 		if retour:
 			but = Economie.BASE if qg else eco.eau_proche(ici)
 			eco.remplir(ici, pas)
@@ -50,11 +56,14 @@ func _init() -> void:
 				while eco.ameliorer_qg():
 					print("%d min : QG, %s" % [int(t / 60.0), Economie.MODULES[eco.modules - 1].nom])
 				while eco.acheter_vehicule():
+					vus.append(t)
 					print("%d min : %s" % [int(t / 60.0), Economie.VEHICULES[eco.achetes - 1].nom])
 				for tour in 30:
 					for id in A_L_ETABLI:
 						if eco.acheter(id):
 							achats += 1
+							if id == "drone" and premier_drone < 0.0:
+								premier_drone = t
 			if eco.reserve >= eco.capacite() * 0.99 and not qg:
 				retour = false
 		var reste := Globe.distance(ici, but)
@@ -99,6 +108,13 @@ func _init() -> void:
 			print("%3d min : planète %.2f %%, %d cases vertes, %.1f sève/s, %d achats, %d plantes, %d drones (%d en attente) %s" % [int(t / 60.0),
 				eco.planete_vivante() * 100.0, eco.cases_vertes(), eco.production(), achats, eco.plantes.size(), eco.drones.size(), eco.drones_en_attente(), eco.niveaux])
 			releve += 600.0
+	var minutes := vus.map(func(x): return int(x / 60.0))
+	print("Rythme : ", "OK" if premier_drone > 0.0 and premier_drone not in vus and vus.size() >= 8 and (vus.size() < 10 or vus[9] > 7200.0) else "ÉCHEC", " premier drone à %d min, véhicules à %s" % [int(premier_drone / 60.0), minutes])
+	var neuve := Economie.new()
+	neuve.seve = 1e9
+	var ferme := not neuve.acheter("drone") and not neuve.acheter("forestier")
+	neuve.niveaux.drone = 1                  # une partie d'avant : elle garde le droit d'en construire
+	print("Verrous : ", "OK" if ferme and neuve.acheter("drone") and not neuve.acheter("forestier") else "ÉCHEC")
 	for v in eco.villages:
 		print("OK village %s : %d habitants, %d champs, nourriture %.0f" % [v.nom(), v.habitants, v.champs.size(), eco.nourriture])
 	for v in eco.villages:                  # on laisse vivre les villages 40 minutes de plus

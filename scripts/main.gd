@@ -651,6 +651,7 @@ func _preparer_demo() -> void:
 		var d := Globe.avancer(ici, Vector3(cos(k * 2.1), 0, sin(k * 2.1)), 35.0 + 14.0 * k)
 		eco.seve = 1e9
 		eco.acheter("puits" if k % 3 == 2 else "arroseur", d)
+	eco.modules = maxi(eco.modules, 2)
 	for k in 7:
 		eco.seve = 1e12
 		eco.niveaux.drone_zone = 2
@@ -712,6 +713,7 @@ func _capturer() -> void:
 			for k in 7:
 				eco.seve = 1e12
 				eco.planter_foret([4, 2, 3, 1, 2, 3, 0][k], Globe.avancer(ici, Vector3(cos(k * 0.9), 0, sin(k * 0.9)), 17.0))
+			eco.modules = 3
 			for k in 3:
 				eco.acheter("forestier")
 				eco.forestiers[k].ici = Globe.avancer(ici, Vector3(cos(k * 2.0), 0, sin(k * 2.0)), 5.0)
@@ -3003,6 +3005,9 @@ func _rafraichir_ui() -> void:
 		var a: Dictionary = Economie.AMELIORATIONS[id]
 		var fini: bool = eco.niveaux[id] >= a.max
 		boutons[id].text = "%s  (%d)  ·  %s\n%s" % [a.nom, eco.niveaux[id], "au maximum" if fini else _nombre(eco.cout(id)) + " de sève", eco.effet(id) if eco.effet(id) != "" else a.aide]
+		var verrou := eco.verrou(id)
+		if verrou != "":
+			boutons[id].text = "%s\nil faut d'abord : %s, au QG" % [a.nom, verrou]
 		boutons[id].disabled = not eco.peut_acheter(id)
 
 # --- Jeu -----------------------------------------------------------------------------------------
