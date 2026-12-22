@@ -163,6 +163,7 @@ var heure := 60.0
 var carte := ""                       # la carte graphique utilisée
 var btn_rendre := {}                     # confier un robot aux colons
 var lbl_drones: Label
+var img_carte: TextureRect                # la carte postale du jardin, écran « Planète vivante »
 
 var ui := CanvasLayer.new()
 var lbl_seves: Array[Label] = []      # la sève, affichée sur la tablette et au QG
@@ -1037,6 +1038,9 @@ func _capturer() -> void:
 			interieur.ou = Vector3(1.6, 0, 2.6)
 			if args[3].length() > 3:
 				interieur.ou = interieur.devant(args[3].substr(3))
+				if args[3].ends_with("planete"):      # un peu de vert, pour que la carte postale montre quelque chose
+					for c in Globe.autour(Economie.BASE, 140.0):
+						eco.vie[c] = 1.0
 				_ouvrir_meuble(args[3].substr(3))
 				_rafraichir_ui()
 			for k in 40:
@@ -1856,6 +1860,18 @@ func _faire_qg() -> void:
 	lbl_drones = _texte(p, 15, Color(1.0, 0.8, 0.45))
 	for l in [lbl_progres, lbl_peuple, lbl_drones]:
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	# La carte postale : ce que verront les amis (lot 2, jardins des amis). Faite à l'ouverture de l'écran.
+	var cadre := HBoxContainer.new()
+	cadre.add_theme_constant_override("separation", 14)
+	p.add_child(cadre)
+	img_carte = TextureRect.new()
+	img_carte.custom_minimum_size = Vector2(128, 128)
+	img_carte.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	img_carte.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	cadre.add_child(img_carte)
+	var legende := _texte(cadre, 14, Color(1, 1, 1, 0.65))
+	legende.text = "Ta carte postale, vue d'en haut :\nc'est ce que tes amis verront\nde ton jardin."
+	legende.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	# L'établi.
 	var e := _ecran_qg("etabli", "L'établi")
 	ecrans.etabli.anchor_left = 0.30         # deux colonnes : il lui faut plus de place
@@ -1916,6 +1932,8 @@ func _ouvrir_meuble(id: String) -> void:
 	interieur.ouvert = id
 	interieur.vers_meuble = ""
 	ecrans[id].visible = true
+	if id == "planete":
+		img_carte.texture = ImageTexture.create_from_image(Jardin.image(Jardin.carte(eco, ""), 128))
 	sons.jouer("achat", -8.0)
 	temps_ui = 1.0
 

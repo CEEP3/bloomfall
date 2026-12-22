@@ -3,6 +3,11 @@
 ## Corrections
 - Le tableau de l'établi ne dépasse plus à droite de l'écran.
 
+## Jardins des amis (lot 2, début)
+- **La carte postale du jardin** : au QG, l'écran « Planète vivante » montre la planète vue d'en haut, telle que les amis
+  la verront. Toute la planète tient en quelques centaines de caractères (`scripts/jardin.gd`) ; une carte reçue d'un autre
+  joueur est toujours vérifiée avant d'être affichée. L'envoi aux amis viendra ensuite (compte joueur du studio).
+
 ## Icône
 - **Une icône pour Bloomfall**, la planète et sa pousse : application Windows, onglet du navigateur, écran d'accueil du téléphone,
   écran de chargement, et aperçu quand on partage le lien.

@@ -1,0 +1,51 @@
+## Carte postale du jardin : fabrication, taille, relecture, refus des cartes abîmées, image.
+## docker run --rm -v "$PWD":/projet -w /projet ceep3/godot:4.8 godot --headless -s tests/jardin.gd -- /cap/jardin.png
+extends SceneTree
+
+var _echecs := 0
+
+func _init() -> void:
+	var eco := Economie.new()
+	for c in Globe.autour(Economie.BASE, 120.0):
+		eco.vie[c] = 1.0
+	for c in Globe.autour(Economie.BASE.rotated(Vector3.RIGHT, 0.9), 50.0):
+		eco.vie[c] = 0.4
+	var t := Time.get_ticks_msec()
+	var carte := Jardin.carte(eco, "  Aube\navec un nom bien trop long pour une carte  ")
+	var duree := Time.get_ticks_msec() - t
+	var texte := JSON.stringify(carte)
+	_dire(texte.length() < 8000, "carte de %d caractères en %d ms, planète %.2f %%" % [texte.length(), duree, carte.vie * 100.0])
+	_dire(carte.jardinier.length() <= Jardin.MAX_TEXTE and not "\n" in carte.jardinier, "nom nettoyé : « %s »" % carte.jardinier)
+	var relue := Jardin.valide(JSON.parse_string(texte))
+	_dire(not relue.is_empty() and is_equal_approx(relue.vie, carte.vie), "relue après JSON")
+	var octets := Jardin.lire_carte(relue)
+	_dire(Jardin.vie_en(octets, Economie.BASE) > 0.95, "la base est verte (%.2f)" % Jardin.vie_en(octets, Economie.BASE))
+	_dire(Jardin.vie_en(octets, -Economie.BASE) < 0.01, "l'autre côté est gris")
+	var tache := Jardin.vie_en(octets, Economie.BASE.rotated(Vector3.RIGHT, 0.9))
+	_dire(tache > 0.3 and tache < 0.5, "la tache à moitié arrosée (%.2f)" % tache)
+	# Cartes abîmées ou trafiquées : toujours refusées, jamais de plantage.
+	var mauvaises := [null, "texte", {}, {"version": 99, "carte": carte.carte}, {"version": 1, "carte": "%%%"},
+		{"version": 1, "carte": Marshalls.raw_to_base64("bonjour".to_utf8_buffer())},
+		{"version": 1, "carte": carte.carte.repeat(10)}, {"version": 1, "carte": 42}]
+	_dire(mauvaises.all(func(m): return Jardin.valide(m).is_empty()), "%d cartes abîmées refusées" % mauvaises.size())
+	var bizarre := carte.duplicate()
+	bizarre.vie = 7.0
+	bizarre.plantes = "beaucoup"
+	bizarre.villages = [{"nom": 3, "rang": 99, "habitants": -5}, "x"]
+	var propre := Jardin.valide(bizarre)
+	_dire(propre.vie == 1.0 and propre.plantes == 0 and propre.villages.size() == 1 and propre.villages[0].rang == 3 and propre.villages[0].habitants == 0, "valeurs folles remises dans les bornes")
+	t = Time.get_ticks_msec()
+	var img := Jardin.image(relue)
+	print("image en %d ms" % (Time.get_ticks_msec() - t))
+	var args := OS.get_cmdline_user_args()
+	if not args.is_empty():
+		img.save_png(args[0])
+		print("image : ", args[0])
+	_dire(img.get_pixel(96, 96).g > img.get_pixel(96, 96).r, "le milieu de l'image est vert")
+	print("RÉSULTAT : ", "OK" if _echecs == 0 else "%d ÉCHEC(S)" % _echecs)
+	quit(_echecs)
+
+func _dire(ok: bool, quoi: String) -> void:
+	print("OK " if ok else "ÉCHEC ", quoi)
+	if not ok:
+		_echecs += 1
