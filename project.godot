@@ -5,6 +5,10 @@ config_version=5
 config/name="Bloomfall"
 config/description="Reverdir une planète morte."
 run/main_scene="res://scenes/main.tscn"
+config/icon="res://icone.png"
+boot_splash/image="res://chargement.png"
+boot_splash/bg_color=Color(0.165, 0.121, 0.19, 1)
+boot_splash/stretch_mode=0
 config/features=PackedStringArray("4.8", "GL Compatibility")
 
 [display]

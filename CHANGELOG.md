@@ -1,5 +1,9 @@
 # Journal des versions
 
+## Icône
+- **Une icône pour Bloomfall**, la planète et sa pousse : application Windows, onglet du navigateur, écran d'accueil du téléphone,
+  écran de chargement, et aperçu quand on partage le lien.
+
 ## Réglages
 - **Un vrai menu de réglages**, sur l'accueil, au QG et en pleine partie (Échap : menu de pause). Son : un interrupteur et un
   volume pour la musique, les voix, les actions, l'eau, le vent et la salle d'arcade. Image : qualité, plein écran, limite
