@@ -171,6 +171,11 @@ var carte := ""                       # la carte graphique utilisée
 var btn_rendre := {}                     # confier un robot aux colons
 var lbl_drones: Label
 var img_carte: TextureRect                # la carte postale du jardin, écran « Planète vivante »
+var compte := Compte.new()               # le compte joueur du studio (lot 2)
+var champ_pseudo := LineEdit.new()
+var champ_mdp := LineEdit.new()
+var btn_envoyer: Button
+var lbl_compte: Label
 
 var ui := CanvasLayer.new()
 var lbl_seves: Array[Label] = []      # la sève, affichée sur la tablette et au QG
@@ -1974,6 +1979,7 @@ func _faire_qg() -> void:
 	var legende := _texte(cadre, 14, Carte.DOUX)
 	legende.text = "Ta carte postale, vue d'en haut :\nc'est ce que tes amis verront\nde ton jardin."
 	legende.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_panneau_compte(p)
 	# L'établi.
 	var e := _ecran_qg("etabli", "L'établi")
 	ecrans.etabli.anchor_left = 0.30         # deux colonnes : il lui faut plus de place
@@ -2018,6 +2024,79 @@ func _faire_qg() -> void:
 	lignes_registre.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lignes_registre.add_theme_constant_override("separation", 12)
 	defile.add_child(lignes_registre)
+
+## Sous la carte postale : le compte joueur du studio et l'envoi de la carte aux amis (lot 2).
+func _panneau_compte(p: VBoxContainer) -> void:
+	add_child(compte)
+	var boite := VBoxContainer.new()
+	boite.add_theme_constant_override("separation", 6)
+	p.add_child(boite)
+	var hors := HBoxContainer.new()                 # pas encore connecté
+	hors.add_theme_constant_override("separation", 6)
+	boite.add_child(hors)
+	for l in [champ_pseudo, champ_mdp]:
+		l.custom_minimum_size = Vector2(118, 34)
+		l.add_theme_font_size_override("font_size", 15)
+		l.add_theme_color_override("font_color", Carte.ENCRE)
+		l.add_theme_color_override("caret_color", Carte.ENCRE)
+		l.add_theme_color_override("font_placeholder_color", Color(Carte.ENCRE, 0.45))
+		var fond := _style(Color(1, 1, 1, 0.75), 8)
+		fond.set_content_margin_all(6)
+		l.add_theme_stylebox_override("normal", fond)
+		l.add_theme_stylebox_override("focus", fond)
+		hors.add_child(l)
+	champ_pseudo.placeholder_text = "Pseudo"
+	champ_pseudo.max_length = 20
+	champ_mdp.placeholder_text = "Mot de passe"
+	champ_mdp.secret = true
+	champ_mdp.text_submitted.connect(func(_t): _compte_entrer(false))
+	_bouton(hors, "Entrer", _compte_entrer.bind(false))
+	_bouton(hors, "Créer", _compte_entrer.bind(true))
+	var dans := HBoxContainer.new()                 # connecté
+	dans.add_theme_constant_override("separation", 6)
+	boite.add_child(dans)
+	btn_envoyer = _bouton(dans, "Envoyer ma carte postale", _envoyer_carte)
+	_bouton(dans, "Se déconnecter", compte.deconnecter)
+	lbl_compte = _texte(boite, 14, Carte.DOUX)
+	lbl_compte.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl_compte.custom_minimum_size.x = 380
+	var maj := func() -> void:
+		hors.visible = not compte.connecte()
+		dans.visible = compte.connecte()
+		lbl_compte.text = ("Compte du studio : %s. Tes amis verront ta carte quand tu l'enverras." % compte.pseudo) if compte.connecte() \
+			else "Un compte du studio (le même que pour Ricochet) pour envoyer ta carte à tes amis."
+	compte.change.connect(maj)
+	compte.fini.connect(_compte_fini)
+	maj.call()
+
+func _compte_entrer(nouveau: bool) -> void:
+	if champ_pseudo.text.strip_edges() == "" or champ_mdp.text == "":
+		lbl_compte.text = "Écris ton pseudo et ton mot de passe."
+		return
+	lbl_compte.text = "Un instant…"
+	if nouveau:
+		compte.creer(champ_pseudo.text, champ_mdp.text)
+	else:
+		compte.connecter(champ_pseudo.text, champ_mdp.text)
+
+func _envoyer_carte() -> void:
+	btn_envoyer.disabled = true
+	lbl_compte.text = "La carte part…"
+	compte.appeler("envoyer_carte", {"carte": Jardin.carte(eco, compte.pseudo)})
+
+func _compte_fini(quoi: String, ok: bool, _d: Variant, message: String) -> void:
+	if quoi == "envoyer_carte":
+		btn_envoyer.disabled = false
+	if not ok:
+		if quoi != "prolonger":
+			lbl_compte.text = message
+		return
+	match quoi:
+		"connexion":
+			champ_mdp.text = ""
+			lbl_compte.text = "Bonjour %s ! Tu peux envoyer ta carte postale." % compte.pseudo
+		"envoyer_carte":
+			lbl_compte.text = "Carte postale envoyée : tes amis la verront."
 
 func _ouvrir_meuble(id: String) -> void:
 	match id:

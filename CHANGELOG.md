@@ -1,5 +1,11 @@
 # Journal des versions
 
+## Version 1.5
+- **Le compte du studio dans Bloomfall** : au QG, écran « Planète vivante », on entre son pseudo et son mot de passe (le même
+  compte que pour Ricochet), ou on en crée un. Le jeu s'en souvient ; le mot de passe n'est jamais gardé.
+- **Envoyer sa carte postale** : un bouton range la carte du jardin sur le serveur. Seuls les joueurs que tu as ajoutés comme
+  amis pourront la regarder (la visite des jardins des amis arrive à la prochaine version).
+
 ## Version 1.4
 - **Un vrai installateur Windows** : `Bloomfall-Installer.exe` propose l'icône sur le bureau, le menu Démarrer et le dossier, puis
   lance le jeu. Il met aussi à jour un jeu déjà installé, et se désinstalle depuis Windows. Les parties sont toujours conservées.
