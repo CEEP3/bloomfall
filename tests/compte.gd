@@ -32,6 +32,29 @@ func _initialize() -> void:
 	r = await c.fini
 	var relue := Jardin.valide(r[2])
 	_dire(r[1] and not relue.is_empty() and Jardin.vie_en(Jardin.lire_carte(relue), Economie.BASE) > 0.95, "carte relue et vérifiée par le jeu")
+	# Deux amis : la carte n'apparaît qu'une fois que son jardinier nous a ajouté.
+	var autre := nom + "b"
+	c.deconnecter()
+	c.creer(autre, "motdepasse")
+	await c.fini
+	c.appeler("ajouter_ami", {"p": nom})
+	r = await c.fini
+	_dire(r[1] and r[2] == nom, "ami ajouté (%s)" % r[3])
+	c.appeler("amis")
+	r = await c.fini
+	_dire(r[1] and r[2].size() == 1 and r[2][0].a_carte == false, "pas encore ajouté en retour : carte cachée")
+	c.connecter(nom, "motdepasse")
+	await c.fini
+	c.appeler("ajouter_ami", {"p": autre})
+	await c.fini
+	c.connecter(autre, "motdepasse")
+	await c.fini
+	c.appeler("amis")
+	r = await c.fini
+	_dire(r[1] and r[2][0].a_carte == true and r[2][0].vie > 0.0, "ajouté en retour : part de vie visible")
+	c.appeler("jardin", {"p": nom})
+	r = await c.fini
+	_dire(r[1] and not Jardin.valide(r[2]).is_empty(), "carte de l'ami relue")
 	c.appeler("jardin", {"p": "Personne_Inconnu"})
 	r = await c.fini
 	_dire(not r[1] and "Aucun joueur" in r[3], "joueur inconnu : « %s »" % r[3])

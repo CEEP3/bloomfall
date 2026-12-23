@@ -176,6 +176,10 @@ var champ_pseudo := LineEdit.new()
 var champ_mdp := LineEdit.new()
 var btn_envoyer: Button
 var lbl_compte: Label
+var legende: Label
+var champ_ami := LineEdit.new()
+var liste_amis := VBoxContainer.new()
+const LEGENDE := "Ta carte postale, vue d'en haut :\nc'est ce que tes amis verront\nde ton jardin."
 
 var ui := CanvasLayer.new()
 var lbl_seves: Array[Label] = []      # la sève, affichée sur la tablette et au QG
@@ -1976,8 +1980,8 @@ func _faire_qg() -> void:
 	img_carte.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	img_carte.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	cadre.add_child(img_carte)
-	var legende := _texte(cadre, 14, Carte.DOUX)
-	legende.text = "Ta carte postale, vue d'en haut :\nc'est ce que tes amis verront\nde ton jardin."
+	legende = _texte(cadre, 14, Carte.DOUX)
+	legende.text = LEGENDE
 	legende.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_panneau_compte(p)
 	# L'établi.
@@ -2034,17 +2038,8 @@ func _panneau_compte(p: VBoxContainer) -> void:
 	var hors := HBoxContainer.new()                 # pas encore connecté
 	hors.add_theme_constant_override("separation", 6)
 	boite.add_child(hors)
-	for l in [champ_pseudo, champ_mdp]:
-		l.custom_minimum_size = Vector2(118, 34)
-		l.add_theme_font_size_override("font_size", 15)
-		l.add_theme_color_override("font_color", Carte.ENCRE)
-		l.add_theme_color_override("caret_color", Carte.ENCRE)
-		l.add_theme_color_override("font_placeholder_color", Color(Carte.ENCRE, 0.45))
-		var fond := _style(Color(1, 1, 1, 0.75), 8)
-		fond.set_content_margin_all(6)
-		l.add_theme_stylebox_override("normal", fond)
-		l.add_theme_stylebox_override("focus", fond)
-		hors.add_child(l)
+	_champ_papier(hors, champ_pseudo, 118)
+	_champ_papier(hors, champ_mdp, 118)
 	champ_pseudo.placeholder_text = "Pseudo"
 	champ_pseudo.max_length = 20
 	champ_mdp.placeholder_text = "Mot de passe"
@@ -2057,17 +2052,46 @@ func _panneau_compte(p: VBoxContainer) -> void:
 	boite.add_child(dans)
 	btn_envoyer = _bouton(dans, "Envoyer ma carte postale", _envoyer_carte)
 	_bouton(dans, "Se déconnecter", compte.deconnecter)
+	var ajout := HBoxContainer.new()                # les amis (communs à tous les jeux du studio)
+	ajout.add_theme_constant_override("separation", 6)
+	boite.add_child(ajout)
+	_champ_papier(ajout, champ_ami, 180)
+	champ_ami.placeholder_text = "Pseudo d'un ami"
+	champ_ami.max_length = 20
+	champ_ami.text_submitted.connect(func(_t): _ajouter_ami())
+	_bouton(ajout, "Ajouter", _ajouter_ami)
+	var defile := ScrollContainer.new()
+	defile.custom_minimum_size = Vector2(380, 96)
+	defile.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	boite.add_child(defile)
+	liste_amis.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	defile.add_child(liste_amis)
 	lbl_compte = _texte(boite, 14, Carte.DOUX)
 	lbl_compte.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lbl_compte.custom_minimum_size.x = 380
 	var maj := func() -> void:
 		hors.visible = not compte.connecte()
 		dans.visible = compte.connecte()
+		ajout.visible = compte.connecte()
+		defile.visible = compte.connecte()
 		lbl_compte.text = ("Compte du studio : %s. Tes amis verront ta carte quand tu l'enverras." % compte.pseudo) if compte.connecte() \
 			else "Un compte du studio (le même que pour Ricochet) pour envoyer ta carte à tes amis."
 	compte.change.connect(maj)
 	compte.fini.connect(_compte_fini)
 	maj.call()
+
+## Un champ de texte sur le papier crème des écrans du QG.
+func _champ_papier(parent: Node, l: LineEdit, large: int) -> void:
+	l.custom_minimum_size = Vector2(large, 34)
+	l.add_theme_font_size_override("font_size", 15)
+	l.add_theme_color_override("font_color", Carte.ENCRE)
+	l.add_theme_color_override("caret_color", Carte.ENCRE)
+	l.add_theme_color_override("font_placeholder_color", Color(Carte.ENCRE, 0.45))
+	var fond := _style(Color(1, 1, 1, 0.75), 8)
+	fond.set_content_margin_all(6)
+	l.add_theme_stylebox_override("normal", fond)
+	l.add_theme_stylebox_override("focus", fond)
+	parent.add_child(l)
 
 func _compte_entrer(nouveau: bool) -> void:
 	if champ_pseudo.text.strip_edges() == "" or champ_mdp.text == "":
@@ -2084,7 +2108,7 @@ func _envoyer_carte() -> void:
 	lbl_compte.text = "La carte part…"
 	compte.appeler("envoyer_carte", {"carte": Jardin.carte(eco, compte.pseudo)})
 
-func _compte_fini(quoi: String, ok: bool, _d: Variant, message: String) -> void:
+func _compte_fini(quoi: String, ok: bool, d: Variant, message: String) -> void:
 	if quoi == "envoyer_carte":
 		btn_envoyer.disabled = false
 	if not ok:
@@ -2095,8 +2119,48 @@ func _compte_fini(quoi: String, ok: bool, _d: Variant, message: String) -> void:
 		"connexion":
 			champ_mdp.text = ""
 			lbl_compte.text = "Bonjour %s ! Tu peux envoyer ta carte postale." % compte.pseudo
+			compte.appeler("amis")
 		"envoyer_carte":
 			lbl_compte.text = "Carte postale envoyée : tes amis la verront."
+		"ajouter_ami":
+			champ_ami.text = ""
+			lbl_compte.text = "%s fait partie de tes amis. Tu verras sa carte dès que ce joueur t'ajoutera aussi." % Jardin._texte(d)
+			compte.appeler("amis")
+		"amis":
+			_montrer_amis(d)
+		"jardin":
+			var carte := Jardin.valide(d)
+			if carte.is_empty():
+				lbl_compte.text = "Cette carte postale est abîmée."
+				return
+			img_carte.texture = ImageTexture.create_from_image(Jardin.image(carte, 128))
+			legende.text = "Le jardin de %s :\n%s de planète vivante,\n%d village(s)." % [carte.jardinier,
+				_pourcent(carte.vie), carte.villages.size()]
+
+func _ajouter_ami() -> void:
+	if champ_ami.text.strip_edges() != "":
+		compte.appeler("ajouter_ami", {"p": champ_ami.text.strip_edges()})
+
+## La liste rendue par le serveur : on ne fait confiance à rien (textes coupés, nombres bornés).
+func _montrer_amis(d: Variant) -> void:
+	for n in liste_amis.get_children():
+		n.queue_free()
+	var amis: Array = d if d is Array else []
+	if amis.is_empty():
+		_texte(liste_amis, 14, Carte.DOUX).text = "Pas encore d'amis : ajoute le pseudo d'un joueur du studio."
+	for a in amis.slice(0, 200):
+		if not a is Dictionary:
+			continue
+		var ligne := HBoxContainer.new()
+		liste_amis.add_child(ligne)
+		var nom := Jardin._texte(a.get("pseudo", ""))
+		var t := _texte(ligne, 14, Carte.ENCRE)
+		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if a.get("a_carte") == true:
+			t.text = "%s : %s" % [nom, _pourcent(clampf(Jardin._nombre(a.get("vie")), 0.0, 1.0))]
+			_bouton(ligne, "Voir", compte.appeler.bind("jardin", {"p": nom}))
+		else:
+			t.text = nom + (" : pas encore de carte" if a.get("me_suit") == true else " : ne t'a pas encore ajouté")
 
 func _ouvrir_meuble(id: String) -> void:
 	match id:
@@ -2116,6 +2180,9 @@ func _ouvrir_meuble(id: String) -> void:
 	interieur.vers_meuble = ""
 	ecrans[id].visible = true
 	if id == "planete":
+		legende.text = LEGENDE
+		if compte.connecte():
+			compte.appeler("amis")
 		img_carte.texture = ImageTexture.create_from_image(Jardin.image(Jardin.carte(eco, ""), 128))
 	sons.jouer("achat", -8.0)
 	temps_ui = 1.0
