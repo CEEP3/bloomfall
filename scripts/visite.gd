@@ -144,7 +144,7 @@ func ouvrir(carte: Dictionary, moi := false) -> void:
 		str(snappedf(carte.vie * 100.0, 0.1)).replace(".", ",") + " %", carte.plantes, carte.animaux]
 	var villages := Jardin.lignes_villages(carte)
 	t += "\n\n" + ("Pas encore de village." if villages.is_empty() else "Villages :\n• " + "\n• ".join(villages))
-	if carte.heure > 0:
+	if carte.heure > 0 and not moi:
 		var quand := Time.get_datetime_dict_from_unix_time(carte.heure)
 		t += "\n\nCarte envoyée le %02d/%02d/%d." % [quand.day, quand.month, quand.year]
 	details.text = t

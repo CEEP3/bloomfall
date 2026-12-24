@@ -39,6 +39,8 @@ compte) et `serveur/pb_hooks/bloomfall*.js` (routes `/api/bloomfall/…` : envoy
 retirer_ami ; on ne voit la carte que des joueurs qui nous ont ajouté comme ami). Le déployeur du serveur les copie dans PocketBase
 après fusion. Essais contre un PocketBase **d'essai** (port 8190) : `serveur/outils/essai-jardins.mjs` et `tests/compte.gd`.
 
+Écran des amis de bout en bout, contre un PocketBase d'essai (jamais celui du serveur) : `tests/amis.gd`.
+
 ## Publier une version
 Changer `config/version` dans `project.godot` à chaque mise à jour visible : le jeu compare ce numéro à `version.json` (fait par le
 Dockerfile) et prévient les joueurs. La musique se refait avec `outils/musique/faire.sh`.

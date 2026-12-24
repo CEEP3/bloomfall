@@ -74,6 +74,7 @@ func _demander(quoi: String, chemin: String, corps: Dictionary, puis := {}) -> v
 	var entetes := PackedStringArray(["Content-Type: application/json"])
 	if jeton != "" and quoi != "connexion" and quoi != "creation":
 		entetes.append("Authorization: " + jeton)
+	h.set_meta("jeton", jeton)       # à qui était cette demande : on a pu changer de compte entre-temps
 	en_cours += 1
 	if h.request(api + chemin, entetes, HTTPClient.METHOD_POST, JSON.stringify(corps)) != OK:
 		_reponse.call_deferred(HTTPRequest.RESULT_CANT_CONNECT, 0, PackedStringArray(), PackedByteArray(), h, quoi, puis)
@@ -81,15 +82,19 @@ func _demander(quoi: String, chemin: String, corps: Dictionary, puis := {}) -> v
 func _reponse(res: int, code: int, _e: PackedStringArray, brut: PackedByteArray, h: HTTPRequest, quoi: String, puis: Dictionary) -> void:
 	en_cours -= 1
 	h.queue_free()
+	var depasse: bool = h.get_meta("jeton", jeton) != jeton and quoi not in ["connexion", "creation"]
 	var j := JSON.new()
 	var d: Variant = j.data if j.parse(brut.get_string_from_utf8()) == OK else null
 	if res != HTTPRequest.RESULT_SUCCESS or code == 0:
 		fini.emit(quoi, false, null, "Le serveur ne répond pas (il dort peut-être la nuit). Réessaie plus tard.")
 		return
 	if code < 200 or code >= 300:
-		if code == 401 and quoi != "connexion":
+		if code == 401 and quoi != "connexion" and not depasse:
 			deconnecter()          # jeton expiré ou compte supprimé
 		fini.emit(quoi, false, null, message_erreur(quoi, code, d))
+		return
+	if depasse:
+		fini.emit(quoi, false, null, "Ce n'est plus le même compte.")
 		return
 	match quoi:
 		"creation":                # le compte existe : on se connecte aussitôt
