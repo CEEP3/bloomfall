@@ -1,9 +1,9 @@
 # Journal des versions
 
 ## Version 1.4.1
-- **« WebGL context lost »** (jeu qui s'arrête dans le navigateur) : la qualité automatique ne démarre plus toujours au maximum,
-  mais selon la carte graphique. Si le navigateur perd quand même la carte, un message en français propose de relancer le jeu
-  en image légère, sans perdre la dernière sauvegarde.
+- **« WebGL context lost »** : si le navigateur refuse la 3D au démarrage (vu sur Safari), le jeu réessaie tout seul, puis dit quoi
+  faire en français. S'il la coupe en pleine partie, un bouton relance le jeu en image légère, avec la dernière sauvegarde.
+- La qualité automatique ne démarre plus toujours au maximum dans un navigateur, mais selon la carte graphique.
 - Un PC très lent baisse maintenant sa qualité tout seul. La question « quelle carte ? » n'ouvre plus d'accès à la carte à chaque
   retour à l'accueil.
 
