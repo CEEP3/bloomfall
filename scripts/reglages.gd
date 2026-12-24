@@ -152,7 +152,8 @@ func _change(k: String, x) -> void:
 	v[k] = x
 	if k == "qualite":
 		jeu.qualite_auto = x < 0
-		jeu.qualite = 2 if x < 0 else x
+		jeu.oublier_carte_perdue()
+		jeu.qualite = jeu.qualite_de_depart(jeu.carte) if x < 0 else x
 		jeu._appliquer_qualite()
 	if k == "plein_ecran" and OS.has_feature("web"):
 		get_window().mode = Window.MODE_FULLSCREEN if x else Window.MODE_WINDOWED

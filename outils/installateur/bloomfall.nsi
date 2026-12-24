@@ -1,5 +1,5 @@
 ; L'installateur Windows de Bloomfall (NSIS). Fabriqué par le Dockerfile :
-;   makensis -INPUTCHARSET UTF8 -DVERSION=1.4 -DJEU=/chemin/Bloomfall.exe -DSORTIE=/chemin/Bloomfall-Installer.exe bloomfall.nsi
+;   makensis -INPUTCHARSET UTF8 -DVERSION=1.4 -DVERSION4=1.4.0.0 -DJEU=/chemin/Bloomfall.exe -DSORTIE=/chemin/Bloomfall-Installer.exe bloomfall.nsi
 ; Sans droits administrateur : tout va dans le compte de la personne. Les parties enregistrées
 ; (%APPDATA%\Godot\app_userdata\Bloomfall) ne sont jamais touchées, ni à la mise à jour ni à la désinstallation.
 Unicode true
@@ -21,7 +21,7 @@ InstallDir "$LOCALAPPDATA\Programs\Bloomfall"
 InstallDirRegKey HKCU "${CLE}" "Dossier"
 BrandingText "Bloomfall ${VERSION} · CEEP3 Studio"
 
-VIProductVersion "${VERSION}.0.0"
+VIProductVersion "${VERSION4}"
 VIAddVersionKey /LANG=1036 "ProductName" "Bloomfall"
 VIAddVersionKey /LANG=1036 "FileDescription" "Installateur de Bloomfall"
 VIAddVersionKey /LANG=1036 "CompanyName" "CEEP3 Studio"
