@@ -1,5 +1,12 @@
 # Journal des versions
 
+## Version 1.4.1
+- **« WebGL context lost »** : si le navigateur refuse la 3D au démarrage (vu sur Safari), le jeu réessaie tout seul, puis dit quoi
+  faire en français. S'il la coupe en pleine partie, un bouton relance le jeu en image légère, avec la dernière sauvegarde.
+- La qualité automatique ne démarre plus toujours au maximum dans un navigateur, mais selon la carte graphique.
+- Un PC très lent baisse maintenant sa qualité tout seul. La question « quelle carte ? » n'ouvre plus d'accès à la carte à chaque
+  retour à l'accueil.
+
 ## Version 1.4
 - **Un vrai installateur Windows** : `Bloomfall-Installer.exe` propose l'icône sur le bureau, le menu Démarrer et le dossier, puis
   lance le jeu. Il met aussi à jour un jeu déjà installé, et se désinstalle depuis Windows. Les parties sont toujours conservées.
