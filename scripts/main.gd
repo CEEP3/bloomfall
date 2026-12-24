@@ -171,6 +171,8 @@ var carte := ""                       # la carte graphique utilisée
 var btn_rendre := {}                     # confier un robot aux colons
 var lbl_drones: Label
 var img_carte: TextureRect                # la carte postale du jardin, écran « Planète vivante »
+var visite := Visite.new()              # la visite en 3D d'une carte postale (lot 2)
+var carte_montree := {}                 # la carte affichée à l'écran « Planète vivante » (la nôtre ou celle d'un ami)
 var compte := Compte.new()               # le compte joueur du studio (lot 2)
 var champ_pseudo := LineEdit.new()
 var champ_mdp := LineEdit.new()
@@ -1048,6 +1050,20 @@ func _capturer() -> void:
 			_poser(_colonie(), eco.colonies[0])
 			colonies_vues = 1
 			planete.colonies_posees = 1
+		elif args[3] == "visite":      # la visite en 3D de la planète d'un ami imaginaire, « Aube »
+			for c in Globe.autour(Economie.BASE, 150.0):
+				eco.vie[c] = 1.0
+			for c in Globe.autour(Economie.BASE.rotated(Vector3.RIGHT, 0.8), 90.0):
+				eco.vie[c] = 0.85
+			for c in Globe.autour(Economie.BASE.rotated(Vector3.FORWARD, 1.1), 70.0):
+				eco.vie[c] = 0.4
+			var carte := Jardin.carte(eco, "Aube")
+			carte.villages = [{"nom": "Les Saules", "rang": 2, "habitants": 14}, {"nom": "Brume-Haute", "rang": 1, "habitants": 7}]
+			carte.plantes = 412
+			carte.animaux = 5
+			visite.ouvrir(Jardin.valide(JSON.parse_string(JSON.stringify(carte))))
+			for k in 20:
+				await get_tree().process_frame
 		elif args[3] == "espace":
 			_ouvrir_espace()
 			zoom = zoom_voulu
@@ -1980,9 +1996,12 @@ func _faire_qg() -> void:
 	img_carte.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	img_carte.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	cadre.add_child(img_carte)
-	legende = _texte(cadre, 14, Carte.DOUX)
+	var cote := VBoxContainer.new()
+	cote.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	cadre.add_child(cote)
+	legende = _texte(cote, 14, Carte.DOUX)
 	legende.text = LEGENDE
-	legende.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_bouton(cote, "Faire le tour en 3D", _visiter)
 	_panneau_compte(p)
 	# L'établi.
 	var e := _ecran_qg("etabli", "L'établi")
@@ -2028,6 +2047,7 @@ func _faire_qg() -> void:
 	lignes_registre.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lignes_registre.add_theme_constant_override("separation", 12)
 	defile.add_child(lignes_registre)
+	ui.add_child(visite)                     # par-dessus les écrans du QG
 
 ## Sous la carte postale : le compte joueur du studio et l'envoi de la carte aux amis (lot 2).
 func _panneau_compte(p: VBoxContainer) -> void:
@@ -2133,9 +2153,15 @@ func _compte_fini(quoi: String, ok: bool, d: Variant, message: String) -> void:
 			if carte.is_empty():
 				lbl_compte.text = "Cette carte postale est abîmée."
 				return
+			carte_montree = carte
 			img_carte.texture = ImageTexture.create_from_image(Jardin.image(carte, 128))
 			legende.text = "Le jardin de %s :\n%s de planète vivante,\n%d village(s)." % [carte.jardinier,
 				_pourcent(carte.vie), carte.villages.size()]
+
+## La carte affichée (la nôtre, ou celle d'un ami après « Voir »), en 3D.
+func _visiter() -> void:
+	if not carte_montree.is_empty():
+		visite.ouvrir(carte_montree, carte_montree.jardinier == "")
 
 func _ajouter_ami() -> void:
 	if champ_ami.text.strip_edges() != "":
@@ -2183,11 +2209,13 @@ func _ouvrir_meuble(id: String) -> void:
 		legende.text = LEGENDE
 		if compte.connecte():
 			compte.appeler("amis")
-		img_carte.texture = ImageTexture.create_from_image(Jardin.image(Jardin.carte(eco, ""), 128))
+		carte_montree = Jardin.carte(eco, "")
+		img_carte.texture = ImageTexture.create_from_image(Jardin.image(carte_montree, 128))
 	sons.jouer("achat", -8.0)
 	temps_ui = 1.0
 
 func _fermer_meuble() -> void:
+	visite.fermer()
 	interieur.ouvert = ""
 	for id in ecrans:
 		ecrans[id].visible = false
@@ -3211,6 +3239,10 @@ func _unhandled_key_input(e: InputEvent) -> void:
 					else:
 						salle.quitter()
 				KEY_G: saluer()
+			return
+		if visite.visible:                   # la visite en 3D passe avant le reste : Échap la referme
+			if touche == KEY_ESCAPE:
+				visite.fermer()
 			return
 		match touche:
 			KEY_G: saluer()

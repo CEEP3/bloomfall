@@ -114,6 +114,35 @@ static func image(d: Dictionary, taille := 192) -> Image:
 			img.set_pixel(px, py, couleur(vie_en(octets, dir)) * lum)
 	return img
 
+## Où pousser des arbres sur le globe d'un ami : des directions tirées au hasard (toujours les mêmes pour une même
+## carte), seulement là où la vie est haute. Sert à la visite en 3D (visite.gd).
+static func bosquets(octets: PackedByteArray, combien: int, graine := 7) -> PackedVector3Array:
+	var faits := PackedVector3Array()
+	if octets.size() != TAILLE:
+		return faits
+	var rng := RandomNumberGenerator.new()
+	rng.seed = graine
+	for essai in combien * 12:
+		if faits.size() >= combien:
+			break
+		var d := Vector3(rng.randfn(), rng.randfn(), rng.randfn())
+		if d.length_squared() < 1e-6:
+			continue
+		d = d.normalized()
+		var v := vie_en(octets, d)
+		if v > 0.7 and rng.randf() < v:
+			faits.append(d)
+	return faits
+
+## Les villages d'une carte (déjà validée), en lignes lisibles : « Les Saules, hameau, 9 habitants ».
+static func lignes_villages(d: Dictionary) -> PackedStringArray:
+	var lignes := PackedStringArray()
+	for v in d.get("villages", []):
+		var nom: String = v.nom if v.nom != "" else "Sans nom"
+		lignes.append("%s, %s, %d habitant%s" % [nom, str(Village.RANGS[v.rang].nom).to_lower(), v.habitants,
+			"s" if v.habitants > 1 else ""])
+	return lignes
+
 static func _texte(t: Variant) -> String:
 	var s := str(t) if t is String or t is StringName else ""
 	return s.strip_edges().replace("\n", " ").left(MAX_TEXTE)

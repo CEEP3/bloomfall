@@ -1,5 +1,10 @@
 # Journal des versions
 
+## Version 1.6
+- **Visiter le jardin d'un ami en 3D** : au QG, écran « Planète vivante », le bouton « Faire le tour en 3D » montre la planète
+  de la carte affichée (la tienne, ou celle d'un ami après « Voir ») : un globe qu'on fait tourner à la souris, des forêts là où
+  elle a reverdi, et la liste de ses villages. Échap pour revenir.
+
 ## Version 1.5
 - **Le compte du studio dans Bloomfall** : au QG, écran « Planète vivante », on entre son pseudo et son mot de passe (le même
   compte que pour Ricochet), ou on en crée un. Le jeu s'en souvient ; le mot de passe n'est jamais gardé.
