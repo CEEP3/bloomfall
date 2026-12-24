@@ -16,7 +16,7 @@ COPY outils/icone/bloomfall.ico outils/icone/
 COPY outils/installateur outils/installateur
 COPY --from=fabrique /projet/build/web/version.json /projet/build/web/Bloomfall.exe /jeu/
 RUN V=$(sed 's/.*:"\(.*\)"}/\1/' /jeu/version.json) && cd outils/installateur && \
-    makensis -V2 -INPUTCHARSET UTF8 -DVERSION="$V" -DJEU=/jeu/Bloomfall.exe -DSORTIE=/jeu/Bloomfall-Installer.exe bloomfall.nsi
+    makensis -V2 -INPUTCHARSET UTF8 -DVERSION="$V" -DVERSION4="$(echo "$V.0.0.0" | cut -d. -f1-4)" -DJEU=/jeu/Bloomfall.exe -DSORTIE=/jeu/Bloomfall-Installer.exe bloomfall.nsi
 
 FROM caddy:2-alpine AS caddy
 

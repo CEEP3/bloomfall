@@ -11,7 +11,14 @@
 - **Envoyer sa carte postale** : un bouton range la carte du jardin sur le serveur. Seuls les joueurs que tu as ajoutés comme
   amis pourront la regarder.
 - **Tes amis** : ajoute le pseudo d'un joueur du studio. La liste montre la part de vie de leur planète, et « Voir » affiche leur
-  carte postale à la place de la tienne (dès qu'ils t'ont ajouté eux aussi). La visite en 3D de leur jardin viendra ensuite.
+  carte postale à la place de la tienne (dès qu'ils t'ont ajouté eux aussi).
+
+## Version 1.4.1
+- **« WebGL context lost »** : si le navigateur refuse la 3D au démarrage (vu sur Safari), le jeu réessaie tout seul, puis dit quoi
+  faire en français. S'il la coupe en pleine partie, un bouton relance le jeu en image légère, avec la dernière sauvegarde.
+- La qualité automatique ne démarre plus toujours au maximum dans un navigateur, mais selon la carte graphique.
+- Un PC très lent baisse maintenant sa qualité tout seul. La question « quelle carte ? » n'ouvre plus d'accès à la carte à chaque
+  retour à l'accueil.
 
 ## Version 1.4
 - **Un vrai installateur Windows** : `Bloomfall-Installer.exe` propose l'icône sur le bureau, le menu Démarrer et le dossier, puis

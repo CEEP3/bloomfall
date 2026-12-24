@@ -159,6 +159,9 @@ var orbite := Basis.IDENTITY         # y = le point du globe face à la caméra,
 var elan := Vector2.ZERO
 var repere_qg: Label3D
 var btn_retour: Button
+const LOGICIELS := ["SwiftShader", "Basic Render", "llvmpipe", "Software"]   # pas de carte graphique : tout est calculé par le processeur
+static var _nom_lu := ""                 # demandé une seule fois : chaque question ouvre un accès de plus à la carte
+var images_lourdes := 0
 var qualite := 2
 var qualite_auto := true
 var temps_images := 0.0
@@ -296,7 +299,10 @@ func _ready() -> void:
 		ecran.text = _pourcent(eco.releve)
 	carte = _nom_carte()
 	qualite_auto = Reglages.v.qualite < 0
-	qualite = 2 if qualite_auto else Reglages.v.qualite
+	var perdue := _carte_perdue()
+	if perdue:                           # la carte a lâché la dernière fois : on repart en douceur, quel que soit le réglage
+		qualite_auto = true
+	qualite = qualite_de_depart(carte, perdue) if qualite_auto else Reglages.v.qualite
 	reglages.appliquer()
 	_appliquer_qualite()
 	get_window().size_changed.connect(_appliquer_qualite)
@@ -2957,6 +2963,8 @@ func _appliquer_qualite() -> void:
 	var points := float(maxi(taille.x * taille.y, 1))
 	vp.scaling_3d_scale = clampf(sqrt([480000.0, 950000.0, 2100000.0][qualite] / points), 0.3, 1.0)
 	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_2X][qualite]
+	visite.vue.msaa_3d = vp.msaa_3d      # la visite chez un ami suit la même qualité
+	visite.vue.scaling_3d_scale = vp.scaling_3d_scale
 	env.ssao_enabled = qualite == 2      # les effets les plus chers
 	env.glow_enabled = qualite > 0
 	planete.proche = [6.0, 11.0, 15.0][qualite]
@@ -2968,15 +2976,44 @@ func _appliquer_qualite() -> void:
 
 ## Dans un navigateur, demande le vrai nom de la carte et prévient si elle n'est pas utilisée.
 func _nom_carte() -> String:
+	if _nom_lu != "":
+		return _nom_lu
 	var nom := RenderingServer.get_video_adapter_name()
 	if OS.has_feature("web"):
-		var vrai = JavaScriptBridge.eval("(()=>{try{const g=document.createElement('canvas').getContext('webgl2');const e=g.getExtension('WEBGL_debug_renderer_info');return String(g.getParameter(e?e.UNMASKED_RENDERER_WEBGL:g.RENDERER))}catch(x){return ''}})()", true)
+		var vrai = JavaScriptBridge.eval("(()=>{try{const g=document.createElement('canvas').getContext('webgl2');const e=g.getExtension('WEBGL_debug_renderer_info');const n=String(g.getParameter(e?e.UNMASKED_RENDERER_WEBGL:g.RENDERER));const p=g.getExtension('WEBGL_lose_context');if(p)p.loseContext();return n}catch(x){return ''}})()", true)
 		if vrai:
 			nom = str(vrai)
-		for mot in ["SwiftShader", "Basic Render", "llvmpipe", "Software"]:
+		for mot in LOGICIELS:
 			if nom.contains(mot):
 				_message.call_deferred("Ton navigateur n'utilise pas ta carte graphique, le jeu va ramer. Active « l'accélération matérielle » dans ses réglages, ou prends la version Windows.", 20.0)
+	_nom_lu = nom
 	return nom
+
+## Dans un navigateur, on ne démarre en « Belle » que sur une vraie carte de jeu : ailleurs, une première image trop lourde
+## peut faire lâcher la carte (« WebGL context lost ») avant que la baisse automatique n'agisse.
+static func qualite_de_depart(nom: String, perdue := false) -> int:
+	if not OS.has_feature("web") and not perdue:
+		return 2
+	return _qualite_web(nom, perdue or OS.has_feature("web_android") or OS.has_feature("web_ios"))
+
+static func _qualite_web(nom: String, faible: bool) -> int:
+	if faible:
+		return 0
+	for mot in LOGICIELS:
+		if nom.contains(mot):
+			return 0
+	for mot in ["NVIDIA", "GeForce", "Quadro", "Radeon RX", "Radeon Pro", "Radeon R9", "Apple M"]:
+		if nom.contains(mot):
+			return 2
+	return 1
+
+## La page (export_presets.cfg) note ici que le navigateur a perdu la carte graphique.
+static func _carte_perdue() -> bool:
+	return OS.has_feature("web") and JavaScriptBridge.eval("(()=>{try{return localStorage.getItem('bloomfall-carte-perdue')?1:0}catch(e){return 0}})()", true) == 1
+
+static func oublier_carte_perdue() -> void:
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("try{localStorage.removeItem('bloomfall-carte-perdue')}catch(e){}", true)
 
 func e_carnet() -> void:
 	eco.plantes.clear()
@@ -2985,8 +3022,14 @@ func e_carnet() -> void:
 	_basculer_tablette()
 
 func _surveiller_images(ecoule: float) -> void:
-	if ecoule > 0.5:                     # onglet caché ou chargement : ne compte pas
+	if ecoule > 0.5:                     # onglet caché ou chargement : ne compte pas, sauf si cela se répète
+		images_lourdes += 1
+		if images_lourdes >= 4 and qualite_auto and not coin_ecran and qualite > 0:
+			images_lourdes = 0
+			qualite -= 1
+			_appliquer_qualite()
 		return
+	images_lourdes = 0
 	temps_images += ecoule
 	nb_images += 1
 	if temps_images > 6.0:
