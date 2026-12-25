@@ -1,5 +1,11 @@
 # Journal des versions
 
+## Version 1.7
+- **Des cadeaux pour tes amis** : au QG, écran « Planète vivante », le bouton « Offrir » à côté d'un ami (qui t'a ajouté lui aussi)
+  laisse un cadeau par jour : des **graines rares** (un sachet de sève, environ 4 minutes de récolte) ou un **coup d'arrosoir**
+  (réservoir plein et jet 30 % plus fort pendant 5 minutes), avec un petit mot si tu veux.
+- Les cadeaux reçus s'ouvrent tout seuls à ton prochain passage à cet écran, avec le nom de l'ami et son mot.
+
 ## Version 1.6
 - **Visiter le jardin d'un ami en 3D** : au QG, écran « Planète vivante », le bouton « Faire le tour en 3D » montre la planète
   de la carte affichée (la tienne, ou celle d'un ami après « Voir ») : un globe qu'on fait tourner à la souris, des forêts là où
