@@ -184,6 +184,10 @@ var lbl_compte: Label
 var legende: Label
 var champ_ami := LineEdit.new()
 var liste_amis := VBoxContainer.new()
+var ligne_cadeau := HBoxContainer.new()  # « Pour X : petit mot, Graines rares, Coup d'arrosoir »
+var lbl_cadeau: Label
+var champ_mot := LineEdit.new()
+var pour_qui := ""                       # l'ami à qui on prépare un cadeau
 const LEGENDE := "Ta carte postale, vue d'en haut :\nc'est ce que tes amis verront\nde ton jardin."
 
 var ui := CanvasLayer.new()
@@ -2092,6 +2096,16 @@ func _panneau_compte(p: VBoxContainer) -> void:
 	boite.add_child(defile)
 	liste_amis.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	defile.add_child(liste_amis)
+	ligne_cadeau.add_theme_constant_override("separation", 6)   # un cadeau par ami et par jour (Cadeaux)
+	ligne_cadeau.visible = false
+	boite.add_child(ligne_cadeau)
+	lbl_cadeau = _texte(ligne_cadeau, 14, Carte.ENCRE)
+	_champ_papier(ligne_cadeau, champ_mot, 150)
+	champ_mot.placeholder_text = "Petit mot (facultatif)"
+	champ_mot.max_length = Cadeaux.MAX_MOT
+	for sorte in Cadeaux.SORTES:
+		_bouton(ligne_cadeau, Cadeaux.SORTES[sorte].nom, _offrir.bind(sorte)).tooltip_text = Cadeaux.SORTES[sorte].effet
+	_bouton(ligne_cadeau, "×", func() -> void: ligne_cadeau.visible = false)
 	lbl_compte = _texte(boite, 14, Carte.DOUX)
 	lbl_compte.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lbl_compte.custom_minimum_size.x = 380
@@ -2100,6 +2114,7 @@ func _panneau_compte(p: VBoxContainer) -> void:
 		dans.visible = compte.connecte()
 		ajout.visible = compte.connecte()
 		defile.visible = compte.connecte()
+		ligne_cadeau.visible = ligne_cadeau.visible and compte.connecte()
 		lbl_compte.text = ("Compte du studio : %s. Tes amis verront ta carte quand tu l'enverras." % compte.pseudo) if compte.connecte() \
 			else "Un compte du studio (le même que pour Ricochet) pour envoyer ta carte à tes amis."
 	compte.change.connect(maj)
@@ -2146,6 +2161,7 @@ func _compte_fini(quoi: String, ok: bool, d: Variant, message: String) -> void:
 			champ_mdp.text = ""
 			lbl_compte.text = "Bonjour %s ! Tu peux envoyer ta carte postale." % compte.pseudo
 			compte.appeler("amis")
+			_ouvrir_cadeaux()
 		"envoyer_carte":
 			lbl_compte.text = "Carte postale envoyée : tes amis la verront."
 		"ajouter_ami":
@@ -2154,6 +2170,16 @@ func _compte_fini(quoi: String, ok: bool, d: Variant, message: String) -> void:
 			compte.appeler("amis")
 		"amis":
 			_montrer_amis(d)
+		"offrir":
+			ligne_cadeau.visible = false
+			champ_mot.text = ""
+			lbl_compte.text = "Cadeau laissé à %s : il l'ouvrira à son prochain passage au QG." % Jardin._texte(d)
+			compte.appeler("amis")
+		"ouvrir_cadeaux":
+			var lignes := Cadeaux.ouvrir(eco, Cadeaux.valides(d))
+			if not lignes.is_empty():
+				lbl_compte.text = "Cadeaux reçus :\n" + "\n".join(lignes)
+				sons.jouer("achat", -4.0)
 		"jardin":
 			var carte := Jardin.valide(d)
 			if carte.is_empty():
@@ -2168,6 +2194,21 @@ func _compte_fini(quoi: String, ok: bool, d: Variant, message: String) -> void:
 func _visiter() -> void:
 	if not carte_montree.is_empty():
 		visite.ouvrir(carte_montree, carte_montree.jardinier == "")
+
+## Les cadeaux laissés par les amis s'ouvrent au QG. Invité d'un équipage, la planète est celle de l'hôte : on attend.
+func _ouvrir_cadeaux() -> void:
+	if compte.connecte() and not eco.suit:
+		compte.appeler("ouvrir_cadeaux")
+
+func _preparer_cadeau(nom: String) -> void:
+	pour_qui = nom
+	lbl_cadeau.text = "Pour %s :" % nom
+	ligne_cadeau.visible = true
+	champ_mot.grab_focus()
+
+func _offrir(sorte: String) -> void:
+	if pour_qui != "":
+		compte.appeler("offrir", {"p": pour_qui, "sorte": sorte, "mot": champ_mot.text.strip_edges()})
 
 func _ajouter_ami() -> void:
 	if champ_ami.text.strip_edges() != "":
@@ -2193,6 +2234,8 @@ func _montrer_amis(d: Variant) -> void:
 			_bouton(ligne, "Voir", compte.appeler.bind("jardin", {"p": nom}))
 		else:
 			t.text = nom + (" : pas encore de carte" if a.get("me_suit") == true else " : ne t'a pas encore ajouté")
+		if a.get("peut_offrir") == true:
+			_bouton(ligne, "Offrir", _preparer_cadeau.bind(nom)).tooltip_text = "Un cadeau par jour : graines rares ou coup d'arrosoir"
 
 func _ouvrir_meuble(id: String) -> void:
 	match id:
@@ -2215,6 +2258,7 @@ func _ouvrir_meuble(id: String) -> void:
 		legende.text = LEGENDE
 		if compte.connecte():
 			compte.appeler("amis")
+			_ouvrir_cadeaux()
 		carte_montree = Jardin.carte(eco, "")
 		img_carte.texture = ImageTexture.create_from_image(Jardin.image(carte_montree, 128))
 	sons.jouer("achat", -8.0)

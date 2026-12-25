@@ -118,6 +118,33 @@ func _essais() -> void:
 	await dors(1.5)
 	dit(ami in j.legende.text, j.legende.text.replace("\n", " "))
 	await photo("3-carte-de-l-ami")
+	# Les cadeaux : un par ami et par jour, ouverts au passage au QG.
+	dit(presser(j.liste_amis, "Offrir") and j.ligne_cadeau.visible, "« Offrir » ouvre la ligne du cadeau : %s" % j.lbl_cadeau.text)
+	await taper(j.champ_mot, "Bravo")
+	await photo("5-cadeau")
+	presser(e, "Graines rares")
+	await dors(2.0)
+	dit("laissé" in j.lbl_compte.text and not j.ligne_cadeau.visible and bouton(j.liste_amis, "Offrir") == null, "cadeau laissé : « %s »" % j.lbl_compte.text)
+	autre.appeler("ouvrir_cadeaux")
+	var r: Array = await autre.fini
+	var recus := Cadeaux.valides(r[2])
+	dit(recus.size() == 1 and recus[0].mot == "Bravo" and recus[0].sorte == "graines" and recus[0].de == moi, "l'ami reçoit les graines et le mot")
+	autre.appeler("offrir", {"p": moi, "sorte": "arrosoir", "mot": "Joyeux Noël"})
+	await autre.fini
+	j.eco.reserve = 0.0
+	j._fermer_meuble()
+	j._ouvrir_meuble("planete")
+	await dors(2.5)
+	dit("Cadeaux reçus" in j.lbl_compte.text and "Joyeux Noël" in j.lbl_compte.text and j.eco.reserve >= j.eco.capacite() - 0.01 and j.eco.elans.has("jet"),
+		"cadeau ouvert au QG : « %s »" % j.lbl_compte.text.replace("\n", " "))
+	await photo("6-cadeau-recu")
+	j._fermer_meuble()
+	j._ouvrir_meuble("planete")
+	j.lbl_compte.text = ""
+	await dors(2.5)
+	dit(not ("Cadeaux reçus" in j.lbl_compte.text), "rien de plus à la visite suivante")
+	presser(j.liste_amis, "Voir")
+	await dors(1.5)
 	for q in [2, 0]:
 		j.qualite_auto = false
 		j.qualite = q
