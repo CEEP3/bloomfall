@@ -42,6 +42,13 @@ func _init() -> void:
 		img.save_png(args[0])
 		print("image : ", args[0])
 	_dire(img.get_pixel(96, 96).g > img.get_pixel(96, 96).r, "le milieu de l'image est vert")
+	# Visite en 3D : arbres seulement sur le vert, toujours les mêmes ; villages lisibles.
+	var lieux := Jardin.bosquets(octets, 300, 5)
+	print("arbres posés : ", lieux.size())
+	_dire(lieux.size() > 0 and Array(lieux).all(func(d): return Jardin.vie_en(octets, d) > 0.7), "%d arbres, tous sur le vert" % lieux.size())
+	_dire(Jardin.bosquets(octets, 300, 5) == lieux, "mêmes arbres à chaque visite")
+	_dire(Jardin.bosquets(PackedByteArray(), 10).is_empty(), "pas d'arbres sur une carte abîmée")
+	_dire(Jardin.lignes_villages(propre) == PackedStringArray(["Sans nom, bourg, 0 habitant"]), "village : « %s »" % ", ".join(Jardin.lignes_villages(propre)))
 	print("RÉSULTAT : ", "OK" if _echecs == 0 else "%d ÉCHEC(S)" % _echecs)
 	quit(_echecs)
 
