@@ -21,7 +21,7 @@ func dit(t: String) -> void:
 
 func etat(j) -> String:
 	var e: Economie = j.eco
-	return "vie %.4f %% sève %.0f puits %d arroseurs %d garage %s véh %d modules %d plantes %d colonies %d villages %s drones %d casses %d arche %s métier %s" % [e.planete_vivante() * 100.0, e.seve, e.puits.size(), e.arroseurs.size(), e.garage, e.achetes, e.modules, e.plantes.size(), e.colonies.size(), e.villages.map(func(v): return [v.habitants, v.champs.size(), v.cabanes.size()]), e.drones.size(), e.casses.count(1), e.arche.etats.map(func(s): return s.etat), e.villages.map(func(v): return v.metier)]
+	return "vie %.4f %% sève %.0f puits %d arroseurs %d garage %s véh %d modules %d plantes %d colonies %d villages %s drones %d casses %d arche %s postes %s, eau %d, bonheur %s" % [e.planete_vivante() * 100.0, e.seve, e.puits.size(), e.arroseurs.size(), e.garage, e.achetes, e.modules, e.plantes.size(), e.colonies.size(), e.villages.map(func(v): return [v.habitants, v.champs.size(), v.cabanes.size()]), e.drones.size(), e.casses.count(1), e.arche.etats.map(func(s): return s.etat), e.villages.map(func(v): return [v.postes, v.auto]), e.eau_a_boire, e.villages.map(func(v): return roundi(v.bonheur / 5.0) * 5)]
 
 func attendre(quoi: Callable, sec := 40.0) -> bool:
 	while sec > 0.0 and not quoi.call():
@@ -122,6 +122,10 @@ func _jouer() -> void:
 			j._planter(1)
 			j._faire("vehicule", [], func(ok): dit("trottinette : %s, achetés %d" % [ok, e.achetes]))
 			j._faire("metier", [0, 0], func(ok): dit("métier : %s" % ok))
+			j._faire("affecter", [0, 0, -1], func(ok): dit("un agriculteur de moins : %s" % ok))
+			j._faire("affecter", [0, 3, 1], func(ok): dit("un puisatier de plus : %s" % ok))
+			j._faire("reveiller", [0, 1], func(ok): dit("un colon réveillé : %s" % ok))
+			j._faire("affecter", [0, 9, 1], func(ok): dit("métier inconnu : %s" % ok))
 			j._faire("casser", [0], func(r): dit("rocher : %s" % str(r)))
 			for k in 40:                     # verser de l'eau à 60 m, là où l'hôte n'est pas
 				e.reserve = 50.0

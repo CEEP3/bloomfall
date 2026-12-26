@@ -38,7 +38,10 @@ var but_piste := Vector3.ZERO
 var village: Control
 var btn_village: Button
 var lbl_village: Array[Label] = []    # titre, parole, état
-var boutons_metiers: Array[Carte] = []
+var fiche_village: FicheVillage            # quand on parle aux colons
+var chiffres_registre: Array[Label] = []   # nourriture, eau, bois, pierre, bonheur
+var btn_fonder: Button
+var village_ouvert := 0                    # celui dont la fiche est dépliée à la table des villages
 var ou_village := -1                  # village à portée
 var qui := -1                         # le colon tout près, -1 = aucun
 var interlocuteur := 0
@@ -349,6 +352,10 @@ func commencer() -> void:
 
 # --- Sauvegarde ------------------------------------------------------------------------------
 
+## La partie d'essai ne touche jamais aux vraies parties.
+func _seul() -> String: return CHEMIN + (".essai" if Essai.demande() else "")
+func _de_cote() -> String: return DE_COTE + (".essai" if Essai.demande() else "")
+
 func _charger() -> void:
 	var d = null
 	if equipage.en_jeu and equipage.invite():
@@ -361,7 +368,9 @@ func _charger() -> void:
 		ici = Globe.avancer(Economie.BASE, place_de_depart(), 7.0)
 		return
 	else:
-		var chemin := CHEMIN_EQUIPE if equipage.en_jeu else CHEMIN
+		var chemin := CHEMIN_EQUIPE if equipage.en_jeu else _seul()
+		if Essai.demande() and not equipage.en_jeu and not FileAccess.file_exists(chemin):
+			FileAccess.open(chemin, FileAccess.WRITE).store_var(Essai.partie())
 		if not FileAccess.file_exists(chemin):
 			return
 		var f := FileAccess.open(chemin, FileAccess.READ)
@@ -377,10 +386,10 @@ func _charger() -> void:
 # --- L'accueil ---------------------------------------------------------------------------------------------------------
 
 func partie_en_cours() -> bool:
-	return eco.total_seve > 0.0 or FileAccess.file_exists(CHEMIN)
+	return eco.total_seve > 0.0 or FileAccess.file_exists(_seul())
 
 func partie_de_cote() -> bool:
-	return FileAccess.file_exists(DE_COTE)
+	return FileAccess.file_exists(_de_cote())
 
 func montrer_accueil() -> void:
 	accueil.montrer()
@@ -428,15 +437,15 @@ func _choix_accueil(quoi: String) -> void:
 				semeur.visible = false
 				scenes.ouverture()
 				return
-			if FileAccess.file_exists(CHEMIN):
-				DirAccess.rename_absolute(CHEMIN, DE_COTE)
+			if FileAccess.file_exists(_seul()):
+				DirAccess.rename_absolute(_seul(), _de_cote())
 			_recharger("neuve")
 		"avant":
-			if FileAccess.file_exists(CHEMIN):
-				DirAccess.rename_absolute(CHEMIN, CHEMIN + ".echange")
-			DirAccess.rename_absolute(DE_COTE, CHEMIN)
-			if FileAccess.file_exists(CHEMIN + ".echange"):
-				DirAccess.rename_absolute(CHEMIN + ".echange", DE_COTE)
+			if FileAccess.file_exists(_seul()):
+				DirAccess.rename_absolute(_seul(), _seul() + ".echange")
+			DirAccess.rename_absolute(_de_cote(), _seul())
+			if FileAccess.file_exists(_seul() + ".echange"):
+				DirAccess.rename_absolute(_seul() + ".echange", _de_cote())
 			_recharger("reprendre")
 
 # --- L'équipage -------------------------------------------------------------------------------------------------------
@@ -640,7 +649,7 @@ func _recharger(comment: String) -> void:
 func _sauver() -> void:
 	if demo or accueil.visible or pont.ouverte or eco.suit or not is_processing() or (recit.actif and eco.total_seve < 1.0):
 		return
-	var chemin := CHEMIN_EQUIPE if equipage.en_jeu else CHEMIN
+	var chemin := CHEMIN_EQUIPE if equipage.en_jeu else _seul()
 	var f := FileAccess.open(chemin + ".tmp", FileAccess.WRITE)
 	if f:
 		f.store_var(eco.sauver(ici))
@@ -951,6 +960,9 @@ func _capturer() -> void:
 				v.metier = 1
 				for k in 4000:
 					v.vivre(1.0)
+					if k % 60 == 59 and v.habitants < v.places():
+						v.accueillir(1)
+						v.postes[1] += 1
 				for q in 60:
 					eco._pousser(q % 8, 1.0)
 				inclinaison = 62.0
@@ -970,6 +982,17 @@ func _capturer() -> void:
 					v.vivre(1.0)
 			for c in v.champs:
 				c.age = 100.0
+			for liste in [v.cabanes, v.batiments]:
+				for m in liste:
+					m.fait = 1.0
+			v.habitants = maxi(v.habitants, 14)
+			v.equilibrer()
+			if args[3] == "village2":           # réglé à la main, avec des nouveaux sans travail
+				v.habitants += 3
+				v.auto = false
+			v.regarder()
+			eco.eau_a_boire = 46.0
+			eco.capsules = 9.0
 			print("ESSAI village : %d habitants, %d champs, %d cabanes, nourriture %.0f, bois %.0f" % [v.habitants, v.champs.size(), v.cabanes.size(), eco.nourriture, eco.bois])
 			_poser(_colonie(), eco.colonies[0])
 			colonies_vues = 1
@@ -1502,7 +1525,7 @@ func _atterrir(k: int) -> void:
 	sons.jouer("colons", -9.0)
 	var loin := int(Globe.distance(ici, d))
 	_message("Le Semeur : « L'air est respirable. Je réveille %s. » Une capsule se pose à %d m d'ici.
-(Va leur parler : ils cherchent du travail !)" % ["les premiers colons" if k == 0 else "un nouveau groupe de colons", loin], 14.0)
+(Va leur parler : ils attendent que tu répartisses le travail !)" % ["les premiers colons" if k == 0 else "un nouveau groupe de colons", loin], 14.0)
 
 ## Des éclats qui volent quand le rocher cède.
 func _eclats(d: Vector3) -> void:
@@ -1588,8 +1611,10 @@ func _rencontres() -> void:
 		_decouvrir("salle", "Une dernière dalle, avec une étoile peinte dessus. Le Semeur : « Un jardinier qui ne joue jamais finit par rouiller. »")
 	if _pres_du_garage() and not eco.garage:
 		_decouvrir("garage", "Une dalle toute prête… Le Semeur voulait un garage ici. De quoi construire des véhicules, un par un !")
-	if ou_village >= 0 and eco.villages[ou_village].metier < 0:
-		_decouvrir("village", "Les colons attendent… Va leur parler (T) et confie-leur un métier !")
+	if ou_village >= 0 and not eco.villages[ou_village].installe:
+		_decouvrir("village", "Les colons attendent… Va leur parler (T) et répartis le travail entre eux !")
+	if eco.bouches() > 4 and not eco.decouvertes.has("village2"):
+		_decouvrir("village2", "Tes colons mangent et boivent chaque minute. À la table des villages, tu vois les réserves, et tu décides quand en réveiller d'autres.")
 	if not eco.drones.is_empty() and eco.demonteur(ici) != null and eco.planete_vivante() > 0.4:
 		_decouvrir("recyclage", "Les colons : « Tes vieux drones, on saurait en faire des lampes et des panneaux ! » À la table des villages, tu peux leur en confier.")
 	if rocher >= 0:
@@ -2042,8 +2067,30 @@ func _faire_qg() -> void:
 	# La table des villages : elle s'ouvre aussi depuis la tablette.
 	var v := _ecran_qg("villages", "Les villages")
 	registre = ecrans.villages
+	var chiffres := HBoxContainer.new()
+	chiffres.add_theme_constant_override("separation", 6)
+	v.add_child(chiffres)
+	for n in 5:
+		var case_papier := PanelContainer.new()
+		case_papier.add_theme_stylebox_override("panel", Carte.fond(Color(0.95, 0.89, 0.78), 12, 8, 5))
+		case_papier.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		chiffres.add_child(case_papier)
+		var pile := VBoxContainer.new()
+		pile.add_theme_constant_override("separation", -2)
+		case_papier.add_child(pile)
+		for taille in [13, 19, 13]:
+			var l := _texte(pile, taille, Carte.ENCRE if taille == 19 else Carte.DOUX)
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			chiffres_registre.append(l)
 	lbl_registre = _texte(v, 15, Carte.DOUX)
 	lbl_registre.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	btn_fonder = _bouton(v, "", func(): _faire("fonder", [], func(ok):
+		if ok:
+			village_ouvert = eco.villages.size() - 1
+		else:
+			_message("Le Semeur : « Il faut un pré vert et dégagé, plus près d'ici. Continue de reverdir. »")
+		temps_ui = 1.0))
+	_serrer(btn_fonder)
 	var rang := HBoxContainer.new()
 	v.add_child(rang)
 	for quoi in Economie.PIECES:
@@ -2283,23 +2330,38 @@ func _ouvrir_registre() -> void:
 	registre.visible = true
 	temps_ui = 1.0
 
-## Une ligne par village : qui y vit, ce qui s'y passe, et son métier, que l'on change d'ici.
+## Le tableau de bord : les réserves et ce qu'elles gagnent par minute, le village qui a un problème, puis chaque village.
 func _afficher_registre() -> void:
-	lbl_registre.text = "Aucun colon pour l'instant. Le Semeur attend que la planète soit accueillante." if eco.villages.is_empty() else "%d colons  ·  nourriture %s, bois %s, pierre %s" % [eco.population(), _nombre(eco.nourriture), _nombre(eco.bois), _nombre(eco.pierre)]
+	var vide := eco.villages.is_empty()
+	chiffres_registre[0].get_parent().get_parent().get_parent().visible = not vide
+	var bilan := eco.bilan()
+	for k in 4:
+		chiffres_registre[k * 3].text = ["Nourriture", "Eau", "Bois", "Pierre"][k]
+		chiffres_registre[k * 3 + 1].text = _nombre([eco.nourriture, eco.eau_a_boire, eco.bois, eco.pierre][k])
+		chiffres_registre[k * 3 + 2].text = "%s%s /min" % ["−" if bilan[k] < -0.05 else "+", _nombre(absf(bilan[k]))]
+		chiffres_registre[k * 3 + 2].add_theme_color_override("font_color", Color(0.76, 0.22, 0.12) if bilan[k] < -0.05 else Carte.SEVE)
+	chiffres_registre[12].text = "Bonheur"
+	chiffres_registre[13].text = "%d %%" % eco.bonheur_moyen()
+	chiffres_registre[13].add_theme_color_override("font_color", FicheVillage.couleur(eco.bonheur_moyen() / 100.0))
+	chiffres_registre[14].text = "%d colons" % eco.population()
+	lbl_registre.text = "Aucun colon pour l'instant. Le Semeur attend que la planète soit accueillante." if vide else _souci()
+	var possibles := eco.villages_possibles()
+	btn_fonder.visible = not vide and eco.villages.size() < Economie.MAX_COLONIES
+	btn_fonder.disabled = eco.villages.size() >= possibles
+	btn_fonder.text = "Fonder un nouveau village : 4 colons, avec leurs provisions" if not btn_fonder.disabled else "Prochain village : quand la planète sera vivante à %d %%" % roundi((Economie.SEUIL_COLONS + 0.05 * eco.villages.size()) * 100.0)
 	while lignes_registre.get_child_count() < eco.villages.size():
 		var k := lignes_registre.get_child_count()
 		var bloc := VBoxContainer.new()
-		bloc.add_theme_constant_override("separation", 3)
+		bloc.add_theme_constant_override("separation", 5)
 		lignes_registre.add_child(bloc)
-		_texte(bloc, 17, Carte.BRIQUE)
+		var entete := _bouton(bloc, "", _deplier.bind(k))
+		entete.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		entete.clip_text = true
+		_serrer(entete)
+		var humeur := _jauge(bloc, Carte.SEVE, true)
+		humeur.custom_minimum_size = Vector2(0, 7)
 		var detail := _texte(bloc, 14, Carte.DOUX)
 		detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		var rangee := HBoxContainer.new()
-		bloc.add_child(rangee)
-		for m in Village.METIERS.size():
-			var b := _bouton(rangee, Village.METIERS[m].nom, _confier.bind(k, m))
-			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			_serrer(b)
 		var ateliers := HBoxContainer.new()
 		bloc.add_child(ateliers)
 		for m in Village.EQUIPEMENTS.size():
@@ -2307,6 +2369,9 @@ func _afficher_registre() -> void:
 			b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			b.add_theme_font_size_override("font_size", 13)
 			_serrer(b)
+		var fiche := FicheVillage.new(self, k)
+		bloc.add_child(fiche)
+		bloc.move_child(fiche, 3)
 	var pret := eco.demonteur(Economie.BASE) != null
 	for quoi in Economie.PIECES:
 		var b: Button = btn_rendre[quoi]
@@ -2318,25 +2383,47 @@ func _afficher_registre() -> void:
 			"il faut d'abord un hameau de 6 habitants" if not pret else "%d en service%s" % [reste, ", dont %d sans travail" % oisifs if oisifs > 0 else ""]]
 		b.disabled = not pret
 	if eco.pieces > 0 or eco.rendus.drone + eco.rendus.forestier > 0:
-		lbl_registre.text += "  ·  %d pièces" % eco.pieces
+		lbl_registre.text += "  %d pièces de vieux robots." % eco.pieces
 	for k in eco.villages.size():
 		var v := eco.villages[k]
 		for m in Village.EQUIPEMENTS.size():
 			var f: Dictionary = Village.EQUIPEMENTS[m]
-			var b: Button = lignes_registre.get_child(k).get_child(3).get_child(m)
+			var b: Button = lignes_registre.get_child(k).get_child(4).get_child(m)
 			var la := v.equipements.filter(func(q): return q.k == m)
 			var refus := v.refus_equipement(m)
-			b.get_parent().visible = eco.pieces > 0 or eco.rendus.drone + eco.rendus.forestier > 0
+			b.get_parent().visible = k == village_ouvert and (eco.pieces > 0 or eco.rendus.drone + eco.rendus.forestier > 0)
 			b.disabled = refus != "" or not la.is_empty()
 			b.text = "%s\n%s" % [f.nom + ("" if not la.is_empty() else "  ·  %d pièces" % f.pieces), f.effet if la.is_empty() and refus in ["", "%d pièces" % f.pieces] else refus if la.is_empty() else "en place" if la[0].fait >= 1.0 else "en chantier : %d %%" % int(la[0].fait * 100.0)]
 		var bloc := lignes_registre.get_child(k)
-		bloc.get_child(0).text = "%s  ·  %s de %d habitants  ·  à %d m du QG" % [v.nom(), Village.RANGS[v.rang()].nom.to_lower(), v.habitants, int(Globe.distance(v.centre, Economie.BASE))]
-		bloc.get_child(1).text = _besoins(v)
-		for m in Village.METIERS.size():
-			var b: Button = bloc.get_child(2).get_child(m)
-			b.disabled = v.metier == m
-			b.text = Village.METIERS[m].nom
-			Carte.choisi(b, v.metier == m)
+		bloc.get_child(0).text = "%s  ·  %s de %d habitants  ·  à %d m  ·  %s" % [v.nom(), Village.RANGS[v.rang()].nom.to_lower(), v.habitants, int(Globe.distance(v.centre, Economie.BASE)), "bonheur %d %%" % v.bonheur if v.installe else "attend du travail"]
+		FicheVillage.teinter(bloc.get_child(1), v.bonheur / 100.0 if v.installe else 0.0)
+		bloc.get_child(2).text = _besoins(v)
+		bloc.get_child(3).visible = k == village_ouvert
+		if k == village_ouvert:
+			bloc.get_child(3).afficher()
+
+## Ce qu'il faut regarder en premier.
+func _souci() -> String:
+	for v in eco.villages:
+		if not v.installe:
+			return "%s attend que tu répartisses le travail." % v.nom()
+	var bilan := eco.bilan()
+	if eco.repas < 0.7: return "Les villages manquent de nourriture : il faudrait plus d'agriculteurs."
+	if eco.soif < 0.7: return "Les villages manquent d'eau : il faudrait plus de puisatiers."
+	var triste: Village = null
+	for v in eco.villages:
+		if v.plainte() >= 0 and (triste == null or v.bonheur < triste.bonheur):
+			triste = v
+	if triste:
+		return "%s a un souci : %s." % [triste.nom(), ["ils ont faim", "ils ont soif", "il manque des maisons", "il manque des arbres et des fleurs autour"][triste.plainte()]]
+	for k in 2:
+		if bilan[k] < -0.5:
+			return "%s baisse : il en reste pour %d minutes." % [["La nourriture", "L'eau"][k], int([eco.nourriture, eco.eau_a_boire][k] / -bilan[k])]
+	return "Tout va bien dans les villages."
+
+func _deplier(k: int) -> void:
+	village_ouvert = -1 if village_ouvert == k else k
+	temps_ui = 1.0
 
 func _rendre(quoi: String) -> void:
 	_faire("rendre", [quoi], func(ok):
@@ -2353,24 +2440,18 @@ func _equiper(k: int, m: int) -> void:
 			_message("Pas de place dégagée autour de %s pour l'instant." % eco.villages[k].nom())
 		temps_ui = 1.0)
 
-func _confier(k: int, m: int) -> void:
-	_faire("metier", [k, m], func(_ok): temps_ui = 1.0)
-	eco.decouvertes["village"] = true
-	sons.jouer("foret")
-	temps_ui = 1.0
-
 ## Ce que fait un village, et ce qui lui manque.
 func _besoins(v: Village) -> String:
-	if v.metier < 0:
-		return "Ils attendent que tu leur confies un métier."
+	if not v.installe:
+		return "Ils attendent que tu répartisses le travail, ou « Équilibrer » pour qu'ils le fassent eux-mêmes."
 	var t: Array[String] = ["%d champ%s, %d maison%s" % [v.champs.size(), "s" if v.champs.size() > 1 else "", v.cabanes.size(), "s" if v.cabanes.size() > 1 else ""]]
 	var chantier := (v.batiments + v.cabanes).filter(func(m): return m.fait < 1.0)
 	if not chantier.is_empty():
 		t.append("en chantier : %s (%d %%)" % [Village.BATIMENTS[chantier[0].k].nom if chantier[0].has("k") else "une maison", int(chantier[0].fait * 100.0)])
 	if v.habitants >= v.places():
-		t.append("il manque des maisons")
-	elif eco.nourriture < v.prix_habitant():
-		t.append("il manque de la nourriture")
+		t.append("il manque des maisons" if v.habitants > v.places() else "les maisons sont pleines")
+	if v.sans_travail() > 0:
+		t.append("%d sans travail" % v.sans_travail())
 	for f in Village.BATIMENTS.size():
 		if not v.batiments.any(func(b): return b.k == f):
 			var b: Dictionary = Village.BATIMENTS[f]
@@ -2438,12 +2519,11 @@ func _faire_village() -> void:
 	lbl_village.append(a[1].get_child(0).get_child(0))
 	for reglage in [[19, Carte.ENCRE], [15, Carte.DOUX]]:
 		var l := _texte(a[1], reglage[0], reglage[1])
-		l.custom_minimum_size.x = 560
+		l.custom_minimum_size.x = 620
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		lbl_village.append(l)
-	for k in Village.METIERS.size():
-		var b := _carte(a[1], ["recolte", "village", "puits"][k], _choisir_metier.bind(k), Vector2(560, 58))
-		boutons_metiers.append(b)
+	fiche_village = FicheVillage.new(self)
+	a[1].add_child(fiche_village)
 
 func _chercher_village() -> void:
 	ou_village = -1
@@ -2473,24 +2553,14 @@ func _basculer_village() -> void:
 		eco.decouvertes["village"] = true
 	temps_ui = 1.0
 
-func _choisir_metier(k: int) -> void:
-	if ou_village < 0:
-		return
-	var v := eco.villages[ou_village]
-	_faire("metier", [ou_village, k], func(_ok): temps_ui = 1.0)
-	lbl_village[1].text = "%s : « %s »" % [v.prenom(interlocuteur), ["Des champs ! On prend les pelles.", "On va te construire un vrai village.", "On s'occupe du vert, compte sur nous."][k]]
-	sons.jouer("foret")
-	temps_ui = 1.0
-
 func _afficher_village() -> void:
 	var v := eco.villages[ou_village]
 	lbl_village[0].text = "Village : %s" % v.nom()
 	var finies := v.cabanes.filter(func(m): return m.fait >= 1.0).size()
-	lbl_village[2].text = "%s de %d habitants (place pour %d)  ·  %d champs  ·  %d maisons%s\n%s\nRéserves de la planète : %s de nourriture, %s de bois, %s de pierre%s" % [Village.RANGS[v.rang()].nom, v.habitants, v.places(), v.champs.size(), finies,
-		"  ·  une en chantier" if finies < v.cabanes.size() else "", _etat_batiments(v), _nombre(eco.nourriture), _nombre(eco.bois), _nombre(eco.pierre),
-		"\nUn nouvel habitant arrive quand il y a une place et %d de nourriture." % v.prix_habitant() if v.habitants < v.places() or v.metier == 1 else ""]
-	for k in boutons_metiers.size():
-		boutons_metiers[k].montrer(Village.METIERS[k].nom, Village.METIERS[k].aide, "métier actuel" if v.metier == k else "", v.metier != k, v.metier != k)
+	lbl_village[2].text = "%s de %d habitants, bonheur %d %%  ·  %d champs  ·  %d maisons%s\n%s\nRéserves des villages : nourriture %s, eau %s, bois %s, pierre %s" % [Village.RANGS[v.rang()].nom, v.habitants, v.bonheur, v.champs.size(), finies,
+		"  ·  une en chantier" if finies < v.cabanes.size() else "", _etat_batiments(v), _nombre(eco.nourriture), _nombre(eco.eau_a_boire), _nombre(eco.bois), _nombre(eco.pierre)]
+	fiche_village.numero = ou_village
+	fiche_village.afficher()
 
 func _etat_batiments(v: Village) -> String:
 	var t: Array[String] = []
@@ -3276,7 +3346,7 @@ func _rafraichir_ui() -> void:
 			b.montrer(nom, non.left(1).to_upper() + non.substr(1) if non != "" and commun == "" else gain, _nombre(prix) if places > 0 else "", non == "" and eco.seve >= prix)
 	if qg.visible:
 		lbl_peuple.visible = not eco.villages.is_empty() or eco.arche.construite
-		lbl_peuple.text = "%d colons, %d villages  ·  nourriture %s, bois %s, pierre %s" % [eco.population(), eco.villages.size(), _nombre(eco.nourriture), _nombre(eco.bois), _nombre(eco.pierre)]
+		lbl_peuple.text = "%d colons, %d villages  ·  nourriture %s, eau %s, bois %s, pierre %s" % [eco.population(), eco.villages.size(), _nombre(eco.nourriture), _nombre(eco.eau_a_boire), _nombre(eco.bois), _nombre(eco.pierre)]
 		if eco.villages.is_empty():
 			lbl_peuple.text = "%d espèces de retour. Le Semeur attend %d espèces et une planète assez verte pour réveiller des colons." % [eco.arche.relachees(), Arche.AVANT_COLONS]
 		var attente := eco.drones_en_attente()
