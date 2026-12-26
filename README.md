@@ -32,6 +32,18 @@ que l'hôte corrige en continu. Essai automatique avec trois copies du jeu : `te
 Essais sans écran : `tests/robot.gd` (une partie complète), `tests/commandes.gd` (les commandes), `tests/arcade.gd` (les quatre jeux),
 `tests/jardin.gd` (la carte postale du jardin : `-- /cap/x.png` pour en enregistrer l'image).
 
+## Jardins des amis (compte joueur du studio)
+Le jeu se connecte au compte joueur commun du studio (PocketBase du serveur, `scripts/compte.gd`) et y range la carte postale du
+jardin. Code serveur : `serveur/pb_migrations/1796800000_bloomfall_jardins.js` (collection fermée `bloomfall_jardins`, une carte par
+compte) et `serveur/pb_hooks/bloomfall*.js` (routes `/api/bloomfall/…` : envoyer_carte, ma_carte, amis, jardin, ajouter_ami,
+retirer_ami, offrir, ouvrir_cadeaux ; on ne voit la carte que des joueurs qui nous ont ajouté comme ami).
+Cadeaux entre amis (`scripts/cadeaux.gd`, collection fermée `bloomfall_cadeaux` de
+`serveur/pb_migrations/1796900000_bloomfall_cadeaux.js`) : un par ami toutes les 20 heures, seulement à qui nous a ajouté. Le déployeur du serveur les copie dans PocketBase
+après fusion. Essais contre un PocketBase **d'essai** (port 8190) : `serveur/outils/essai-jardins.mjs`,
+`serveur/outils/essai-cadeaux.mjs` et `tests/compte.gd` ; logique des cadeaux seule : `tests/cadeaux.gd`.
+
+Écran des amis de bout en bout, contre un PocketBase d'essai (jamais celui du serveur) : `tests/amis.gd`.
+
 ## Publier une version
 Changer `config/version` dans `project.godot` à chaque mise à jour visible : le jeu compare ce numéro à `version.json` (fait par le
 Dockerfile) et prévient les joueurs. La musique se refait avec `outils/musique/faire.sh`.

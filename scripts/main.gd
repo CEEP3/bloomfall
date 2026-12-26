@@ -174,6 +174,21 @@ var carte := ""                       # la carte graphique utilisée
 var btn_rendre := {}                     # confier un robot aux colons
 var lbl_drones: Label
 var img_carte: TextureRect                # la carte postale du jardin, écran « Planète vivante »
+var visite := Visite.new()              # la visite en 3D d'une carte postale (lot 2)
+var carte_montree := {}                 # la carte affichée à l'écran « Planète vivante » (la nôtre ou celle d'un ami)
+var compte := Compte.new()               # le compte joueur du studio (lot 2)
+var champ_pseudo := LineEdit.new()
+var champ_mdp := LineEdit.new()
+var btn_envoyer: Button
+var lbl_compte: Label
+var legende: Label
+var champ_ami := LineEdit.new()
+var liste_amis := VBoxContainer.new()
+var ligne_cadeau := HBoxContainer.new()  # « Pour X : petit mot, Graines rares, Coup d'arrosoir »
+var lbl_cadeau: Label
+var champ_mot := LineEdit.new()
+var pour_qui := ""                       # l'ami à qui on prépare un cadeau
+const LEGENDE := "Ta carte postale, vue d'en haut :\nc'est ce que tes amis verront\nde ton jardin."
 
 var ui := CanvasLayer.new()
 var lbl_seves: Array[Label] = []      # la sève, affichée sur la tablette et au QG
@@ -1045,6 +1060,24 @@ func _capturer() -> void:
 			_poser(_colonie(), eco.colonies[0])
 			colonies_vues = 1
 			planete.colonies_posees = 1
+		elif args[3] == "visite":      # la visite en 3D de la planète d'un ami imaginaire, « Aube »
+			for c in Globe.autour(Economie.BASE, 150.0):
+				eco.vie[c] = 1.0
+			for c in Globe.autour(Economie.BASE.rotated(Vector3.RIGHT, 0.8), 90.0):
+				eco.vie[c] = 0.85
+			for c in Globe.autour(Economie.BASE.rotated(Vector3.FORWARD, 1.1), 70.0):
+				eco.vie[c] = 0.4
+			var carte := Jardin.carte(eco, "Aube")
+			var saules := Economie.BASE.rotated(Vector3.RIGHT, 0.75)
+			var brume := Economie.BASE.rotated(Vector3.FORWARD, 0.3).rotated(Vector3.RIGHT, 0.3)
+			carte.villages = [{"nom": "Les Saules", "rang": 2, "habitants": 14, "d": [saules.x, saules.y, saules.z]},
+				{"nom": "Brume-Haute", "rang": 1, "habitants": 7, "d": [brume.x, brume.y, brume.z]},
+				{"nom": "Ancien", "rang": 0, "habitants": 4}]
+			carte.plantes = 412
+			carte.animaux = 5
+			visite.ouvrir(Jardin.valide(JSON.parse_string(JSON.stringify(carte))))
+			for k in 20:
+				await get_tree().process_frame
 		elif args[3] == "espace":
 			_ouvrir_espace()
 			zoom = zoom_voulu
@@ -1977,9 +2010,13 @@ func _faire_qg() -> void:
 	img_carte.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	img_carte.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	cadre.add_child(img_carte)
-	var legende := _texte(cadre, 14, Carte.DOUX)
-	legende.text = "Ta carte postale, vue d'en haut :\nc'est ce que tes amis verront\nde ton jardin."
-	legende.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var cote := VBoxContainer.new()
+	cote.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	cadre.add_child(cote)
+	legende = _texte(cote, 14, Carte.DOUX)
+	legende.text = LEGENDE
+	_bouton(cote, "Faire le tour en 3D", _visiter)
+	_panneau_compte(p)
 	# L'établi.
 	var e := _ecran_qg("etabli", "L'établi")
 	ecrans.etabli.anchor_left = 0.30         # deux colonnes : il lui faut plus de place
@@ -2024,6 +2061,185 @@ func _faire_qg() -> void:
 	lignes_registre.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lignes_registre.add_theme_constant_override("separation", 12)
 	defile.add_child(lignes_registre)
+	ui.add_child(visite)                     # par-dessus les écrans du QG
+
+## Sous la carte postale : le compte joueur du studio et l'envoi de la carte aux amis (lot 2).
+func _panneau_compte(p: VBoxContainer) -> void:
+	add_child(compte)
+	var boite := VBoxContainer.new()
+	boite.add_theme_constant_override("separation", 6)
+	p.add_child(boite)
+	var hors := HBoxContainer.new()                 # pas encore connecté
+	hors.add_theme_constant_override("separation", 6)
+	boite.add_child(hors)
+	_champ_papier(hors, champ_pseudo, 118)
+	_champ_papier(hors, champ_mdp, 118)
+	champ_pseudo.placeholder_text = "Pseudo"
+	champ_pseudo.max_length = 20
+	champ_mdp.placeholder_text = "Mot de passe"
+	champ_mdp.secret = true
+	champ_mdp.text_submitted.connect(func(_t): _compte_entrer(false))
+	_bouton(hors, "Entrer", _compte_entrer.bind(false))
+	_bouton(hors, "Créer", _compte_entrer.bind(true))
+	var dans := HBoxContainer.new()                 # connecté
+	dans.add_theme_constant_override("separation", 6)
+	boite.add_child(dans)
+	btn_envoyer = _bouton(dans, "Envoyer ma carte postale", _envoyer_carte)
+	_bouton(dans, "Se déconnecter", compte.deconnecter)
+	var ajout := HBoxContainer.new()                # les amis (communs à tous les jeux du studio)
+	ajout.add_theme_constant_override("separation", 6)
+	boite.add_child(ajout)
+	_champ_papier(ajout, champ_ami, 180)
+	champ_ami.placeholder_text = "Pseudo d'un ami"
+	champ_ami.max_length = 20
+	champ_ami.text_submitted.connect(func(_t): _ajouter_ami())
+	_bouton(ajout, "Ajouter", _ajouter_ami)
+	var defile := ScrollContainer.new()
+	defile.custom_minimum_size = Vector2(380, 96)
+	defile.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	boite.add_child(defile)
+	liste_amis.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	defile.add_child(liste_amis)
+	ligne_cadeau.add_theme_constant_override("separation", 6)   # un cadeau par ami et par jour (Cadeaux)
+	ligne_cadeau.visible = false
+	boite.add_child(ligne_cadeau)
+	lbl_cadeau = _texte(ligne_cadeau, 14, Carte.ENCRE)
+	_champ_papier(ligne_cadeau, champ_mot, 150)
+	champ_mot.placeholder_text = "Petit mot (facultatif)"
+	champ_mot.max_length = Cadeaux.MAX_MOT
+	for sorte in Cadeaux.SORTES:
+		_bouton(ligne_cadeau, Cadeaux.SORTES[sorte].nom, _offrir.bind(sorte)).tooltip_text = Cadeaux.SORTES[sorte].effet
+	_bouton(ligne_cadeau, "×", func() -> void: ligne_cadeau.visible = false)
+	lbl_compte = _texte(boite, 14, Carte.DOUX)
+	lbl_compte.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl_compte.custom_minimum_size.x = 380
+	var maj := func() -> void:
+		hors.visible = not compte.connecte()
+		dans.visible = compte.connecte()
+		ajout.visible = compte.connecte()
+		defile.visible = compte.connecte()
+		ligne_cadeau.visible = ligne_cadeau.visible and compte.connecte()
+		lbl_compte.text = ("Compte du studio : %s. Tes amis verront ta carte quand tu l'enverras." % compte.pseudo) if compte.connecte() \
+			else "Un compte du studio (le même que pour Ricochet) pour envoyer ta carte à tes amis."
+	compte.change.connect(maj)
+	compte.fini.connect(_compte_fini)
+	maj.call()
+
+## Un champ de texte sur le papier crème des écrans du QG.
+func _champ_papier(parent: Node, l: LineEdit, large: int) -> void:
+	l.custom_minimum_size = Vector2(large, 34)
+	l.add_theme_font_size_override("font_size", 15)
+	l.add_theme_color_override("font_color", Carte.ENCRE)
+	l.add_theme_color_override("caret_color", Carte.ENCRE)
+	l.add_theme_color_override("font_placeholder_color", Color(Carte.ENCRE, 0.45))
+	var fond := _style(Color(1, 1, 1, 0.75), 8)
+	fond.set_content_margin_all(6)
+	l.add_theme_stylebox_override("normal", fond)
+	l.add_theme_stylebox_override("focus", fond)
+	parent.add_child(l)
+
+func _compte_entrer(nouveau: bool) -> void:
+	if champ_pseudo.text.strip_edges() == "" or champ_mdp.text == "":
+		lbl_compte.text = "Écris ton pseudo et ton mot de passe."
+		return
+	lbl_compte.text = "Un instant…"
+	if nouveau:
+		compte.creer(champ_pseudo.text, champ_mdp.text)
+	else:
+		compte.connecter(champ_pseudo.text, champ_mdp.text)
+
+func _envoyer_carte() -> void:
+	btn_envoyer.disabled = true
+	lbl_compte.text = "La carte part…"
+	compte.appeler("envoyer_carte", {"carte": Jardin.carte(eco, compte.pseudo)})
+
+func _compte_fini(quoi: String, ok: bool, d: Variant, message: String) -> void:
+	if quoi == "envoyer_carte":
+		btn_envoyer.disabled = false
+	if not ok:
+		if quoi != "prolonger":
+			lbl_compte.text = message
+		return
+	match quoi:
+		"connexion":
+			champ_mdp.text = ""
+			lbl_compte.text = "Bonjour %s ! Tu peux envoyer ta carte postale." % compte.pseudo
+			compte.appeler("amis")
+			_ouvrir_cadeaux()
+		"envoyer_carte":
+			lbl_compte.text = "Carte postale envoyée : tes amis la verront."
+		"ajouter_ami":
+			champ_ami.text = ""
+			lbl_compte.text = "%s fait partie de tes amis. Tu verras sa carte dès que ce joueur t'ajoutera aussi." % Jardin._texte(d)
+			compte.appeler("amis")
+		"amis":
+			_montrer_amis(d)
+		"offrir":
+			ligne_cadeau.visible = false
+			champ_mot.text = ""
+			lbl_compte.text = "Cadeau laissé à %s : il l'ouvrira à son prochain passage au QG." % Jardin._texte(d)
+			compte.appeler("amis")
+		"ouvrir_cadeaux":
+			var lignes := Cadeaux.ouvrir(eco, Cadeaux.valides(d))
+			if not lignes.is_empty():
+				lbl_compte.text = "Cadeaux reçus :\n" + "\n".join(lignes)
+				sons.jouer("achat", -4.0)
+		"jardin":
+			var carte := Jardin.valide(d)
+			if carte.is_empty():
+				lbl_compte.text = "Cette carte postale est abîmée."
+				return
+			carte_montree = carte
+			img_carte.texture = ImageTexture.create_from_image(Jardin.image(carte, 128))
+			legende.text = "Le jardin de %s :\n%s de planète vivante,\n%d village(s)." % [carte.jardinier,
+				_pourcent(carte.vie), carte.villages.size()]
+
+## La carte affichée (la nôtre, ou celle d'un ami après « Voir »), en 3D.
+func _visiter() -> void:
+	if not carte_montree.is_empty():
+		visite.ouvrir(carte_montree, carte_montree.jardinier == "")
+
+## Les cadeaux laissés par les amis s'ouvrent au QG. Invité d'un équipage, la planète est celle de l'hôte : on attend.
+func _ouvrir_cadeaux() -> void:
+	if compte.connecte() and not eco.suit:
+		compte.appeler("ouvrir_cadeaux")
+
+func _preparer_cadeau(nom: String) -> void:
+	pour_qui = nom
+	lbl_cadeau.text = "Pour %s :" % nom
+	ligne_cadeau.visible = true
+	champ_mot.grab_focus()
+
+func _offrir(sorte: String) -> void:
+	if pour_qui != "":
+		compte.appeler("offrir", {"p": pour_qui, "sorte": sorte, "mot": champ_mot.text.strip_edges()})
+
+func _ajouter_ami() -> void:
+	if champ_ami.text.strip_edges() != "":
+		compte.appeler("ajouter_ami", {"p": champ_ami.text.strip_edges()})
+
+## La liste rendue par le serveur : on ne fait confiance à rien (textes coupés, nombres bornés).
+func _montrer_amis(d: Variant) -> void:
+	for n in liste_amis.get_children():
+		n.queue_free()
+	var amis: Array = d if d is Array else []
+	if amis.is_empty():
+		_texte(liste_amis, 14, Carte.DOUX).text = "Pas encore d'amis : ajoute le pseudo d'un joueur du studio."
+	for a in amis.slice(0, 200):
+		if not a is Dictionary:
+			continue
+		var ligne := HBoxContainer.new()
+		liste_amis.add_child(ligne)
+		var nom := Jardin._texte(a.get("pseudo", ""))
+		var t := _texte(ligne, 14, Carte.ENCRE)
+		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		if a.get("a_carte") == true:
+			t.text = "%s : %s" % [nom, _pourcent(clampf(Jardin._nombre(a.get("vie")), 0.0, 1.0))]
+			_bouton(ligne, "Voir", compte.appeler.bind("jardin", {"p": nom}))
+		else:
+			t.text = nom + (" : pas encore de carte" if a.get("me_suit") == true else " : ne t'a pas encore ajouté")
+		if a.get("peut_offrir") == true:
+			_bouton(ligne, "Offrir", _preparer_cadeau.bind(nom)).tooltip_text = "Un cadeau par jour : graines rares ou coup d'arrosoir"
 
 func _ouvrir_meuble(id: String) -> void:
 	match id:
@@ -2043,11 +2259,17 @@ func _ouvrir_meuble(id: String) -> void:
 	interieur.vers_meuble = ""
 	ecrans[id].visible = true
 	if id == "planete":
-		img_carte.texture = ImageTexture.create_from_image(Jardin.image(Jardin.carte(eco, ""), 128))
+		legende.text = LEGENDE
+		if compte.connecte():
+			compte.appeler("amis")
+			_ouvrir_cadeaux()
+		carte_montree = Jardin.carte(eco, "")
+		img_carte.texture = ImageTexture.create_from_image(Jardin.image(carte_montree, 128))
 	sons.jouer("achat", -8.0)
 	temps_ui = 1.0
 
 func _fermer_meuble() -> void:
+	visite.fermer()
 	interieur.ouvert = ""
 	for id in ecrans:
 		ecrans[id].visible = false
@@ -2789,6 +3011,8 @@ func _appliquer_qualite() -> void:
 	var points := float(maxi(taille.x * taille.y, 1))
 	vp.scaling_3d_scale = clampf(sqrt([480000.0, 950000.0, 2100000.0][qualite] / points), 0.3, 1.0)
 	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_2X][qualite]
+	visite.vue.msaa_3d = vp.msaa_3d      # la visite chez un ami suit la même qualité
+	visite.vue.scaling_3d_scale = vp.scaling_3d_scale
 	env.ssao_enabled = qualite == 2      # les effets les plus chers
 	env.glow_enabled = qualite > 0
 	planete.proche = [6.0, 11.0, 15.0][qualite]
@@ -3106,6 +3330,10 @@ func _unhandled_key_input(e: InputEvent) -> void:
 					else:
 						salle.quitter()
 				KEY_G: saluer()
+			return
+		if visite.visible:                   # la visite en 3D passe avant le reste : Échap la referme
+			if touche == KEY_ESCAPE:
+				visite.fermer()
 			return
 		match touche:
 			KEY_G: saluer()

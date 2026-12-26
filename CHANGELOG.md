@@ -1,5 +1,29 @@
 # Journal des versions
 
+## Version 1.8
+- **Les villages à leur place** : dans la visite en 3D d'une planète, chaque village apparaît là où il a été fondé, avec ses
+  petites maisons (plus il est grand, plus il y en a) et son nom, qui s'efface quand le village passe de l'autre côté.
+  Il faut que la carte postale ait été envoyée avec la version 1.8 ; les anciennes cartes montrent toujours la liste.
+
+## Version 1.7
+- **Des cadeaux pour tes amis** : au QG, écran « Planète vivante », le bouton « Offrir » à côté d'un ami (qui t'a ajouté lui aussi)
+  laisse un cadeau par jour : des **graines rares** (un sachet de sève, environ 4 minutes de récolte) ou un **coup d'arrosoir**
+  (réservoir plein et jet 30 % plus fort pendant 5 minutes), avec un petit mot si tu veux.
+- Les cadeaux reçus s'ouvrent tout seuls à ton prochain passage à cet écran, avec le nom de l'ami et son mot.
+
+## Version 1.6
+- **Visiter le jardin d'un ami en 3D** : au QG, écran « Planète vivante », le bouton « Faire le tour en 3D » montre la planète
+  de la carte affichée (la tienne, ou celle d'un ami après « Voir ») : un globe qu'on fait tourner à la souris, des forêts là où
+  elle a reverdi, et la liste de ses villages. Échap pour revenir.
+
+## Version 1.5
+- **Le compte du studio dans Bloomfall** : au QG, écran « Planète vivante », on entre son pseudo et son mot de passe (le même
+  compte que pour Ricochet), ou on en crée un. Le jeu s'en souvient ; le mot de passe n'est jamais gardé.
+- **Envoyer sa carte postale** : un bouton range la carte du jardin sur le serveur. Seuls les joueurs que tu as ajoutés comme
+  amis pourront la regarder.
+- **Tes amis** : ajoute le pseudo d'un joueur du studio. La liste montre la part de vie de leur planète, et « Voir » affiche leur
+  carte postale à la place de la tienne (dès qu'ils t'ont ajouté eux aussi).
+
 ## Version 1.4.1
 - **« WebGL context lost »** : si le navigateur refuse la 3D au démarrage (vu sur Safari), le jeu réessaie tout seul, puis dit quoi
   faire en français. S'il la coupe en pleine partie, un bouton relance le jeu en image légère, avec la dernière sauvegarde.

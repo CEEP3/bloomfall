@@ -3,7 +3,7 @@ config_version=5
 
 [application]
 config/name="Bloomfall"
-config/version="1.4.1"
+config/version="1.8"
 config/description="Reverdir une planète morte."
 run/main_scene="res://scenes/main.tscn"
 config/icon="res://icone.png"
