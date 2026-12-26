@@ -1,5 +1,10 @@
 # Journal des versions
 
+## Version 1.8
+- **Les villages à leur place** : dans la visite en 3D d'une planète, chaque village apparaît là où il a été fondé, avec ses
+  petites maisons (plus il est grand, plus il y en a) et son nom, qui s'efface quand le village passe de l'autre côté.
+  Il faut que la carte postale ait été envoyée avec la version 1.8 ; les anciennes cartes montrent toujours la liste.
+
 ## Version 1.7
 - **Des cadeaux pour tes amis** : au QG, écran « Planète vivante », le bouton « Offrir » à côté d'un ami (qui t'a ajouté lui aussi)
   laisse un cadeau par jour : des **graines rares** (un sachet de sève, environ 4 minutes de récolte) ou un **coup d'arrosoir**

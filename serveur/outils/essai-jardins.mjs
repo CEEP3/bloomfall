@@ -18,10 +18,11 @@ const verifie = (nom, vrai, detail) => { console.log((vrai ? 'OK    ' : 'ÉCHEC 
 
 const sel = Date.now() % 100000;
 const a = await compte('Ana' + sel), b = await compte('Bea' + sel);
-const carte = { version: 1, jardinier: 'Usurpateur', vie: 0.42, carte: Buffer.alloc(300, 7).toString('base64'), plantes: 12,
-  animaux: 4, villages: [{ nom: 'Brume\nclaire', rang: 9, habitants: 30 }], heure: 1 };
+const carte = { version: 2, jardinier: 'Usurpateur', vie: 0.42, carte: Buffer.alloc(300, 7).toString('base64'), plantes: 12,
+  animaux: 4, villages: [{ nom: 'Brume\nclaire', rang: 9, habitants: 30, d: [0.123, 5, -0.5] }, { nom: 'Perdu', d: [0, 0, 0] }], heure: 1 };
 let r = await appel(a, 'envoyer_carte', { carte });
-verifie('envoyer une carte', r.ok && r.corps.jardinier === 'Ana' + sel && r.corps.villages[0].rang === 3 && r.corps.villages[0].nom === 'Brume claire', r);
+verifie('envoyer une carte', r.ok && r.corps.jardinier === 'Ana' + sel && r.corps.villages[0].rang === 3 && r.corps.villages[0].nom === 'Brume claire'
+  && JSON.stringify(r.corps.villages[0].d) === '[0.12,1,-0.5]' && !('d' in r.corps.villages[1]), r);
 r = await appel(a, 'envoyer_carte', { carte });
 verifie('deuxième envoi trop rapide refusé', r.statut === 400, r);
 r = await appel(a, 'envoyer_carte', { carte: { ...carte, carte: 'pas du base64 !' } });

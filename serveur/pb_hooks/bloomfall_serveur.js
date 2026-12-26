@@ -3,7 +3,7 @@
 // qui nous ont ajouté comme ami. Les amis sont ceux du compte joueur du studio (collection « amis », commune).
 // La carte est vérifiée ici comme dans le jeu (scripts/jardin.gd, Jardin.valide) : version, tailles, nombres bornés.
 
-const VERSION = 1;
+const VERSION = 2;           // 2 : chaque village a sa direction « d » sur le globe (les cartes 1 restent acceptées)
 const MAX_CARTE = 16384;      // caractères base64 de la carte compressée (comme Jardin.MAX_CARTE)
 const MAX_TEXTE = 24;
 const MAX_VILLAGES = 14;
@@ -42,16 +42,28 @@ const datePb = (ms) => new Date(ms).toISOString().replace('T', ' ');
 const num = (x) => (typeof x === 'number' && isFinite(x) ? x : 0);
 const borne = (x, a, b) => Math.min(b, Math.max(a, x));
 
+// Trois nombres entre -1 et 1, arrondis au centième (où est le village sur le globe), ou null.
+function direction(x) {
+  if (!Array.isArray(x) || x.length !== 3) return null;
+  const v = x.map((k) => Math.round(borne(num(k), -1, 1) * 100) / 100);
+  return v[0] * v[0] + v[1] * v[1] + v[2] * v[2] < 0.25 ? null : v;
+}
+
 // Copie propre d'une carte envoyée par le jeu, ou une erreur. Le nom du jardinier est toujours le pseudo du compte.
 function carteValide(d, pseudo) {
-  if (!d || typeof d !== 'object' || Array.isArray(d) || d.version !== VERSION) throw new ErreurJeu('Carte postale illisible.');
+  if (!d || typeof d !== 'object' || Array.isArray(d) || (d.version !== 1 && d.version !== VERSION)) throw new ErreurJeu('Carte postale illisible.');
   const c = d.carte;
   if (typeof c !== 'string' || c.length < 8 || c.length > MAX_CARTE || !/^[A-Za-z0-9+/]+={0,2}$/.test(c)) {
     throw new ErreurJeu('Carte postale abîmée.');
   }
   const villages = (Array.isArray(d.villages) ? d.villages : []).slice(0, MAX_VILLAGES)
     .filter((v) => v && typeof v === 'object')
-    .map((v) => ({ nom: texte(v.nom), rang: borne(Math.floor(num(v.rang)), 0, MAX_RANG), habitants: borne(Math.floor(num(v.habitants)), 0, 9999) }));
+    .map((v) => {
+      const o = { nom: texte(v.nom), rang: borne(Math.floor(num(v.rang)), 0, MAX_RANG), habitants: borne(Math.floor(num(v.habitants)), 0, 9999) };
+      const dir = direction(v.d);
+      if (dir) o.d = dir;
+      return o;
+    });
   return {
     version: VERSION, jardinier: pseudo, vie: borne(num(d.vie), 0, 1), carte: c,
     plantes: borne(Math.floor(num(d.plantes)), 0, 999999), animaux: borne(Math.floor(num(d.animaux)), 0, 99),

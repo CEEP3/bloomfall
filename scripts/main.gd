@@ -1068,7 +1068,11 @@ func _capturer() -> void:
 			for c in Globe.autour(Economie.BASE.rotated(Vector3.FORWARD, 1.1), 70.0):
 				eco.vie[c] = 0.4
 			var carte := Jardin.carte(eco, "Aube")
-			carte.villages = [{"nom": "Les Saules", "rang": 2, "habitants": 14}, {"nom": "Brume-Haute", "rang": 1, "habitants": 7}]
+			var saules := Economie.BASE.rotated(Vector3.RIGHT, 0.75)
+			var brume := Economie.BASE.rotated(Vector3.FORWARD, 0.3).rotated(Vector3.RIGHT, 0.3)
+			carte.villages = [{"nom": "Les Saules", "rang": 2, "habitants": 14, "d": [saules.x, saules.y, saules.z]},
+				{"nom": "Brume-Haute", "rang": 1, "habitants": 7, "d": [brume.x, brume.y, brume.z]},
+				{"nom": "Ancien", "rang": 0, "habitants": 4}]
 			carte.plantes = 412
 			carte.animaux = 5
 			visite.ouvrir(Jardin.valide(JSON.parse_string(JSON.stringify(carte))))
