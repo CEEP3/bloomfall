@@ -25,6 +25,26 @@ func _init() -> void:
 	eco.elans["jet"] = [0.6, 1000.0]         # un meilleur élan (arcade) n'est pas raboté par le cadeau
 	Cadeaux.ouvrir(eco, Cadeaux.valides([{"de": "A", "sorte": "arrosoir"}]))
 	_dire(eco.elans.jet == [0.6, 1000.0], "un élan plus fort déjà en cours est gardé")
+	# Échanger des espèces : les boutures.
+	var b := Cadeaux.valides([{"de": "Lune", "sorte": "bouture_3"}, {"sorte": "bouture_9"}, {"sorte": "bouture_01"},
+		{"sorte": "bouture_-1"}, {"sorte": "bouture_"}, {"sorte": 3}])
+	_dire(b.size() == 1 and Cadeaux.espece(b[0].sorte) == 3 and Cadeaux.nom(b[0].sorte) == "Bouture de pommier", "seules les vraies boutures passent")
+	var eco2 := Economie.new()
+	_dire(Cadeaux.boutures_possibles(eco2).is_empty(), "rien de planté : pas de bouture à offrir")
+	var s0 := eco2.seve
+	var l2 := Cadeaux.ouvrir(eco2, b)
+	print(l2[0])
+	_dire(eco2.plantes.is_empty() and eco2.seve > s0, "pas d'herbe haute près du camp : la bouture devient des graines")
+	for i in Globe.autour(Economie.BASE, 30.0):         # de l'herbe haute tout autour de la capsule
+		eco2.vie[i] = 1.0
+	var prix := eco2.cout_plante(3)
+	l2 = Cadeaux.ouvrir(eco2, b)
+	print(l2[0])
+	_dire(eco2.plantes.size() == 1 and eco2.plantes[0].e == 3 and eco2.plantes[0].has("cadeau") and "plantée" in l2[0], "la bouture pousse sur l'herbe haute")
+	_dire(eco2.refus_plante(3, eco2.plantes[0].d, []) == "", "à une place où l'on aurait pu planter")
+	_dire(eco2.cout_plante(3) == prix and Cadeaux.boutures_possibles(eco2).is_empty(), "elle ne fait pas monter les prix et ne se réoffre pas")
+	eco2.plantes.append({"e": 1, "d": Economie.BASE, "age": 0.0})
+	_dire(Cadeaux.boutures_possibles(eco2) == [1], "on offre ce qu'on a planté soi-même")
 	print("RÉSULTAT : ", "OK" if _echecs == 0 else "%d ÉCHEC(S)" % _echecs)
 	quit(_echecs)
 

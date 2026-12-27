@@ -47,6 +47,15 @@ r = await appel(a, 'offrir', { p: B, sorte: 'graines' });
 verifie('même ouvert, toujours un par jour', r.statut === 400, r);
 r = await appel(a, 'ouvrir_cadeaux');
 verifie('Cara reçoit l\'arrosoir', r.ok && r.corps.length === 1 && r.corps[0].sorte === 'arrosoir' && r.corps[0].mot === '', r);
+// Échanger des espèces : les boutures (bouture_0 à bouture_4, comme Economie.PLANTES).
+const C = 'Elio' + sel, c = await compte(C);
+await appel(c, 'ajouter_ami', { p: A });
+r = await appel(a, 'offrir', { p: C, sorte: 'bouture_9' });
+verifie('bouture d\'une espèce inconnue refusée', r.statut === 400, r);
+r = await appel(a, 'offrir', { p: C, sorte: 'bouture_3', mot: 'Un pommier pour toi' });
+verifie('bouture offerte', r.ok, r);
+r = await appel(c, 'ouvrir_cadeaux');
+verifie('bouture reçue', r.ok && r.corps.length === 1 && r.corps[0].sorte === 'bouture_3', r);
 const direct = await fetch(PB + '/collections/bloomfall_cadeaux/records', { headers: { Authorization: b } });
 verifie('collection fermée aux accès directs', direct.status === 403 || (await direct.json()).items?.length === 0, direct.status);
 console.log(echecs ? `${echecs} échec(s)` : 'Tout est bon.');
