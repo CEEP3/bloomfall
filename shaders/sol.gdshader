@@ -5,7 +5,7 @@ render_mode specular_disabled, diffuse_lambert;
 uniform sampler2D detail : filter_linear_mipmap, repeat_enable;     // r : terre, v : roche, b : pinceau
 uniform sampler2D relief : filter_linear_mipmap, repeat_enable;     // rv : terre, ba : roche
 uniform sampler2D vie : filter_linear, repeat_disable;
-uniform sampler2D terrain : filter_linear, repeat_disable;        // 64 x 64 (rouge : cendre épaisse, vert : glace)
+uniform sampler2D terrain : filter_linear, repeat_disable;        // 64 x 64 (rouge : cendre épaisse, vert : glace, les deux : cendre profonde)
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;     // bruit précalculé : bien moins cher
 uniform vec3 pousse = vec3(0.0);        // où est Pousse
 uniform float rayon = 0.0;              // le cercle dessiné au sol (0 = aucun)
@@ -36,6 +36,8 @@ void fragment() {
 	float vb = clamp(v + (fin - 0.5) * 0.45 * smoothstep(0.0, 0.15, v) * (1.0 - smoothstep(0.85, 1.0, v)), 0.0, 1.0);
 	vec3 c = mix(cendre2, cendre, clamp(grand * 0.8 + moyen * 0.4, 0.0, 1.0)) * (0.88 + 0.2 * fin);
 	vec2 te = texture(terrain, clamp(UV, vec2(0.5 / 64.0), vec2(1.0 - 0.5 / 64.0))).rg;
+	float fond = smoothstep(0.52, 0.80, min(te.r, te.g) + (moyen - 0.5) * 0.35) * (1.0 - gagne);
+	te -= vec2(min(te.r, te.g));             // le bord des plaques n'est ni de la glace, ni de la croûte
 	float epais = smoothstep(0.38, 0.62, te.r + (moyen - 0.5) * 0.5);
 	te *= 1.0 - gagne;
 	epais *= 1.0 - gagne;
@@ -44,6 +46,7 @@ void fragment() {
 	float rides = 0.5 + 0.5 * sin((UV.x * 1.3 + UV.y) * 330.0 + moyen * 14.0);
 	float espace = smoothstep(140.0, 420.0, -VERTEX.z);      // de très loin : des teintes plus douces, sans rides
 	c = mix(c, mix(vec3(0.115, 0.10, 0.125), vec3(0.20, 0.175, 0.20), mix(rides * 0.7 + fin * 0.3, 0.75, espace)), epais * (1.0 - 0.52 * espace));
+	c = mix(c, mix(vec3(0.085, 0.045, 0.075), vec3(0.17, 0.085, 0.12), clamp(grand * 0.7 + fin * 0.5, 0.0, 1.0)), fond * (1.0 - 0.35 * espace));
 	// Le grain peint de la roche et de la terre, à deux échelles pour ne pas voir la répétition.
 	vec3 de = texture(detail, UV * 97.0).rgb;
 	vec3 de2 = texture(detail, UV.yx * 31.0).rgb;
@@ -65,6 +68,9 @@ void fragment() {
 	}
 	ALBEDO = c;
 	EMISSION = vec3(0.45, 1.0, 0.55) * gagne * (1.0 - smoothstep(0.02, 0.16, loin - onde)) * 0.75;
+	// La cendre profonde couve encore : de fines veines de braise.
+	float veine = 1.0 - smoothstep(0.0, 0.028, abs(texture(grain, UV * 9.0).r - 0.5));
+	EMISSION += vec3(1.0, 0.30, 0.08) * veine * fond * (0.35 + 0.25 * sin(TIME * 0.7 + grand * 12.0)) * (1.0 - 0.6 * espace);
 	// Le relief : la lumière accroche les cailloux et les plis de la cendre.
 	vec4 re = texture(relief, UV * 97.0) * 2.0 - 1.0;
 	vec4 re2 = texture(relief, UV.yx * 31.0) * 2.0 - 1.0;

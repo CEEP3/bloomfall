@@ -4,7 +4,7 @@ class_name FicheVillage
 extends VBoxContainer
 
 const BESOINS := ["Manger", "Boire", "Logement", "Cadre de vie"]
-const COURTS := ["nourriture", "bois", "arrosent", "eau", "sève"]
+const COURTS := ["nourriture", "bois", "arrosent", "eau", "savoir"]
 
 var jeu                                  # main.gd
 var numero := 0
@@ -113,7 +113,7 @@ func afficher() -> void:
 		f.nombre.text = str(v.postes[m])
 		f.moins.disabled = v.postes[m] <= 0
 		f.plus.disabled = libres <= 0
-		f.rapport.text = COURTS[m] if v.postes[m] <= 0 or m == 2 else ("+%s %% de sève" % jeu._nombre(v.rapport(m) * 100.0) if m == 4 else "+%s %s/min" % [jeu._nombre(v.rapport(m)), "" if m == 0 else COURTS[m]])
+		f.rapport.text = COURTS[m] if v.postes[m] <= 0 or m == 2 else ("+%s savoir/min" % jeu._nombre(v.bras(4) * 4.0 * jeu.eco.societe.si("herbier", 1.5)) if m == 4 else "+%s %s/min" % [jeu._nombre(v.rapport(m)), "" if m == 0 else COURTS[m]])
 	_libres.text = "%d sans travail" % libres if libres > 0 else "Tout le monde travaille"
 	_libres.add_theme_color_override("font_color", Carte.BRIQUE if libres > 0 else Carte.DOUX)
 	Carte.choisi(_equilibre, v.auto)

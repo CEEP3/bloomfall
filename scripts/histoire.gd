@@ -27,12 +27,12 @@ const REPONSES := [
 	"La graine de l'Arbre-Monde ! Montrons-la aux villages : ils vont bâtir un jardin digne d'elle.",
 ]
 const PHASES := [
-	{"nom": "Tracer le jardin", "fait": "Les terrasses du grand jardin sont tracées. Prochaine étape : l'eau.", "vie": 0.45, "bois": 400.0, "pierre": 300.0, "nourriture": 0.0, "seve": 0.0, "habitants": 0},
-	{"nom": "Creuser les canaux", "fait": "L'eau coule dans le grand jardin ! Il ne manque plus que les arches.", "vie": 0.0, "bois": 0.0, "pierre": 300.0, "nourriture": 0.0, "seve": 2e7, "habitants": 40},
-	{"nom": "Dresser les arches", "fait": "Le grand jardin est prêt. Les colons t'attendent pour planter la graine.", "vie": 0.0, "bois": 600.0, "pierre": 0.0, "nourriture": 800.0, "seve": 0.0, "habitants": 60},
-	{"nom": "Planter la graine de l'Arbre-Monde", "fait": "", "vie": 0.60, "bois": 0.0, "pierre": 0.0, "nourriture": 0.0, "seve": 0.0, "habitants": 0},
+	{"nom": "Tracer le jardin", "fait": "Les terrasses du grand jardin sont tracées. Prochaine étape : l'eau.", "vie": 0.50, "bois": 600.0, "pierre": 400.0, "nourriture": 0.0, "eau_a_boire": 0.0, "seve": 0.0, "habitants": 40, "decouvertes": 0, "bonheur": 0},
+	{"nom": "Creuser les canaux", "fait": "L'eau coule dans le grand jardin ! Il ne manque plus que les arches.", "vie": 0.0, "bois": 0.0, "pierre": 650.0, "nourriture": 0.0, "eau_a_boire": 800.0, "seve": 2e7, "habitants": 100, "decouvertes": 4, "bonheur": 0},
+	{"nom": "Dresser les arches", "fait": "Le grand jardin est prêt. Les colons t'attendent pour planter la graine.", "vie": 0.0, "bois": 1800.0, "pierre": 0.0, "nourriture": 1500.0, "eau_a_boire": 0.0, "seve": 0.0, "habitants": 200, "decouvertes": 8, "bonheur": 75},
+	{"nom": "Planter la graine de l'Arbre-Monde", "fait": "", "vie": 0.88, "bois": 0.0, "pierre": 0.0, "nourriture": 0.0, "eau_a_boire": 0.0, "seve": 0.0, "habitants": 300, "decouvertes": 0, "bonheur": 80, "langue": true},
 ]
-const DUREE := 90.0                      # secondes de chantier par étape
+const DUREE := 180.0                     # secondes de chantier par étape
 
 var eco                                  # l'Economie
 var vestiges: Array[Vector3] = []
@@ -171,9 +171,15 @@ func besoins() -> Array:
 		t.append(["planète vivante : %d %% sur %d %%" % [mini(int(eco.planete_vivante() * 100.0), int(p.vie * 100.0)), int(p.vie * 100.0)], eco.planete_vivante() >= p.vie])
 	if p.habitants > 0:
 		t.append(["colons : %d sur %d" % [eco.population(), p.habitants], eco.population() >= p.habitants])
-	for quoi in ["bois", "pierre", "nourriture"]:
+	if p.bonheur > 0:
+		t.append(["bonheur des villages : %d %% sur %d %%" % [eco.bonheur_moyen(), p.bonheur], eco.bonheur_moyen() >= p.bonheur])
+	if p.decouvertes > 0:
+		t.append(["découvertes : %d sur %d" % [eco.societe.faites.size(), p.decouvertes], eco.societe.faites.size() >= p.decouvertes])
+	if p.has("langue"):
+		t.append(["découverte : la langue des anciens", eco.societe.sait("langue")])
+	for quoi in ["bois", "pierre", "nourriture", "eau_a_boire"]:
 		if p[quoi] > 0.0:
-			t.append(["%s : %d sur %d" % [quoi, int(eco.get(quoi)), int(p[quoi])], eco.get(quoi) >= p[quoi]])
+			t.append(["%s : %d sur %d" % ["eau" if quoi == "eau_a_boire" else quoi, int(eco.get(quoi)), int(p[quoi])], eco.get(quoi) >= p[quoi]])
 	if p.seve > 0.0:
 		t.append(["sève : 20 M", eco.seve >= p.seve])
 	return t
@@ -186,8 +192,9 @@ func batir() -> bool:
 	if not peut_batir():
 		return false
 	var p: Dictionary = PHASES[phase]
-	for quoi in ["bois", "pierre", "nourriture", "seve"]:
+	for quoi in ["bois", "pierre", "nourriture", "eau_a_boire", "seve"]:
 		eco.set(quoi, eco.get(quoi) - p[quoi])
+	eco.reserver = false                     # l'étape est payée : les villages rebâtissent
 	if phase == PHASES.size() - 1:
 		phase += 1
 		fini = true

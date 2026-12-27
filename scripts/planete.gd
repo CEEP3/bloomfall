@@ -130,8 +130,8 @@ func _image_terrain(f: int) -> Image:
 	o.resize(8192)
 	for k in 4096:
 		var t := eco.terrain[f * 4096 + k]
-		o[k * 2] = 255 if t == Economie.EPAISSE else 0
-		o[k * 2 + 1] = 255 if t == Economie.GLACE else 0
+		o[k * 2] = 255 if t in [Economie.EPAISSE, Economie.PROFONDE] else 0
+		o[k * 2 + 1] = 255 if t in [Economie.GLACE, Economie.PROFONDE] else 0       # les deux à la fois : la cendre profonde
 	return Image.create_from_data(64, 64, false, Image.FORMAT_RG8, o)
 
 ## Les gros rochers encore debout, seulement ceux des environs.
