@@ -29,7 +29,7 @@ docker run --rm -v "$PWD":/projet -w /projet ceep3/godot:4.8 godot --headless -s
 Dans le conteneur, Caddy lui confie `/equipage`. La planète vit chez l'hôte (`scripts/equipage.gd`) ; les invités en ont une copie
 que l'hôte corrige en continu. Essai automatique avec trois copies du jeu : `tests/equipe.gd`.
 
-Essais sans écran : `tests/robot.gd` (une partie complète), `tests/commandes.gd` (les commandes), `tests/arcade.gd` (les quatre jeux),
+Essais sans écran : `tests/robot.gd` (une partie complète), `tests/population.gd` (les colons), `tests/commandes.gd` (les commandes), `tests/arcade.gd` (les quatre jeux),
 `tests/jardin.gd` (la carte postale du jardin : `-- /cap/x.png` pour en enregistrer l'image).
 
 ## Jardins des amis (compte joueur du studio)
@@ -43,6 +43,9 @@ après fusion. Essais contre un PocketBase **d'essai** (port 8190) : `serveur/ou
 `serveur/outils/essai-cadeaux.mjs` et `tests/compte.gd` ; logique des cadeaux seule : `tests/cadeaux.gd`.
 
 Écran des amis de bout en bout, contre un PocketBase d'essai (jamais celui du serveur) : `tests/amis.gd`.
+
+Essayer sans tout rejouer : `?essai=colons` à l'adresse d'une préversion (ou `-- --essai=colons`) ouvre une partie à part, juste avant
+l'arrivée des colons (`scripts/essai.gd`).
 
 ## Publier une version
 Changer `config/version` dans `project.godot` à chaque mise à jour visible : le jeu compare ce numéro à `version.json` (fait par le

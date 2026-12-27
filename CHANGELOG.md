@@ -1,5 +1,18 @@
 # Journal des versions
 
+## Version 1.9
+- **Une vraie gestion de la population** : dans chaque village, on répartit les habitants avec − et + entre agriculteurs,
+  bâtisseurs, jardiniers, **puisatiers** (l'eau à boire) et **chercheurs** (un peu plus de sève). « Équilibrer » laisse le village
+  s'organiser tout seul.
+- **Quatre besoins** : manger, boire, être logé, vivre dans un bel endroit. La nourriture et l'eau sont consommées chaque minute ;
+  quand une réserve baisse, on se rationne peu à peu.
+- **Le bonheur** : un village heureux travaille plus vite. Très malheureux pendant longtemps, certains habitants remontent au
+  Semeur. Personne ne meurt, il en reste toujours quatre, et rien ne se dégrade quand le jeu est fermé.
+- **Réveiller des colons et fonder des villages** : le Semeur ne les envoie plus tout seul (sauf les tout premiers). On choisit
+  combien, où et quand.
+- **La table des villages devient un tableau de bord** : réserves, gains et pertes par minute, bonheur, et ce qui ne va pas.
+- Les parties en cours gardent leurs villages, qui se répartissent le travail, avec dix minutes de réserves.
+
 ## Version 1.7
 - **Des cadeaux pour tes amis** : au QG, écran « Planète vivante », le bouton « Offrir » à côté d'un ami (qui t'a ajouté lui aussi)
   laisse un cadeau par jour : des **graines rares** (un sachet de sève, environ 4 minutes de récolte) ou un **coup d'arrosoir**

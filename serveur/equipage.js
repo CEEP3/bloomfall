@@ -4,7 +4,7 @@ import { WebSocketServer } from 'ws';
 import { randomInt, randomUUID } from 'node:crypto';
 
 const PORT = Number(process.env.PORT_EQUIPAGE || 9000);
-const VERSION = 1;
+const VERSION = 2;
 const MAX_JOUEURS = 6, MAX_SALONS = 60, MAX_PAR_ADRESSE = 12;
 const ATTENTE_HOTE = 90_000;          // l'hôte a ce temps pour revenir après une coupure
 const DEBIT = { hote: [3_000_000, 16_000_000], invite: [300_000, 2_000_000] };   // octets par seconde, et réserve

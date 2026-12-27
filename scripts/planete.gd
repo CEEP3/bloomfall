@@ -166,8 +166,9 @@ func _animer_colons() -> void:
 			continue
 		var t := Globe.tangente(v.centre)
 		for k in mini(v.habitants, COLONS_VUS):
-			var o := place_colon(v, k, temps)
-			var o2 := place_colon(v, k, temps + 0.25)
+			var m := v.poste_de(k)
+			var o := place_colon(v, k, temps, m)
+			var o2 := place_colon(v, k, temps + 0.25, m)
 			var p := Globe.avancer(v.centre, t.rotated(v.centre, o.x), o.y)
 			var q := Globe.avancer(v.centre, t.rotated(v.centre, o2.x), o2.y)
 			if sorties.has(c):                       # ils descendent la rampe un par un
@@ -186,7 +187,7 @@ func _animer_colons() -> void:
 			if k % 4 == 3 and v.a_batiment(2):       # les enfants de l'école
 				b = b.scaled_local(Vector3.ONE * 0.66)
 			_colons.set_instance_transform(n, Transform3D(b, Globe.point(p)))
-			_colons.set_instance_custom_data(n, Color(0.0 if pas > 0.02 else 1.0, k * 0.37, 0.95 if pas > 0.02 else 0.45, fposmod((v.numero * 5 + k) * 0.618, 1.0) * 0.99 + v.metier + 1))
+			_colons.set_instance_custom_data(n, Color(0.0 if pas > 0.02 else 1.0, k * 0.37, 0.95 if pas > 0.02 else 0.45, fposmod((v.numero * 5 + k) * 0.618, 1.0) * 0.99 + m + 1))
 			colons_vus.append([c, k, p])
 			ombres.append(Transform3D(b, Globe.point(p)))
 			n += 1
@@ -208,20 +209,21 @@ func _animer_colons() -> void:
 		_voiles.set_instance_transform(k, _moulins[k].rotated_local(Vector3.BACK, temps * 1.1 + k))
 
 ## Où se trouve le colon k à l'instant t : (angle, distance) autour du dôme.
-func place_colon(v: Village, k: int, t: float) -> Vector2:
+func place_colon(v: Village, k: int, t: float, m := v.poste_de(k)) -> Vector2:
 	var u := t / 15.0 + k * 0.37 + v.numero * 0.21
 	var i := floori(u)
-	var a := _lieu_colon(v, k, i)
-	var b := _lieu_colon(v, k, i + 1)
+	var a := _lieu_colon(v, k, i, m)
+	var b := _lieu_colon(v, k, i + 1, m)
 	return Vector2(lerp_angle(a.x, b.x, smoothstep(0.0, 0.75, fposmod(u, 1.0))), lerpf(a.y, b.y, smoothstep(0.0, 0.75, fposmod(u, 1.0))))
 
-func _lieu_colon(v: Village, k: int, i: int) -> Vector2:
+## Chacun va là où est son travail : aux champs, aux chantiers, à la pompe, à l'école, ou plus loin arroser.
+func _lieu_colon(v: Village, k: int, i: int, m: int) -> Vector2:
 	var s := i * 7 + k * 5
-	var lieux: Array = v.champs if v.metier == 0 else (v.cabanes + v.batiments if v.metier == 1 else [])
+	var lieux: Array = v.champs if m == 0 else (v.cabanes + v.batiments if m == 1 else (v.batiments.filter(func(b): return b.k == (0 if m == 3 else 2)) if m >= 3 else []))
 	if s % 3 != 0 and not lieux.is_empty():
 		var p: Dictionary = lieux[(s / 3 + k) % lieux.size()]
-		return Vector2(p.a + (fposmod(s * 0.618, 1.0) - 0.5) * 4.0 / p.r, p.r - ((4.0 if p.has("k") else 2.7) if v.metier == 1 else 1.5 * sin(s)))
-	return Vector2(fposmod(s * 2.39996, TAU), 5.0 + 6.0 * fposmod(s * 0.618, 1.0) + (14.0 if v.metier == 2 and s % 3 != 0 else 0.0))
+		return Vector2(p.a + (fposmod(s * 0.618, 1.0) - 0.5) * 4.0 / p.r, p.r - ((4.0 if p.has("k") else 2.7) if m != 0 else 1.5 * sin(s)))
+	return Vector2(fposmod(s * 2.39996, TAU), 5.0 + 6.0 * fposmod(s * 0.618, 1.0) + (14.0 if m == 2 and s % 3 != 0 else 0.0))
 
 ## Champs, récoltes et cabanes des villages proches.
 func _montrer_villages(dt: float) -> void:
