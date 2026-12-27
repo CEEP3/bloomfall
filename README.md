@@ -38,7 +38,7 @@ jardin. Code serveur : `serveur/pb_migrations/1796800000_bloomfall_jardins.js` (
 compte) et `serveur/pb_hooks/bloomfall*.js` (routes `/api/bloomfall/…` : envoyer_carte, ma_carte, amis, jardin, ajouter_ami,
 retirer_ami, offrir, ouvrir_cadeaux ; on ne voit la carte que des joueurs qui nous ont ajouté comme ami).
 Cadeaux entre amis (`scripts/cadeaux.gd`, collection fermée `bloomfall_cadeaux` de
-`serveur/pb_migrations/1796900000_bloomfall_cadeaux.js`) : un par ami toutes les 20 heures, seulement à qui nous a ajouté. Le déployeur du serveur les copie dans PocketBase
+`serveur/pb_migrations/1796900000_bloomfall_cadeaux.js`) : graines rares, coup d'arrosoir ou bouture d'une espèce plantée (`bouture_0` à `bouture_4`, l'échange d'espèces du lot 2), un par ami toutes les 20 heures, seulement à qui nous a ajouté. Le déployeur du serveur les copie dans PocketBase
 après fusion. Essais contre un PocketBase **d'essai** (port 8190) : `serveur/outils/essai-jardins.mjs`,
 `serveur/outils/essai-cadeaux.mjs` et `tests/compte.gd` ; logique des cadeaux seule : `tests/cadeaux.gd`.
 
