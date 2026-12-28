@@ -83,6 +83,10 @@ const DUREE_ROCHER := 4.0                # secondes pour casser un gros rocher
 const RAYON_VERT_MIN := 8.0
 const SEUIL_COLONS := 0.30               # les premiers colons se réveillent, puis d'autres tous les 5 %
 const MAX_COLONIES := 14
+const PROVISIONS := 100.0                # nourriture et eau apportées par chaque capsule qui fonde un village
+const MAX_CAPSULES := 12.0
+const TEMPS_CAPSULE := 12.0              # secondes pour préparer un réveil de plus
+const RESERVE_CALME := 2.0               # minutes de réserve sous lesquelles on commence à se rationner
 const SUR_CHEMIN := "un chemin passe ici"
 
 var terrain := PackedByteArray()
@@ -99,6 +103,11 @@ var nouvelles: Array[String] = []        # ce que les villages ont à annoncer
 var rase := {}                           # cases sans herbe à l'écran : champs, maisons, chemins
 var chemins := {}
 var nourriture := 0.0
+var eau_a_boire := 0.0                   # la réserve d'eau des villages
+var repas := 1.0                         # 1 = chacun mange à sa faim, 0 = plus rien ; la soif, pareil
+var soif := 1.0
+var capsules := 4.0                      # colons que le Semeur peut réveiller tout de suite
+var absent := false                      # on rattrape le temps passé hors du jeu
 var bois := 0.0
 var pierre := 0.0
 var decouvertes := {}                    # ce que Pousse a déjà rencontré (messages montrés une seule fois)
@@ -144,7 +153,9 @@ var _reste := 0.0
 var _prod_plantes := 0.0
 var _recherches := 0
 var _pas_nature := 0
-var _pause_colons := 0
+var _places_dites := 0                   # villages possibles déjà annoncés
+var _alertes := [false, false]
+var _regarde := 0
 var _pause_rochers := 0
 var rochers_changes := false              # les colons en ont cassé un : la planète doit le montrer
 
@@ -167,7 +178,7 @@ func capacite() -> float: return 30.0 * pow(1.3, niveaux.reservoir) * _atout("ea
 func vitesse() -> float: return 3.0 * pow(1.12, niveaux.vitesse) * _atout("vitesse") * _elan("pas")
 func rendement() -> float: return pow(1.2, niveaux.rendement)
 func portee_arroseur() -> float: return 7.0 * pow(1.3, niveaux.portee)
-func production() -> float: return (_somme_prod * PROD_HERBE * (1.1 if arche.libre(0) else 1.0) + _prod_plantes * (1.25 if arche.libre(1) else 1.0)) * rendement() * (1.0 + 0.08 * colonies.size() + 0.005 * population() + 0.03 * ecoles()) * (1.2 if modules >= 1 else 1.0) * (1.5 if modules >= 5 else 1.0) * (1.5 if histoire.fini else 1.0) * _elan("seve")
+func production() -> float: return (_somme_prod * PROD_HERBE * (1.1 if arche.libre(0) else 1.0) + _prod_plantes * (1.25 if arche.libre(1) else 1.0)) * rendement() * (1.0 + 0.08 * colonies.size() + 0.005 * population() + 0.03 * ecoles() + recherche()) * (1.2 if modules >= 1 else 1.0) * (1.5 if modules >= 5 else 1.0) * (1.5 if histoire.fini else 1.0) * _elan("seve")
 func _elan(quoi: String) -> float: return 1.0 + elans[quoi][0] if elans.has(quoi) else 1.0
 func elan_machines() -> float: return 1.3 if modules >= 2 else 1.0
 func rayon_drone() -> float: return 4.0 * pow(1.16, niveaux.drone_zone)
@@ -439,18 +450,96 @@ func _etendre(vite := false) -> void:
 func _accueillir() -> void:
 	if not arche.colons_possibles():      # la vie d'abord, les humains ensuite
 		return
-	if histoire.fini:                     # après l'Arbre-Monde, tout est vert : les derniers colons arrivent un groupe à la fois
-		_pause_colons += 1
-		if _pause_colons % 75 != 0:
-			return
-	while colonies.size() < MAX_COLONIES and planete_vivante() >= SEUIL_COLONS + 0.05 * colonies.size():
-		var d := _lieu_colonie()
-		if d == Vector3.ZERO:
-			return
-		colonies.append(d)
-		_fonder()
-		if histoire.fini:
-			return
+	if colonies.is_empty():               # les premiers viennent d'eux-mêmes ; ensuite, c'est le joueur qui décide
+		if planete_vivante() >= SEUIL_COLONS:
+			fonder_village()
+			_places_dites = villages_possibles()
+	elif villages_possibles() > _places_dites:
+		_places_dites = villages_possibles()
+		if _places_dites > colonies.size():
+			nouvelles.append("Le Semeur : « Il y a de l'air pour un village de plus. À la table des villages, dis-moi quand le fonder. »")
+
+## Combien de villages la planète peut porter : un de plus tous les 5 %.
+func villages_possibles() -> int:
+	if not arche.colons_possibles() or planete_vivante() < SEUIL_COLONS:
+		return 0
+	return mini(MAX_COLONIES, 1 + int((planete_vivante() - SEUIL_COLONS) / 0.05 + 0.0001))
+
+func fonder_village() -> bool:
+	if colonies.size() >= villages_possibles():
+		return false
+	var d := _lieu_colonie()
+	if d == Vector3.ZERO:
+		return false
+	colonies.append(d)
+	_fonder()
+	nourriture += PROVISIONS
+	eau_a_boire += PROVISIONS
+	return true
+
+## Pourquoi on ne peut pas réveiller n colons dans ce village ; "" si tout va bien.
+func refus_reveil(v: Village, n: int) -> String:
+	if not v.installe:
+		return "ils attendent d'abord du travail"
+	if v.habitants + n > v.places() + Village.TENTES:
+		return "plus une place, même sous la toile"
+	return "le Semeur prépare les capsules" if capsules < n else ""
+
+func reveiller(k: int, n: int) -> bool:
+	if k < 0 or k >= villages.size() or n < 1 or refus_reveil(villages[k], n) != "":
+		return false
+	capsules -= n
+	villages[k].accueillir(n)
+	return true
+
+## Les habitants qui mangent sur les réserves : ceux qui ont commencé à travailler.
+func bouches() -> int:
+	return villages.reduce(func(n, v): return n + (v.habitants if v.installe else 0), 0)
+
+func recherche() -> float:
+	return villages.reduce(func(n, v): return n + v.rapport(4), 0.0)
+
+func bonheur_moyen() -> float:
+	var n := bouches()
+	return villages.reduce(func(s, v): return s + (v.bonheur * v.habitants if v.installe else 0.0), 0.0) / n if n > 0 else 65.0
+
+## Ce que gagnent, ou perdent, les réserves en une minute : nourriture, eau, bois, pierre.
+func bilan() -> Array[float]:
+	var r: Array[float] = [0.0, 0.0, 0.0, 0.0]
+	for v in villages:
+		r[0] += v.rapport(0)
+		r[1] += v.rapport(3)
+		r[2] += v.rapport(1)
+		r[3] += v.rapport(1) * 0.20 / 0.30
+	r[0] -= bouches() * Village.RATION * repas
+	r[1] -= bouches() * Village.RATION * soif
+	return r
+
+## Tout le monde mange et boit. Quand la réserve baisse, on se rationne peu à peu : jamais de famine d'un coup.
+func _nourrir(dt: float) -> void:
+	capsules = minf(MAX_CAPSULES, capsules + dt / TEMPS_CAPSULE)
+	if villages.is_empty():
+		return
+	_regarde += 1
+	villages[_regarde % villages.size()].regarder()
+	var besoin := bouches() * Village.RATION
+	if besoin <= 0.0:
+		return
+	repas = clampf(nourriture / (besoin * RESERVE_CALME), 0.0, 1.0)
+	soif = clampf(eau_a_boire / (besoin * RESERVE_CALME), 0.0, 1.0)
+	if absent:                            # hors du jeu, personne n'entame la dernière réserve
+		nourriture = maxf(minf(nourriture, besoin * RESERVE_CALME), nourriture - besoin * dt / 60.0)
+		eau_a_boire = maxf(minf(eau_a_boire, besoin * RESERVE_CALME), eau_a_boire - besoin * dt / 60.0)
+		return
+	nourriture = maxf(0.0, nourriture - besoin * repas * dt / 60.0)
+	eau_a_boire = maxf(0.0, eau_a_boire - besoin * soif * dt / 60.0)
+	for k in 2:
+		var part: float = [repas, soif][k]
+		if part < 0.6 and not _alertes[k]:
+			_alertes[k] = true
+			nouvelles.append(["Les villages commencent à manquer de nourriture : il faudrait plus d'agriculteurs.", "Les villages commencent à manquer d'eau : il faudrait plus de puisatiers."][k])
+		elif part > 0.95:
+			_alertes[k] = false
 
 ## Donne un village à chaque colonie qui n'en a pas encore.
 func _fonder() -> void:
@@ -682,6 +771,7 @@ func _tic(dt: float) -> void:
 		arche.vivre(dt * PARTS)
 		histoire.vivre(dt * PARTS)
 		histoire.temps_de_jeu += dt * PARTS
+		_nourrir(dt * PARTS)
 		for v in villages:
 			v.vivre(dt * PARTS)
 	_recolter(dt)
@@ -1027,7 +1117,7 @@ func sauver(ici: Vector3) -> Dictionary:
 		"seve": seve, "total": total_seve, "reserve": reserve, "niveaux": niveaux.duplicate(),
 		"releve": releve, "puits": puits.duplicate(), "plantes": plantes.duplicate(true), "arroseurs": arroseurs.duplicate(), "ici": ici,
 		"casses": casses, "balises": balises.duplicate(), "colonies": colonies.duplicate(), "decouvertes": decouvertes.duplicate(),
-		"villages": villages.map(func(v): return v.sauver()), "nourriture": nourriture, "bois": bois, "pierre": pierre,
+		"villages": villages.map(func(v): return v.sauver()), "nourriture": nourriture, "eau_a_boire": eau_a_boire, "capsules": capsules, "bois": bois, "pierre": pierre,
 		"arche": arche.sauver(), "histoire": histoire.sauver(),
 		"modules": modules, "garage": garage, "salle": salle, "jeux": jeux.duplicate(), "records": records.duplicate(true), "elans": elans.duplicate(true), "achetes": achetes, "vehicule": vehicule, "gare": gare, "lieu_gare": lieu_gare, "cap_gare": cap_gare,
 		"forestiers": forestiers.filter(func(v): return not v.has("rend")).map(func(v): return v.poses),
@@ -1101,6 +1191,8 @@ func charger(d: Dictionary) -> float:
 			terrain[bloc_de(i)] = 0
 	terrain_change.fill(true)
 	nourriture = d.get("nourriture", 0.0)
+	eau_a_boire = d.get("eau_a_boire", -1.0)
+	capsules = d.get("capsules", 4.0)
 	bois = d.get("bois", 0.0)
 	pierre = d.get("pierre", 0.0)
 	villages.clear()
@@ -1109,7 +1201,13 @@ func charger(d: Dictionary) -> float:
 	var fiches: Array = d.get("villages", [])
 	for k in mini(fiches.size(), villages.size()):
 		villages[k].charger(fiches[k])
+		if not d.has("eau_a_boire"):
+			villages[k].regarder()
 		degager_village(villages[k])
+	if eau_a_boire < 0.0:                 # une partie d'avant la version 1.9 : dix minutes de réserves pour commencer
+		eau_a_boire = population() * Village.RATION * 10.0
+		nourriture = maxf(nourriture, eau_a_boire)
+	_places_dites = villages_possibles()
 	_degager_le_centre()
 	histoire.charger(d.get("histoire", {}))
 	if histoire.fini:
@@ -1153,10 +1251,13 @@ func rattraper(secondes: float) -> float:
 				break
 			_finir_les_rochers()
 		var tours := mini(int(absence / 15.0), 160)
+		absent = true
 		for n in tours:
+			_nourrir(15.0)
 			for v in villages:
 				v.vivre(15.0)
 			arche.vivre(15.0)
+		absent = false
 		arche.vivre(maxf(0.0, absence - tours * 15.0))
 		histoire.vivre(absence)
 	# Les forestiers aussi continuent leur travail.
@@ -1197,8 +1298,15 @@ func faire(action: String, a: Array):
 		"equiper": return a[0] < villages.size() and villages[a[0]].equiper(a[1])
 		"metier":
 			if a[0] < villages.size():
-				villages[a[0]].metier = a[1]
+				villages[a[0]].metier = clampi(a[1], 0, Village.METIERS.size() - 1)
 			return true
+		"affecter": return a[0] < villages.size() and villages[a[0]].affecter(a[1], a[2])
+		"equilibrer":
+			if a[0] < villages.size():
+				villages[a[0]].equilibrer()
+			return a[0] < villages.size()
+		"reveiller": return reveiller(a[0], a[1])
+		"fonder": return fonder_village()
 		"garage": return construire_garage()
 		"salle":
 			if salle or seve < PRIX_SALLE:

@@ -1,12 +1,25 @@
 # Journal des versions
 
-## Version 1.8
+## Version 1.11
 - **Les villages à leur place** : dans la visite en 3D d'une planète, chaque village apparaît là où il a été fondé, avec ses
   petites maisons (plus il est grand, plus il y en a) et son nom, qui s'efface quand le village passe de l'autre côté.
-  Il faut que la carte postale ait été envoyée avec la version 1.8 ; les anciennes cartes montrent toujours la liste.
+  Il faut que la carte postale ait été envoyée avec la version 1.11 (ou la préversion 1.8) ; les anciennes cartes montrent toujours la liste.
 - **Échanger des espèces** : un troisième cadeau, la **bouture**. Choisis une plante que tu as déjà plantée (massif de fleurs,
   buisson, bouleau, pommier ou grand chêne) : elle poussera chez ton ami, près de sa capsule, gratuite et sans faire monter
   ses prix. S'il n'a pas encore d'herbe haute près du camp, elle se change en graines rares.
+
+## Version 1.9
+- **Une vraie gestion de la population** : dans chaque village, on répartit les habitants avec − et + entre agriculteurs,
+  bâtisseurs, jardiniers, **puisatiers** (l'eau à boire) et **chercheurs** (un peu plus de sève). « Équilibrer » laisse le village
+  s'organiser tout seul.
+- **Quatre besoins** : manger, boire, être logé, vivre dans un bel endroit. La nourriture et l'eau sont consommées chaque minute ;
+  quand une réserve baisse, on se rationne peu à peu.
+- **Le bonheur** : un village heureux travaille plus vite. Très malheureux pendant longtemps, certains habitants remontent au
+  Semeur. Personne ne meurt, il en reste toujours quatre, et rien ne se dégrade quand le jeu est fermé.
+- **Réveiller des colons et fonder des villages** : le Semeur ne les envoie plus tout seul (sauf les tout premiers). On choisit
+  combien, où et quand.
+- **La table des villages devient un tableau de bord** : réserves, gains et pertes par minute, bonheur, et ce qui ne va pas.
+- Les parties en cours gardent leurs villages, qui se répartissent le travail, avec dix minutes de réserves.
 
 ## Version 1.7
 - **Des cadeaux pour tes amis** : au QG, écran « Planète vivante », le bouton « Offrir » à côté d'un ami (qui t'a ajouté lui aussi)

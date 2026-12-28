@@ -7,7 +7,7 @@ extends Node
 signal nouveau                           # l'équipage a changé
 signal refuse(texte: String)
 
-const VERSION := 1
+const VERSION := 2
 const COULEURS := [Color(1.0, 0.60, 0.25), Color(0.36, 0.72, 0.95), Color(0.95, 0.42, 0.50), Color(0.58, 0.80, 0.32), Color(0.70, 0.52, 0.95), Color(1.0, 0.82, 0.30)]
 const SERVEURS := ["wss://serveur.tail43c9a7.ts.net/bloomfall/equipage", "wss://serveur.tail43c9a7.ts.net:8443/preview/bloomfall/1/equipage"]
 const PART_SOL := 4096                   # cases corrigées par message
@@ -282,6 +282,8 @@ func _recevoir(de: int, quoi: String, v) -> void:
 			if invite() and de == 1:
 				for k in 7:
 					jeu.eco.set(["seve", "total_seve", "nourriture", "bois", "pierre", "pieces"][k] if k < 6 else "_prod_plantes", v[k])
+				for k in 4:
+					jeu.eco.set(["eau_a_boire", "capsules", "repas", "soif"][k], v[8 + k])
 				if absf(jeu.heure - v[7]) > 3.0:
 					jeu.heure = v[7]
 		"sol":
@@ -364,7 +366,7 @@ func _vivre(dt: float) -> void:
 func _dire_vite() -> void:
 	_t.rapide = 0.0
 	var e: Economie = jeu.eco
-	envoyer("rapide", [e.seve, e.total_seve, e.nourriture, e.bois, e.pierre, e.pieces, e._prod_plantes, jeu.heure])
+	envoyer("rapide", [e.seve, e.total_seve, e.nourriture, e.bois, e.pierre, e.pieces, e._prod_plantes, jeu.heure, e.eau_a_boire, e.capsules, e.repas, e.soif])
 
 ## Les parties de la planète qui ont changé depuis la dernière fois.
 func _dire_etat(tout: bool) -> void:
@@ -384,7 +386,7 @@ func _dire_etat(tout: bool) -> void:
 	_village += 1
 	for k in liste:
 		var f := e.villages[k].sauver()
-		_noter(d, "v%d" % k, f, [f.metier, f.habitants, f.chemin.size(), f.chemin_fini, f.arbres, f.champs.map(func(c): return [c.a, int(c.age / 8.0)]),
+		_noter(d, "v%d" % k, f, [f.postes, f.installe, f.auto, int(f.bonheur), int(f.cadre * 20.0), f.habitants, f.chemin.size(), f.chemin_fini, f.arbres, f.champs.map(func(c): return [c.a, int(c.age / 8.0)]),
 			(f.cabanes + f.batiments + f.equipements).map(func(m): return [m.a, m.get("grande", false), int(m.fait * 8.0)])])
 	for f in 6:
 		var t := e.terrain.slice(f * 4096, f * 4096 + 4096)

@@ -86,8 +86,8 @@ func _init() -> void:
 			cassees += 1
 		if not eco.colonies.is_empty() and arrivee < 0.0:
 			arrivee = t
-			eco.villages[0].metier = 0
 			print("Premiers colons à %d min" % int(t / 60.0))
+		_gerer(eco, t, pas)
 		eco.avancer(pas)
 		if Globe.distance(ici, eco.eau_proche(ici)) > 25.0 and eco.acheter("puits", ici):
 			achats += 1
@@ -107,6 +107,9 @@ func _init() -> void:
 		if t >= releve:
 			print("%3d min : planète %.2f %%, %d cases vertes, %.1f sève/s, %d achats, %d plantes, %d drones (%d en attente) %s" % [int(t / 60.0),
 				eco.planete_vivante() * 100.0, eco.cases_vertes(), eco.production(), achats, eco.plantes.size(), eco.drones.size(), eco.drones_en_attente(), eco.niveaux])
+			if not eco.villages.is_empty():
+				var b := eco.bilan()
+				print("          %d villages sur %d, %d colons, bonheur %d, nourriture %d (%+.0f), eau %d (%+.0f), bois %d, pierre %d" % [eco.villages.size(), eco.villages_possibles(), eco.population(), eco.bonheur_moyen(), eco.nourriture, b[0], eco.eau_a_boire, b[1], eco.bois, eco.pierre])
 			releve += 600.0
 	var minutes := vus.map(func(x): return int(x / 60.0))
 	print("Rythme : ", "OK" if premier_drone > 0.0 and premier_drone not in vus and vus.size() >= 8 and (vus.size() < 10 or vus[9] > 7200.0) else "ÉCHEC", " premier drone à %d min, véhicules à %s" % [int(premier_drone / 60.0), minutes])
@@ -118,9 +121,11 @@ func _init() -> void:
 	for v in eco.villages:
 		print("OK village %s : %d habitants, %d champs, nourriture %.0f" % [v.nom(), v.habitants, v.champs.size(), eco.nourriture])
 	for v in eco.villages:                  # on laisse vivre les villages 40 minutes de plus
-		v.metier = [1, 0, 1][v.numero % 3]
+		v.equilibrer()
 	var avant_v := Time.get_ticks_usec()
 	for k in 3000:
+		_gerer(eco, k * 0.8, 0.8)
+		eco._nourrir(0.8)
 		for v in eco.villages:
 			v.vivre(0.8)
 		if k % 750 == 749:
@@ -187,7 +192,7 @@ func _verifier_histoire(eco: Economie) -> void:
 	eco.nourriture += 5000.0
 	eco.seve += 1e9
 	eco._somme_vie = maxf(eco._somme_vie, 0.61 * Globe.CASES)
-	eco.villages[0].habitants += 60
+	eco.villages[0].accueillir(60)
 	for k in 3:
 		ok = ok and h.batir() and not h.batir()
 		for n in 100:
@@ -208,6 +213,18 @@ func _verifier_histoire(eco: Economie) -> void:
 		copie._finir_les_rochers()
 	print("%s derniers rochers : planète %.3f %%, %d debout" % ["OK" if copie.planete_vivante() == 1.0 and copie.rochers_restants() == 0 else "ÉCHEC", copie.planete_vivante() * 100.0, copie.rochers_restants()])
 	eco.villages[0].habitants -= 60
+
+## Un joueur raisonnable : une minute sur deux, il passe à la table des villages.
+func _gerer(eco: Economie, t: float, pas: float) -> void:
+	if fmod(t, 120.0) >= pas or eco.villages.is_empty():
+		return
+	eco.fonder_village()
+	for v in eco.villages:
+		if not v.installe:
+			v.equilibrer()
+		if eco.repas >= 1.0 and eco.soif >= 1.0 and v.bonheur > 60.0:
+			while v.habitants < v.places() and eco.reveiller(v.numero, 1):
+				pass
 
 func _spirale(ecart: float, angle: float) -> Vector3:
 	return Globe.avancer(Economie.BASE, Vector3(cos(angle), 0, sin(angle)), ecart)
