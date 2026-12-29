@@ -19,4 +19,4 @@ void vertex() {
 	p += vec3(cos(b) * 0.42 * t, 0.05 + 1.5 * t * (1.0 - t), sin(b) * 0.42 * t);
 	VERTEX = p + VERTEX * (1.0 - t * 0.6) * step(0.05, force);
 }
-void fragment() { ALBEDO = couleur; }
+void fragment() { if (length(UV - 0.5) > 0.5) { discard; } ALBEDO = couleur; }

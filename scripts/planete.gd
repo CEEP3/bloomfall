@@ -826,6 +826,7 @@ func _decorer(carre: Node3D, k: int, origine: Vector3, face: int) -> void:
 	var n := MultiMeshInstance3D.new()
 	n.multimesh = mm
 	n.material_override = _mats_decor[face][sorte]
+	n.layers = Rendu.SOL
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	carre.add_child(n)
 

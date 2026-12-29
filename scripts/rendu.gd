@@ -24,6 +24,8 @@ var _cam_miroir := Camera3D.new()
 var _env_miroir := Environment.new()
 var _force_miroir := 0.0
 var _eau_proche := false
+var _tour := false
+var essai_flou := false                  # captures : le flou, normalement coupé, est montré
 var _temps := 1.0
 var _rais := MultiMesh.new()
 var _mat_rais := ShaderMaterial.new()
@@ -134,7 +136,8 @@ func _faire_miroir() -> void:
 	_miroir.gui_disable_input = true
 	_miroir.mesh_lod_threshold = 6.0
 	add_child(_miroir)
-	_env_miroir.background_mode = Environment.BG_COLOR
+	_env_miroir.background_mode = Environment.BG_SKY      # le même ciel que celui qui éclaire
+	_env_miroir.sky = jeu.env.sky
 	_env_miroir.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	_env_miroir.tonemap_mode = Environment.TONE_MAPPER_LINEAR
 	_cam_miroir.environment = _env_miroir
@@ -162,7 +165,7 @@ func _faire_rais() -> void:
 func _faire_envol() -> void:
 	var alea := RandomNumberGenerator.new()
 	alea.seed = 11
-	for f in [[_envol, _mat_envol, "envol", 150, 2.0], [_gerbe, _mat_gerbe, "gerbe", 90, 0.055]]:
+	for f in [[_envol, _mat_envol, "envol", 150, 2.0], [_gerbe, _mat_gerbe, "gerbe", 90, 0.042]]:
 		var q := QuadMesh.new()
 		q.size = Vector2.ONE * f[4]
 		var mm := MultiMesh.new()
@@ -202,7 +205,7 @@ func regler(q: int) -> void:
 ## v : la vie (0 à 1) ; soir, crepuscule : l'heure ; lumiere : vers le soleil ; repere : le ciel (y = le haut).
 func animer(dt: float, v: float, soir: float, crepuscule: float, lumiere: Vector3, repere: Basis) -> void:
 	var q: int = jeu.qualite
-	var dehors: bool = not jeu._dedans() and jeu.zoom < 95.0 and not jeu.espace
+	var dehors: bool = not jeu._dedans() and jeu.zoom < 95.0 and not jeu.espace and not jeu.visite.visible
 	if q > 0:
 		jeu.env.sky_rotation = repere.get_euler()
 		_ciel(v, soir)
@@ -222,7 +225,13 @@ func animer(dt: float, v: float, soir: float, crepuscule: float, lumiere: Vector
 	for k in ["rayon", "devant", "sol", "force"]:
 		_mat_gerbe.set_shader_parameter(k, jeu.mat_jet.get_shader_parameter(k))
 	_gerbe.visible = q > 0 and float(jeu.mat_jet.get_shader_parameter("force")) > 0.05
-	_animer_flou(dt, dehors and q > 0 and Reglages.v.flou and not jeu.demo)
+	_animer_flou(dt, dehors and q > 0 and Reglages.v.flou and (essai_flou or not jeu.demo))
+
+## Dans une pièce : ni flou ni miroir.
+func reposer() -> void:
+	_flou.visible = false
+	_force_miroir = 0.0
+	_miroir.render_target_update_mode = SubViewport.UPDATE_DISABLED
 
 func _ciel(v: float, soir: float) -> void:
 	var e := [snappedf(v, 0.05), snappedf(soir, 0.05)]
@@ -270,7 +279,7 @@ func _animer_flou(dt: float, oui: bool) -> void:
 		_mat_flou.set_shader_parameter("oeil_avant", _oeil)
 		_mat_flou.set_shader_parameter("ouverture", Vector2(t * taille.x / taille.y, t))
 		_mat_flou.set_shader_parameter("rayon", Globe.point(jeu.ici).length())
-		_mat_flou.set_shader_parameter("force", clampf(0.5 / 60.0 / maxf(dt, 0.001), 0.15, 0.9))      # le même flou à 30 ou 144 images
+		_mat_flou.set_shader_parameter("force", 0.5 if essai_flou else clampf(0.5 / 60.0 / maxf(dt, 0.001), 0.15, 0.9))      # le même flou à 30 ou 144 images
 		var p: Vector3 = Globe.point(jeu.ici) + jeu.ici * (0.9 + jeu.hauteur_vue)
 		var e := c.unproject_position(p) / taille if not c.is_position_behind(p) else Vector2(-9, -9)
 		_mat_flou.set_shader_parameter("perso", Vector3(e.x, e.y, 0.0 if jeu._en_premiere() else clampf(1.5 / maxf(p.distance_to(o), 1.0) / t, 0.05, 0.35)))
@@ -297,7 +306,9 @@ func _animer_miroir(dt: float, oui: bool, vite: bool) -> void:
 		_eau_proche = oui and _chercher_eau()
 	_force_miroir = move_toward(_force_miroir, 1.0 if _eau_proche and oui else 0.0, 1.0 if jeu.demo else dt * 2.5)
 	var actif := _force_miroir > 0.0
-	_miroir.render_target_update_mode = SubViewport.UPDATE_ALWAYS if actif else SubViewport.UPDATE_DISABLED
+	# Une image sur deux : l'eau tremble assez pour que cela ne se voie pas, et le miroir coûte moitié moins.
+	_tour = not _tour
+	_miroir.render_target_update_mode = SubViewport.UPDATE_ONCE if actif and _tour else SubViewport.UPDATE_DISABLED
 	for m: ShaderMaterial in jeu.planete._sols + [Nature.batisse()]:
 		m.set_shader_parameter("miroir_force", _force_miroir * 0.92)
 	if not actif:
@@ -315,14 +326,14 @@ func _animer_miroir(dt: float, oui: bool, vite: bool) -> void:
 	_cam_miroir.global_transform = Transform3D(Basis(-r.call(b.x), r.call(b.y), r.call(b.z)), p + r.call(c.global_position - p))
 	_cam_miroir.fov = c.fov
 	_cam_miroir.near = 0.3
-	_cam_miroir.far = c.far
-	_env_miroir.background_color = jeu.env.background_color
+	_cam_miroir.far = 70.0                   # au loin, le ciel suffit
+	_env_miroir.sky_rotation = jeu.env.sky_rotation
 	_env_miroir.ambient_light_color = jeu.env.ambient_light_color
 	_env_miroir.ambient_light_energy = jeu.env.ambient_light_energy
 
 ## Les rais tombent près des grands arbres des environs. Forts au crépuscule, discrets le reste du jour.
 func _animer_rais(oui: bool, vite: bool, v: float, soir: float, crepuscule: float, lumiere: Vector3) -> void:
-	var force := lerpf(0.10, 0.17, crepuscule) * (1.0 - soir * 0.9) * smoothstep(0.1, 0.6, v)
+	var force := lerpf(0.14, 0.28, crepuscule) * (1.0 - soir * 0.9) * smoothstep(0.1, 0.6, v)
 	_voir_rais.visible = oui and force > 0.01 and jeu.zoom < 60.0
 	if not _voir_rais.visible:
 		return

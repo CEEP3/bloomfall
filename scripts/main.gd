@@ -732,6 +732,8 @@ func _capturer() -> void:
 			premiere = true
 			ici = Globe.avancer(Economie.BASE, Vector3(0.35, 0, 1).normalized(), 27.0)
 			tangage = float(args[3].substr(4))
+		elif args[3] == "flou":                  # la vue tourne vite : le flou de mouvement
+			rendu.essai_flou = true
 		elif args[3] == "arrose":
 			ici = Globe.avancer(Economie.BASE, Vector3(1, 0, 0.05).normalized(), 130.0)
 			for k in 60:
@@ -1298,10 +1300,31 @@ func _capturer() -> void:
 				recit.animer(0.1)
 		elif args[3] == "tablette":
 			_basculer_tablette()
+	var quand := args.find("vivante")
+	if quand > 0:                            # … vivante 686 : planète reverdie, à cette heure (686 : crépuscule)
+		vie_montree = 1.0
+		heure = float(args[quand + 1])
 	for k in (45 if args.size() > 3 and args[3] == "banc" else 12):
+		if rendu.essai_flou:
+			avant = avant.rotated(ici, 0.05)
+			regard = avant
 		await get_tree().process_frame
 	if args.size() > 3 and args[3] == "banc":
 		await _banc()
+		get_tree().quit()
+		return
+	if args.size() > 3 and args[3].begins_with("bancq"):      # bancq2 : le temps d'une image à cette qualité
+		qualite = int(args[3].substr(5, 1))
+		_appliquer_qualite()
+		Reglages.v.reflets = not args[3].ends_with("m")
+		if args[3].ends_with("f"):
+			rendu.regler(0)
+		for k in 30:
+			await get_tree().process_frame
+		var debut := Time.get_ticks_usec()
+		for k in 60:
+			await get_tree().process_frame
+		print("BANCQ %d : %.1f ms, %d dessins" % [qualite, (Time.get_ticks_usec() - debut) / 60000.0, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
 		get_tree().quit()
 		return
 	var petit := get_viewport().get_texture().get_image()
@@ -3960,6 +3983,7 @@ func _placer_camera(dt: float) -> void:
 		salle.ui.visible = false
 	if _dedans():
 		_dedans().placer_camera(camera, dt)
+		rendu.reposer()
 		return
 	camera.environment = null
 	camera.cull_mask = 0xFFFFF & ~Interieur.COUCHE

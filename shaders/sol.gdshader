@@ -101,17 +101,17 @@ void fragment() {
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 	if (finesse > 0.0) {
-		float lisse = mix(0.10 + 0.22 * graviers.b * semis, 0.55 + 0.15 * de.r, mouille * (1.0 - pre * 0.8));
+		float lisse = mix(0.03 + 0.12 * graviers.b * semis, 0.55 + 0.15 * de.r, mouille * (1.0 - pre * 0.8));
 		lisse = mix(lisse, 0.80 - 0.25 * fissure - 0.2 * fin, glace);
 		lisse = mix(lisse, 0.95, flaque);
 		ROUGHNESS = 1.0 - lisse * (1.0 - 0.7 * espace);
 		SPECULAR = 0.5 * smoothstep(0.08, 0.35, lisse) * (1.0 - espace);
 		AO = mix(1.0, 0.55 + 0.45 * creux, pres * (1.0 - nue));
-		float net = max(flaque, glace * 0.55) * miroir_force;
+		float net = max(flaque, glace * 0.75) * miroir_force;
 		if (net > 0.01) {
-			vec2 ride = flaque * vec2(sin(TIME * 1.9 + lieu.x * 5.0 + lieu.z * 3.0), cos(TIME * 1.6 + lieu.y * 4.0 - lieu.z * 5.0)) * 0.0025 + bosse * 0.02;
+			vec2 ride = flaque * vec2(sin(TIME * 1.9 + lieu.x * 5.0 + lieu.z * 3.0), cos(TIME * 1.6 + lieu.y * 4.0 - lieu.z * 5.0)) * 0.0025 + bosse * 0.004;
 			float rase = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-			float part = net * (0.30 + 0.62 * rase);
+			float part = net * (0.42 + 0.52 * rase);
 			EMISSION += texture(miroir, vec2(1.0 - SCREEN_UV.x, SCREEN_UV.y) + ride).rgb * part;
 			ALBEDO *= 1.0 - part;
 			SPECULAR *= 1.0 - net;
