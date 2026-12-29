@@ -8,7 +8,7 @@
   - **creux plus sombres** au pied de l'herbe, au cœur des feuillages et entre les pierres ;
   - **un ciel qui éclaire** : les ombres et les reflets prennent la couleur du ciel, qui change avec la planète et l'heure ;
   - **ombres douces** ;
-  - **vrais reflets** dans les flaques, la glace et la mare de l'Arche (qualité « Belle ») ;
+  - **vrais reflets** dans les flaques et la glace (qualité « Belle ») ; la mare de l'Arche reflète le ciel ;
   - **lumière à travers les feuilles**, l'herbe et la peau ;
   - **pétales au vent, lucioles le soir, éclaboussures** de l'arrosoir ;
   - **rais de lumière** sous les grands arbres et cônes de lumière sous les lampes, le soir ;

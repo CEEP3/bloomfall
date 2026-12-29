@@ -144,8 +144,9 @@ func _faire_miroir() -> void:
 	_cam_miroir.environment = _env_miroir
 	_cam_miroir.cull_mask = 0xFFFFF & ~Interieur.COUCHE & ~SOL
 	_miroir.add_child(_cam_miroir)
+	# Seul le sol lit le miroir, et le miroir ne dessine pas le sol : un navigateur refuse une image qui se lit en se dessinant.
 	var image := _miroir.get_texture()
-	for m: ShaderMaterial in jeu.planete._sols + [Nature.batisse()]:
+	for m: ShaderMaterial in jeu.planete._sols:
 		m.set_shader_parameter("miroir", image)
 
 func _faire_rais() -> void:
@@ -160,6 +161,7 @@ func _faire_rais() -> void:
 	_voir_rais.multimesh = _rais
 	_voir_rais.material_override = _mat_rais
 	_voir_rais.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_voir_rais.layers = SOL                  # pas dans le miroir
 	_voir_rais.custom_aabb = AABB(Vector3.ONE * -400.0, Vector3.ONE * 800.0)
 	add_child(_voir_rais)
 
@@ -185,6 +187,7 @@ func _faire_envol() -> void:
 		f[0].multimesh = mm
 		f[0].material_override = f[1]
 		f[0].cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_envol.layers = SOL
 	_envol.custom_aabb = AABB(Vector3.ONE * -400.0, Vector3.ONE * 800.0)
 	_gerbe.custom_aabb = jeu.jet.custom_aabb
 	add_child(_envol)
@@ -296,11 +299,9 @@ func _animer_flou(dt: float, oui: bool) -> void:
 	_base = b
 	_oeil = o
 
-## Y a-t-il de quoi refléter ici ? Le miroir redessine le décor : on ne l'allume que devant une flaque, la glace ou la mare.
+## Y a-t-il de quoi refléter ici ? Le miroir redessine le décor : on ne l'allume que devant une flaque ou de la glace.
 func _chercher_eau() -> bool:
 	var eco: Economie = jeu.eco
-	if eco.arche.construite and jeu.eco.modules >= 2 and Globe.distance(jeu.ici, Arche.lieu()) < 26.0:
-		return true
 	var a: Vector3 = jeu.avant
 	var c: Vector3 = jeu.ici.cross(a)
 	for r in [0.0, 4.0, 9.0, 16.0, 26.0]:
@@ -319,7 +320,7 @@ func _animer_miroir(dt: float, oui: bool, vite: bool) -> void:
 	# Une image sur deux : l'eau tremble assez pour que cela ne se voie pas, et le miroir coûte moitié moins.
 	_tour = not _tour
 	_miroir.render_target_update_mode = SubViewport.UPDATE_ONCE if actif and _tour else SubViewport.UPDATE_DISABLED
-	for m: ShaderMaterial in jeu.planete._sols + [Nature.batisse()]:
+	for m: ShaderMaterial in jeu.planete._sols:
 		m.set_shader_parameter("miroir_force", _force_miroir * 0.92)
 	if not actif:
 		return

@@ -4,8 +4,6 @@ shader_type spatial;
 render_mode cull_disabled;
 uniform sampler2DArray pile : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2DArray pile_relief : filter_linear_mipmap, repeat_enable;    // la pente de chaque image, calculée au lancement
-uniform sampler2D miroir : source_color, filter_linear, repeat_disable;
-uniform float miroir_force = 0.0;
 uniform float nuit = 0.0;
 uniform float efface = 1.0;              // 1 : s'efface tout près de la caméra
 uniform float vent = 0.0;                // les cultures ondulent
@@ -57,7 +55,6 @@ void fragment() {
 		c = mix(vec3(0.02, 0.10, 0.14), vec3(0.05, 0.24, 0.27), clamp(dot(NORMAL, VIEW), 0.0, 1.0));
 		NORMAL = normalize(NORMAL + vec3(o * 0.018, 0.0));
 		EMISSION = ciel * rase * 0.25 * (1.0 - nuit * 0.8) * (1.0 - finesse);
-		if (miroir_force > 0.0) { EMISSION += texture(miroir, vec2(1.0 - SCREEN_UV.x, SCREEN_UV.y) + o * 0.004).rgb * miroir_force * (0.30 + 0.62 * rase); }
 		brille = 1.45;
 	} else if (sorte.y > 2.5) {
 		EMISSION = ciel * (0.025 + 0.30 * rase) * vers_ciel * (1.0 - nuit * 0.8);
