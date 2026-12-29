@@ -23,11 +23,12 @@ Moteur : [Godot Engine](https://godotengine.org) (licence MIT).
 ## Voix
 Les phrases sont dites par des voix de synthèse, fabriquées à l'avance.
 
-Le Semeur (`outils/voix/dire.py` puis `finir.py`) :
+Le Semeur et le conteur (`outils/voix/dire.py` puis `finir.py`) :
 - **Qwen3-TTS**, de l'équipe Qwen, licence Apache 2.0 ;
-- timbre d'après l'enregistrement « fabieng », don de voix publié par **Kyutai** (`kyutai/tts-voices`), CC0.
+- timbre du Semeur d'après l'enregistrement « fabieng », don de voix publié par **Kyutai** (`kyutai/tts-voices`), CC0 ;
+- timbre du conteur d'après un lecteur bénévole de **LibriVox** (corpus CML-TTS français, extrait repris par `kyutai/tts-voices`), licence CC BY 4.0, voix transformée.
 
-Le conteur, les colons et les anciens jardiniers (`outils/voix/enregistrer.py`) :
+Les colons et les anciens jardiniers (`outils/voix/enregistrer.py`) :
 - **Kokoro-82M**, de hexgrad, licence Apache 2.0 ;
 - timbre français tiré du **corpus SIWIS** (Université d'Édimbourg, Idiap), licence CC BY 4.0, mélangé à d'autres timbres de Kokoro.
 

@@ -1,7 +1,7 @@
 """Deuxième étape : reprend les phrases brutes de dire.py, leur donne l'effet du rôle, les fait relire par une dictée
 automatique et les range dans voix/<empreinte>.ogg. Un rôle n'est posé que s'il est complet : jamais deux voix pour un personnage.
-  docker run --rm --cpus 4 -v <dépôt>:/projet -v <brutes>:/brut:ro -v <modèles>:/v ceep3/voix python3 /projet/outils/voix/finir.py"""
-import json, os, re, hashlib, difflib, subprocess, collections
+  docker run --rm --cpus 4 -v <dépôt>:/projet -v <brutes>:/brut:ro -v <modèles>:/v ceep3/voix python3 /projet/outils/voix/finir.py [rôles]"""
+import sys, json, os, re, hashlib, difflib, subprocess, collections
 import numpy as np, soundfile as sf
 from scipy.signal import butter, sosfilt, fftconvolve, resample_poly
 from faster_whisper import WhisperModel
@@ -30,7 +30,7 @@ def compris(t, a):
     return difflib.SequenceMatcher(None, ''.join(net(t)), ''.join(net(s))).ratio(), s
 roles = collections.defaultdict(list)
 for qui, t, place in json.load(open('/projet/outils/voix/textes.json')):
-    if qui in ROLES: roles[qui].append((hashlib.md5(t.encode()).hexdigest()[:12], t, place))
+    if qui in ROLES and (len(sys.argv) < 2 or qui in sys.argv[1:]): roles[qui].append((hashlib.md5(t.encode()).hexdigest()[:12], t, place))
 for qui, liste in roles.items():
     manque = [n for n, _, _ in liste if not os.path.exists(f'/brut/{n}.wav')]
     if manque: print(f'== {qui} : il manque {len(manque)} phrases sur {len(liste)}, voix actuelle gardée'); continue

@@ -1,7 +1,7 @@
 # Journal des versions
 
 ## Version 1.14
-- **Le Semeur a une nouvelle voix**, bien plus naturelle : ses 24 phrases sont réenregistrées. Les autres personnages suivront.
+- **De nouvelles voix**, bien plus naturelles, pour le Semeur et pour le conteur de l'ouverture.
 
 ## Version 1.13
 - **La planète a du relief** : trois massifs de 38 à 47 m, avec des crêtes, des vallons, de la roche nue et du givre au sommet, et sept
