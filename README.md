@@ -45,7 +45,8 @@ après fusion. Essais contre un PocketBase **d'essai** (port 8190) : `serveur/ou
 Écran des amis de bout en bout, contre un PocketBase d'essai (jamais celui du serveur) : `tests/amis.gd`.
 
 Essayer sans tout rejouer : `?essai=colons` à l'adresse d'une préversion (ou `-- --essai=colons`) ouvre une partie à part, juste avant
-l'arrivée des colons (`scripts/essai.gd`).
+l'arrivée des colons ; `?essai=villages`, juste avant la cendre profonde (`scripts/essai.gd`).
+Mesurer la durée du jeu : `tests/robot.gd -- fin` joue jusqu'à l'Arbre-Monde (environ 4 h de jeu, 5 min d'essai).
 
 ## Publier une version
 Changer `config/version` dans `project.godot` à chaque mise à jour visible : le jeu compare ce numéro à `version.json` (fait par le

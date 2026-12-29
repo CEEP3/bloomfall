@@ -6,9 +6,9 @@ extends RefCounted
 const METIERS := [
 	{"nom": "Agriculteurs", "aide": "Ils labourent des champs et récoltent de la nourriture."},
 	{"nom": "Bâtisseurs",   "aide": "Ils ramassent bois et pierre, puis construisent maisons et bâtiments."},
-	{"nom": "Jardiniers",   "aide": "Ils arrosent la cendre et plantent des arbres autour du village."},
+	{"nom": "Jardiniers",   "aide": "Ils arrosent, plantent des arbres, et ouvrent la cendre profonde."},
 	{"nom": "Puisatiers",   "aide": "Ils tirent de l'eau à boire pour tous les villages."},
-	{"nom": "Chercheurs",   "aide": "Ils étudient la planète : chacun donne un peu plus de sève."},
+	{"nom": "Chercheurs",   "aide": "Ils trouvent du savoir pour les découvertes, et un peu plus de sève."},
 ]
 const NOMS := ["Aubeline", "Clairmousse", "Belle-Averse", "Trois-Germes", "Hautepousse", "Rivemousse", "Doucelande",
 	"Verte-Étoile", "Boutondor", "Fontsève", "Racineclaire", "Pré-du-Semeur", "Longuefeuille", "Dernier-Givre"]
@@ -22,6 +22,7 @@ const SEVE_CHERCHEUR := 0.006
 const MINIMUM := 4                       # un village ne se vide jamais en dessous
 const TENTES := 4                        # habitants qu'on peut accueillir en plus des places, sous la toile
 const SEUIL_DEPART := 25.0               # bonheur sous lequel certains remontent au Semeur
+const TEMPS_PROFOND := 300.0              # secondes pour que quatre jardiniers ouvrent un coin de cendre profonde
 const PORTEE_CADRE := 45.0               # les arbres qu'on voit de sa fenêtre
 const RANGS := [{"nom": "Campement", "min": 0}, {"nom": "Hameau", "min": 6}, {"nom": "Village", "min": 12}, {"nom": "Bourg", "min": 20}]
 const BATIMENTS := [
@@ -78,6 +79,9 @@ var _marche := 0.0
 var _travail := 0.0
 var _colere := 0.0                       # secondes passées très malheureux
 var _partage := 0.0
+var _racines := 0.0
+var _ordre: Array = []                   # la cendre profonde, la plus proche du village à la fin
+var _ordre_de := -1
 var _brume := 0.0
 var _essais := 0
 
@@ -86,7 +90,7 @@ func prenom(k: int) -> String: return PRENOMS[(numero * 5 + k) % PRENOMS.size()]
 func places() -> int:
 	var n := 4
 	for m in cabanes:
-		n += 4 if m.fait >= 1.0 and m.get("grande", false) else (2 if m.fait >= 1.0 or m.get("grande", false) else 0)
+		n += (6 if eco.societe.sait("maisons") else 4) if m.fait >= 1.0 and m.get("grande", false) else (2 if m.fait >= 1.0 or m.get("grande", false) else 0)
 	return n
 func rang() -> int:
 	var r := 0
@@ -97,7 +101,7 @@ func rang() -> int:
 func a_batiment(k: int) -> bool: return batiments.any(func(b): return b.k == k and b.fait >= 1.0)
 ## Heureux, on travaille plus vite ; malheureux, plus lentement.
 func entrain() -> float: return 0.6 + 0.4 * bonheur / 60.0 if bonheur < 60.0 else 1.0 + 0.3 * (bonheur - 60.0) / 40.0
-func bras(m: int) -> float: return postes[m] / 4.0 * entrain() * (1.25 if a_equipement(1) else 1.0)
+func bras(m: int) -> float: return postes[m] / 4.0 * entrain() * (1.25 if a_equipement(1) else 1.0) * eco.societe.si("outils", 1.15) * eco.societe.mesure("travail", 1.0) * (eco.societe.si("ateliers", 1.5) if m == 1 else (eco.societe.si("terreau", 1.5) if m == 2 else 1.0))
 func sans_travail() -> int: return habitants - postes.reduce(func(n, p): return n + p, 0)
 
 ## Le métier de l'habitant k, -1 s'il n'en a pas.
@@ -113,9 +117,11 @@ func rapport(m: int) -> float:
 	match m:
 		0: return _par_champs() * bras(0)
 		1: return 18.0 * bras(1)
-		3: return EAU_PUISATIER * 4.0 * bras(3) * (1.33 if a_batiment(0) else 1.0)
+		3: return _par_puisatier() * 4.0 * bras(3) * eco.societe.mesure("eau", 1.0)
 		4: return SEVE_CHERCHEUR * 4.0 * bras(4)
 	return 0.0
+
+func _par_puisatier() -> float: return EAU_PUISATIER * (1.33 if a_batiment(0) else 1.0) * eco.societe.si("puits", 1.5)
 
 ## La récolte d'une minute pour quatre agriculteurs, avec les champs d'aujourd'hui (ou `au_moins` champs).
 func _par_champs(au_moins := 0) -> float:
@@ -123,7 +129,7 @@ func _par_champs(au_moins := 0) -> float:
 	for k in maxi(champs.size(), au_moins):
 		var c := k % CULTURES.size()
 		n += RECOLTE[c] / (DUREE_CULTURE[c] + 6.0)
-	return n * 60.0 * (1.25 if a_batiment(0) else 1.0) * (1.5 if a_batiment(1) else 1.0)
+	return n * 60.0 * eco.societe.si("irrigation", 1.3) * (1.25 if a_batiment(0) else 1.0) * (1.5 if a_batiment(1) else 1.0)
 
 # --- La population ----------------------------------------------------------------------------------------------------
 
@@ -135,7 +141,7 @@ func besoins() -> Array[float]:
 func bonheur_vise() -> float:
 	var b := besoins()
 	var n := (0.30 * b[0] + 0.28 * b[1] + 0.24 * b[2] + 0.18 * b[3]) * (0.4 + 0.6 * minf(b[0], b[1]))
-	return minf(100.0, n * 90.0 + (8.0 if a_batiment(3) else 0.0) + (5.0 if a_equipement(0) else 0.0))
+	return clampf(n * 90.0 + (8.0 if a_batiment(3) else 0.0) + (5.0 if a_equipement(0) else 0.0) + (7.0 if eco.societe.sait("veillees") else 0.0) + eco.societe.mesure("bonheur", 0.0), 0.0, 100.0)
 
 ## Le besoin le moins bien servi, s'il l'est vraiment mal ; -1 sinon.
 func plainte() -> int:
@@ -165,8 +171,9 @@ func affecter(m: int, sens: int) -> bool:
 func equilibrer() -> void:
 	installe = true
 	auto = true
-	var paysans := mini(ceili(habitants * RATION / (_par_champs(4) / 4.0)), maxi(1, habitants / 2))
-	var puisatiers := mini(ceili(habitants * RATION / (EAU_PUISATIER * (1.33 if a_batiment(0) else 1.0))), maxi(1, habitants / 3))
+	var allant := lerpf(1.0, entrain() * (1.25 if a_equipement(1) else 1.0) * eco.societe.si("outils", 1.15), 0.8)      # sans tout miser sur leur bonne humeur
+	var paysans := mini(ceili(habitants * eco.ration() / allant / (_par_champs(4) / 4.0)), maxi(1, habitants / 2))
+	var puisatiers := mini(ceili(habitants * eco.ration() / allant / _par_puisatier()), maxi(1, habitants / 3))
 	var reste := habitants - paysans - puisatiers
 	var acheve := cabanes.size() >= CABANES_MAX and batiments.size() >= BATIMENTS.size() and (cabanes + batiments).all(func(p): return p.fait >= 1.0 and (p.has("k") or p.get("grande", false)))
 	var batisseurs := mini(reste, 1 if acheve else ceili(reste * 0.5))
@@ -278,7 +285,7 @@ func _cultiver(dt: float) -> void:
 		if c.age >= DUREE_CULTURE[c.c] + 6.0:      # quelques secondes de champ doré, puis la récolte
 			c.age = 0.0
 			c.n = c.get("n", 0) + 1
-			eco.nourriture += RECOLTE[c.c] * force * (1.5 if a_batiment(1) else 1.0)
+			eco.nourriture += RECOLTE[c.c] * force * eco.societe.si("irrigation", 1.3) * (1.5 if a_batiment(1) else 1.0)
 	_labour += dt * force
 	if champs.size() < CHAMPS_MAX and _labour > 30.0:
 		_labour = 0.0
@@ -309,6 +316,8 @@ func _batir(dt: float) -> void:
 			if m.fait >= 1.0 and m.has("k"):
 				eco.nouvelles.append("%s a fini de construire : %s ! (%s)" % [nom(), BATIMENTS[m.k].nom, BATIMENTS[m.k].effet])
 			return
+	if eco.reserver:                         # tout ce qu'on ramasse est gardé pour le grand jardin
+		return
 	for k in BATIMENTS.size():
 		var f: Dictionary = BATIMENTS[k]
 		if rang() < f.rang or batiments.any(func(b): return b.k == k):
@@ -375,7 +384,41 @@ func _tracer(dt: float) -> void:
 		chemin.append(suite)
 		eco.paver(suite)
 
+## Les jardiniers ouvrent la cendre profonde, du plus proche au plus loin : eux seuls savent le faire.
+func _reveiller_la_cendre(dt: float) -> void:
+	if not eco.profonde:
+		return
+	_racines += dt * bras(2) * eco.societe.si("racines", 2.0)
+	if _racines < TEMPS_PROFOND:
+		return
+	_racines -= TEMPS_PROFOND
+	if _ordre_de != eco.profonde_depuis:
+		_ordre_de = eco.profonde_depuis
+		_ordre = []
+		for b in Economie.BLOCS:
+			if eco.terrain[b] == Economie.PROFONDE:
+				_ordre.append([centre.dot(Economie._centre_bloc(b)), b])
+		_ordre.sort()
+	while not _ordre.is_empty():
+		var b: int = _ordre.pop_back()[1]
+		if eco.terrain[b] == Economie.PROFONDE:
+			eco.ouvrir_cendre(Economie._centre_bloc(b))
+			return
+
+## De jeunes arbres autour du village, là où il reste de la place.
+func planter(n: int) -> void:
+	for k in n * 6:
+		_essais += 1
+		var d := Globe.avancer(centre, Globe.tangente(centre).rotated(centre, _essais * 2.4), 24.0 + fposmod(_essais * 7.3, 20.0))
+		if eco.refus_plante(2, d) == "":
+			eco.plantes.append({"e": 2, "d": d, "age": 0.0, "cadeau": true})
+			eco.plantes_changees = true
+			n -= 1
+			if n <= 0:
+				return
+
 func _jardiner(dt: float) -> void:
+	_reveiller_la_cendre(dt)
 	_travail += dt * bras(2)
 	if _travail < 14.0:
 		return

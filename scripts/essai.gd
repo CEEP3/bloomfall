@@ -1,21 +1,27 @@
-## Une partie toute prête, pour essayer sans tout rejouer : la planète juste avant l'arrivée des colons.
-## Seulement à l'adresse privée des préversions (?essai=colons), ou avec l'argument --essai=colons. Elle a sa propre sauvegarde.
+## Une partie toute prête, pour essayer sans tout rejouer : la planète juste avant l'arrivée des colons,
+## ou, avec « villages », quand trois villages tournent et que la cendre profonde va se montrer.
+## Seulement à l'adresse privée des préversions (?essai=colons, ?essai=villages), ou avec l'argument --essai=colons. Elle a sa propre sauvegarde.
 class_name Essai
 extends RefCounted
 
-static var _oui := -1
+const SORTES := ["colons", "villages"]
+static var _sorte := "?"
 
-static func demande() -> bool:
-	if _oui < 0:
-		_oui = 1 if "--essai=colons" in OS.get_cmdline_user_args() else 0
-		if OS.has_feature("web") and JavaScriptBridge.eval("location.port === '8443' && new URLSearchParams(location.search).get('essai') === 'colons'"):
-			_oui = 1
-	return _oui == 1
+static func demande() -> bool: return sorte() != ""
+
+## "" : une vraie partie.
+static func sorte() -> String:
+	if _sorte == "?":
+		_sorte = ""
+		for s in SORTES:
+			if "--essai=" + s in OS.get_cmdline_user_args() or OS.has_feature("web") and JavaScriptBridge.eval("location.port === '8443' && new URLSearchParams(location.search).get('essai') === '%s'" % s):
+				_sorte = s
+	return _sorte
 
 static func partie() -> Dictionary:
 	var e := Economie.new()
 	var t := Globe.tangente(Economie.BASE)
-	var limite := cos(380.0 / Globe.RAYON)
+	var limite := cos((380.0 if sorte() != "villages" else 474.0) / Globe.RAYON)
 	for i in Globe.CASES:
 		if Globe.centre(i).dot(Economie.BASE) > limite and e.terrain[Economie.bloc_de(i)] < Economie.GLACE:
 			e.vie[i] = 1.0
@@ -45,4 +51,26 @@ static func partie() -> Dictionary:
 	e.releve = e.planete_vivante()
 	for id in ["epaisse", "glace", "arche", "garage", "salle", "rocher"]:
 		e.decouvertes[id] = true
+	if sorte() == "villages":
+		_peupler(e)
 	return e.sauver(Globe.avancer(Economie.BASE, Vector3.BACK, 12.0))
+
+static func _peupler(e: Economie) -> void:
+	e.histoire.temps_de_jeu = 8000.0
+	e.decouvertes["village"] = true
+	e.fonder_village()
+	while e.fonder_village():
+		pass
+	for n in 20 * 60:                        # vingt minutes de vie, sans toucher au sol
+		e._nourrir(1.0)
+		e.societe.savoir += e.societe.recherche() / 60.0
+		for v in e.villages:
+			if not v.installe:
+				v.equilibrer()
+			if n % 60 == 0 and v.bonheur > 60.0:
+				while v.habitants < v.places() and e.reveiller(v.numero, 1):
+					pass
+			v.vivre(1.0)
+	e.nouvelles.clear()
+	e.societe.savoir = maxf(e.societe.savoir, 110.0)
+	e.societe.attente = 60.0

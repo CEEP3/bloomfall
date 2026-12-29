@@ -31,9 +31,12 @@ static func etapes(e: Economie, n: Callable) -> Array[Dictionary]:
 	plus.call("reveiller", "Réveiller d'autres colons", "À la table des villages, quand les réserves montent et qu'il y a des maisons.", e.population() >= 12, "%d colons sur 12" % mini(e.population(), 12))
 	plus.call("fonder", "Fonder un deuxième village", "À la table des villages. La planète en porte un de plus tous les 5 %.", e.villages.size() >= 2)
 	plus.call("bonheur", "Rendre les villages heureux", "Nourriture, eau, maisons, arbres et animaux : heureux, ils travaillent plus vite.", e.population() >= 12 and e.bonheur_moyen() >= 80.0, "bonheur : %d %% sur 80" % mini(int(e.bonheur_moyen()), 80))
+	plus.call("decouverte", "Faire une première découverte", "Place des chercheurs, puis ouvre l'onglet Découvertes de la table des villages.", not e.societe.faites.is_empty(), "savoir : %d sur 30" % mini(int(e.societe.savoir), 30))
 	plus.call("salle", "Construire la salle d'arcade", "Au bout de la place. Même les jardiniers ont le droit de jouer.", e.salle, seve.call(Economie.PRIX_SALLE))
 	plus.call("vestiges", "Écouter les quatre vestiges", "Fais reverdir le sol autour des ruines, puis approche-toi.", h.trouves.size() >= Histoire.GARDIEN, "%d sur %d" % [mini(h.trouves.size(), Histoire.GARDIEN), Histoire.GARDIEN])
 	plus.call("gardien", "Trouver le Gardien", "Le plus lointain de tous. Il garde quelque chose.", h.jardin != Vector3.ZERO)
+	plus.call("decouvertes", "Faire huit découvertes", "Plus de chercheurs, plus de savoir. Le grand jardin en aura besoin.", e.societe.faites.size() >= 8, "%d sur 8" % mini(e.societe.faites.size(), 8))
+	plus.call("profonde", "Ouvrir la cendre profonde", "Ni l'eau ni les drones n'y peuvent rien : ce sont les jardiniers des villages qui l'ouvrent.", h.fini or e.profonde and e.part_profonde() < 0.02, "il en reste %d %%" % ceili(e.part_profonde() * 100.0))
 	plus.call("jardin", "Bâtir le grand jardin", "Suis la flèche jusqu'au chantier.", h.fini, "étape %d sur %d" % [mini(h.phase + 1, Histoire.PHASES.size()), Histoire.PHASES.size()])
 	plus.call("tout", "Reverdir la planète entière", "Il reste de la cendre sous les derniers rochers.", e.planete_vivante() >= 0.9999, vert.call(1.0))
 	return r
@@ -41,6 +44,7 @@ static func etapes(e: Economie, n: Callable) -> Array[Dictionary]:
 ## Une étape de l'histoire ne se dit pas avant que le joueur l'ait croisée.
 static func secrete(e: Economie, id: String) -> bool:
 	match id:
+		"profonde": return e.part_profonde() <= 0.0
 		"vestiges": return not e.histoire.signal_recu
 		"gardien": return e.histoire.trouves.size() < Histoire.GARDIEN
 		"jardin", "tout": return e.histoire.jardin == Vector3.ZERO

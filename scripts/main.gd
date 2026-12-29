@@ -41,6 +41,17 @@ var lbl_village: Array[Label] = []    # titre, parole, état
 var fiche_village: FicheVillage            # quand on parle aux colons
 var chiffres_registre: Array[Label] = []   # nourriture, eau, bois, pierre, bonheur
 var btn_fonder: Button
+var btn_reserver: Button                   # au grand jardin : garder bois et pierre pour lui
+var onglets_registre: Array[Button] = []   # Villages, Découvertes
+var page_villages: VBoxContainer
+var page_savoir: VBoxContainer
+var lbl_savoir: Label
+var cartes_savoir := {}                    # découverte -> Carte
+var titres_savoir: Array[Label] = []       # un par rangée
+var avis: PanelContainer                   # l'événement qui attend une réponse
+var lbl_avis: Array[Label] = []
+var btn_avis: Array[Button] = []
+var defile_registre: ScrollContainer
 var village_ouvert := 0                    # celui dont la fiche est dépliée à la table des villages
 var ou_village := -1                  # village à portée
 var qui := -1                         # le colon tout près, -1 = aucun
@@ -353,8 +364,8 @@ func commencer() -> void:
 # --- Sauvegarde ------------------------------------------------------------------------------
 
 ## La partie d'essai ne touche jamais aux vraies parties.
-func _seul() -> String: return CHEMIN + (".essai" if Essai.demande() else "")
-func _de_cote() -> String: return DE_COTE + (".essai" if Essai.demande() else "")
+func _seul() -> String: return CHEMIN + (".essai" + Essai.sorte() if Essai.demande() else "")
+func _de_cote() -> String: return DE_COTE + (".essai" + Essai.sorte() if Essai.demande() else "")
 
 func _charger() -> void:
 	var d = null
@@ -1012,7 +1023,13 @@ func _capturer() -> void:
 				ici = Globe.avancer(v.lampes()[9], Vector3(0.5, 0, 1), 3.0)
 				avant = (v.centre - ici * ici.dot(v.centre)).normalized()
 				regard = avant
-			if args[3] == "villagetable":
+			if args[3] in ["villagesavoir", "villageavis"]:
+				eco.societe.savoir = 128.0
+				eco.societe.faites = ["irrigation", "puits"]
+				eco.societe.evenement = 1 if args[3] == "villageavis" else -1
+				if args[3] == "villagesavoir":
+					_page_registre(1)
+			if args[3] in ["villagetable", "villagesavoir", "villageavis"]:
 				eco.modules = 2
 				_entrer()
 				_ouvrir_meuble("villages")
@@ -1033,6 +1050,29 @@ func _capturer() -> void:
 					await get_tree().process_frame
 				_chercher_village()
 				_basculer_village()
+		elif args[3] == "profonde":
+			eco.fonder_village()
+			for i in Globe.CASES:
+				if Globe.centre(i).y > 0.62 or eco.terrain[Economie.bloc_de(i)] == Economie.EPAISSE and Globe.centre(i).x > 0.0:
+					eco.vie[i] = 1.0
+			eco.colonies.append(Economie.BASE)
+			eco._fonder()
+			eco._somme_vie = 0.46 * Globe.CASES
+			eco._montrer_profonde()
+			eco.villages.clear()
+			eco.colonies.clear()
+			colonies_vues = 0
+			for k in Economie.BLOCS:
+				var d := Economie._centre_bloc(k)
+				if eco.terrain[k] == Economie.PROFONDE and d.y > 0.5:
+					ici = d
+					break
+			print("ESSAI profonde : %.1f %%" % (eco.part_profonde() * 100.0))
+			for k in 14:
+				eco.ouvrir_cendre(Globe.avancer(ici, Vector3(0.3, 1, 0), 24.0 + k))
+			for k in 12:
+				eco._grand_pas(10.0)
+			inclinaison = 62.0
 		elif args[3] == "garage":
 			eco.garage = true
 			eco.achetes = 3
@@ -1603,6 +1643,8 @@ func _rencontres() -> void:
 	var sol := eco.terrain_en(_zone_arrosee())
 	if sol == Economie.EPAISSE:
 		_decouvrir("epaisse", "De la cendre épaisse : une vraie croûte. Il faut trois fois plus d'eau : reste un peu plus longtemps au même endroit. (Le cercle devient ambre.)")
+	elif sol == Economie.PROFONDE:
+		_decouvrir("profonde", "Cette cendre-là ne boit pas. Elle est tiède, presque vivante. Il faudra des jardiniers dans les villages : ils l'ouvrent peu à peu, du plus proche au plus loin.")
 	elif sol == Economie.GLACE:
 		_decouvrir("glace", "Le sol est gelé, l'eau n'y fait rien. Une balise chaude (tablette) ferait fondre la glace.")
 	if not eco.arche.construite and eco.total_seve > 500.0:
@@ -2067,6 +2109,22 @@ func _faire_qg() -> void:
 	# La table des villages : elle s'ouvre aussi depuis la tablette.
 	var v := _ecran_qg("villages", "Les villages")
 	registre = ecrans.villages
+	_faire_avis(v)
+	var onglets := HBoxContainer.new()
+	onglets.add_theme_constant_override("separation", 6)
+	v.add_child(onglets)
+	for n in 2:
+		var b := _bouton(onglets, ["Villages", "Découvertes"][n], _page_registre.bind(n))
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_serrer(b)
+		onglets_registre.append(b)
+	page_savoir = _faire_savoir()
+	v.add_child(page_savoir)
+	page_villages = VBoxContainer.new()
+	page_villages.add_theme_constant_override("separation", 8)
+	v.add_child(page_villages)
+	v = page_villages
+	_page_registre(0)
 	var chiffres := HBoxContainer.new()
 	chiffres.add_theme_constant_override("separation", 6)
 	v.add_child(chiffres)
@@ -2098,6 +2156,7 @@ func _faire_qg() -> void:
 		btn_rendre[quoi].size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var defile := ScrollContainer.new()
 	defile.custom_minimum_size = Vector2(640, 380)
+	defile_registre = defile
 	defile.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	v.add_child(defile)
 	lignes_registre = VBoxContainer.new()
@@ -2105,6 +2164,95 @@ func _faire_qg() -> void:
 	lignes_registre.add_theme_constant_override("separation", 12)
 	defile.add_child(lignes_registre)
 	ui.add_child(visite)                     # par-dessus les écrans du QG
+
+## L'événement en cours : ce qui arrive, et deux réponses possibles.
+func _faire_avis(parent: Node) -> void:
+	avis = PanelContainer.new()
+	avis.add_theme_stylebox_override("panel", Carte.fond(Color(1.0, 0.87, 0.62), 16, 14, 10))
+	parent.add_child(avis)
+	var boite := VBoxContainer.new()
+	boite.add_theme_constant_override("separation", 5)
+	avis.add_child(boite)
+	for r in [[17, Carte.BRIQUE], [15, Carte.ENCRE]]:
+		var l := _texte(boite, r[0], r[1])
+		l.custom_minimum_size.x = 600
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lbl_avis.append(l)
+	var rang := HBoxContainer.new()
+	rang.add_theme_constant_override("separation", 8)
+	boite.add_child(rang)
+	for n in 2:
+		var b := _bouton(rang, "", _repondre.bind(n))
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_size_override("font_size", 14)
+		_serrer(b)
+		btn_avis.append(b)
+
+func _repondre(n: int) -> void:
+	_faire("repondre", [n], func(ok):
+		if ok:
+			sons.jouer("decouverte", -4.0)
+		temps_ui = 1.0)
+
+func _faire_savoir() -> VBoxContainer:
+	var page := VBoxContainer.new()
+	page.add_theme_constant_override("separation", 8)
+	lbl_savoir = _texte(page, 16, Carte.ENCRE)
+	lbl_savoir.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var defile := ScrollContainer.new()
+	defile.custom_minimum_size = Vector2(640, 440)
+	defile.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	page.add_child(defile)
+	var pile := VBoxContainer.new()
+	pile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pile.add_theme_constant_override("separation", 6)
+	defile.add_child(pile)
+	for r in Societe.PALIERS.size():
+		titres_savoir.append(_texte(pile, 15, Carte.BRIQUE))
+		for id in Societe.DECOUVERTES:
+			if Societe.DECOUVERTES[id].rang == r:
+				cartes_savoir[id] = _carte(pile, Societe.DECOUVERTES[id].image, _etudier.bind(id), Vector2(616, 54))
+	return page
+
+func _etudier(id: String) -> void:
+	_faire("etudier", [id], func(ok):
+		if ok:
+			sons.jouer("decouverte")
+		temps_ui = 1.0)
+
+func _page_registre(n: int) -> void:
+	page_villages.visible = n == 0
+	page_savoir.visible = n == 1
+	for k in 2:
+		onglets_registre[k].disabled = k == n
+		Carte.choisi(onglets_registre[k], k == n)
+	temps_ui = 1.0
+
+func _afficher_savoir() -> void:
+	var s := eco.societe
+	var par_minute := s.recherche()
+	lbl_savoir.text = "Savoir : %d  (+%s par minute)  ·  %d découvertes sur %d%s" % [int(s.savoir), _nombre(par_minute), s.faites.size(), Societe.DECOUVERTES.size(),
+		"\nPersonne ne cherche pour l'instant : place des chercheurs dans tes villages." if par_minute <= 0.0 else ""]
+	for r in Societe.PALIERS.size():
+		var reste: int = Societe.PALIERS[r] - s.faites.size()
+		titres_savoir[r].text = ["Premiers savoirs", "Grands travaux", "Sagesse"][r] + ("  ·  encore %d découverte%s avant" % [reste, "s" if reste > 1 else ""] if reste > 0 else "")
+	for id in cartes_savoir:
+		var d: Dictionary = Societe.DECOUVERTES[id]
+		var su := s.sait(id)
+		cartes_savoir[id].montrer(d.nom, d.effet.left(1).to_upper() + d.effet.substr(1), "trouvé" if su else "%d savoir" % int(d.cout), s.refus(id) == "", not su)
+
+func _afficher_avis() -> void:
+	var s := eco.societe
+	avis.visible = s.evenement >= 0
+	defile_registre.custom_minimum_size.y = 230 if avis.visible else 350
+	if not avis.visible:
+		return
+	var f: Dictionary = Societe.EVENEMENTS[s.evenement]
+	lbl_avis[0].text = f.nom
+	lbl_avis[1].text = f.texte
+	for n in 2:
+		btn_avis[n].text = "%s\n%s" % f.choix[n]
+		btn_avis[n].disabled = not s.peut_repondre(n)
 
 ## Sous la carte postale : le compte joueur du studio et l'envoi de la carte aux amis (lot 2).
 func _panneau_compte(p: VBoxContainer) -> void:
@@ -2332,6 +2480,12 @@ func _ouvrir_registre() -> void:
 
 ## Le tableau de bord : les réserves et ce qu'elles gagnent par minute, le village qui a un problème, puis chaque village.
 func _afficher_registre() -> void:
+	_afficher_avis()
+	onglets_registre[0].get_parent().visible = not eco.villages.is_empty()
+	onglets_registre[1].text = "Découvertes" + ("  ·  une à faire !" if Societe.DECOUVERTES.keys().any(func(id): return eco.societe.refus(id) == "") else "")
+	if page_savoir.visible:
+		_afficher_savoir()
+		return
 	var vide := eco.villages.is_empty()
 	chiffres_registre[0].get_parent().get_parent().get_parent().visible = not vide
 	var bilan := eco.bilan()
@@ -2414,12 +2568,14 @@ func _souci() -> String:
 	for v in eco.villages:
 		if v.plainte() >= 0 and (triste == null or v.bonheur < triste.bonheur):
 			triste = v
+	if eco.part_profonde() > 0.0 and eco.villages.all(func(v): return v.postes[2] == 0):
+		return "Personne n'ouvre la cendre profonde : il faudrait des jardiniers."
 	if triste:
 		return "%s a un souci : %s." % [triste.nom(), ["ils ont faim", "ils ont soif", "il manque des maisons", "il manque des arbres et des fleurs autour"][triste.plainte()]]
 	for k in 2:
 		if bilan[k] < -0.5:
 			return "%s baisse : il en reste pour %d minutes." % [["La nourriture", "L'eau"][k], int([eco.nourriture, eco.eau_a_boire][k] / -bilan[k])]
-	return "Tout va bien dans les villages."
+	return "Les villages mettent bois et pierre de côté pour le grand jardin." if eco.reserver else "Tout va bien dans les villages."
 
 func _deplier(k: int) -> void:
 	village_ouvert = -1 if village_ouvert == k else k
@@ -2624,6 +2780,7 @@ func _faire_jardin() -> void:
 	lbl_jardin.custom_minimum_size.x = 500
 	lbl_jardin.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	btn_batir = _bouton(a[1], "", _batir_jardin)
+	btn_reserver = _bouton(a[1], "", func(): _faire("reserver", [not eco.reserver], func(_ok): temps_ui = 1.0))
 
 func _basculer_jardin() -> void:
 	if espace or coin_ecran or not (jardin.visible or eco.histoire.pres_du_jardin(ici)):
@@ -2648,6 +2805,8 @@ func _afficher_jardin() -> void:
 		t += "\nTous les villages ont envoyé du monde. Reviens dans un moment !"
 	lbl_jardin.text = t
 	btn_batir.visible = not h.fini and h.chantier < 0.0
+	btn_reserver.visible = btn_batir.visible and not eco.villages.is_empty() and (Histoire.PHASES[h.phase].bois > 0.0 or Histoire.PHASES[h.phase].pierre > 0.0)
+	btn_reserver.text = "Les villages gardent tout pour le jardin  ·  les laisser rebâtir" if eco.reserver else "Garder bois et pierre pour le jardin (les villages ne bâtissent plus rien de neuf)"
 	if btn_batir.visible:
 		btn_batir.text = Histoire.PHASES[h.phase].nom
 		btn_batir.disabled = not h.peut_batir()
@@ -3349,9 +3508,12 @@ func _rafraichir_ui() -> void:
 		lbl_peuple.text = "%d colons, %d villages  ·  nourriture %s, eau %s, bois %s, pierre %s" % [eco.population(), eco.villages.size(), _nombre(eco.nourriture), _nombre(eco.eau_a_boire), _nombre(eco.bois), _nombre(eco.pierre)]
 		if eco.villages.is_empty():
 			lbl_peuple.text = "%d espèces de retour. Le Semeur attend %d espèces et une planète assez verte pour réveiller des colons." % [eco.arche.relachees(), Arche.AVANT_COLONS]
+		var braise := eco.part_profonde()
+		if braise > 0.0:
+			lbl_peuple.text += "\nCendre profonde : %s de la planète. Seuls les jardiniers des villages l'ouvrent (%d au travail)." % [_pourcent(braise), eco.villages.reduce(func(n, v): return n + v.postes[2], 0)]
 		var attente := eco.drones_en_attente()
 		lbl_drones.visible = attente > 0
-		lbl_drones.text = "%d drone%s en attente : creuse un puits plus loin pour leur ouvrir la route." % [attente, "s" if attente > 1 else ""]
+		lbl_drones.text = "%d drone%s en attente : %s" % [attente, "s" if attente > 1 else "", "la cendre profonde leur résiste, et le reste est trop loin d'un puits." if braise > 0.0 else "creuse un puits plus loin pour leur ouvrir la route."]
 	for id in boutons:
 		var a: Dictionary = Economie.AMELIORATIONS[id]
 		var fini: bool = eco.niveaux[id] >= a.max
@@ -3694,7 +3856,8 @@ func _process(dt: float) -> void:
 		planete.cercle(ici, eco.portee_arroseur(), Color(1.0, 0.8, 0.4), 0.9)
 	else:
 		var dur := eco.terrain_en(zone) == Economie.EPAISSE and not eco._sait("perce")      # la croûte se voit au cercle : ambre
-		planete.cercle(zone, eco.rayon_arrosoir(), Color(1.0, 0.66, 0.32) if dur else Color(0.55, 0.85, 1.0), 0.85 if coule or demo else 0.35)
+		var braise := eco.terrain_en(zone) == Economie.PROFONDE      # ici, l'eau ne sert à rien
+		planete.cercle(zone, eco.rayon_arrosoir(), Color(0.95, 0.30, 0.18) if braise else Color(1.0, 0.66, 0.32) if dur else Color(0.55, 0.85, 1.0), 0.85 if coule or demo else 0.35)
 	# Temps réel écoulé : si l'onglet était caché, la planète a continué de vivre.
 	var maintenant := Time.get_ticks_msec()
 	var ecoule := (maintenant - derniere_image) / 1000.0 if not OS.has_feature("movie") else dt      # quand on filme, le temps est celui du film

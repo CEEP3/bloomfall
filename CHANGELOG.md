@@ -1,5 +1,18 @@
 # Journal des versions
 
+## Version 1.10
+- **Les découvertes** : les chercheurs trouvent du savoir, à dépenser dans l'onglet « Découvertes » de la table des villages. Douze
+  découvertes en trois rangées : rigoles, puits profonds, maisons hautes, greniers, veillées… jusqu'à la langue des anciens.
+- **La cendre profonde** : quand la planète est vivante à 45 %, une cendre bien plus vieille se montre, veinée de braise. Ni l'eau, ni
+  les drones n'y peuvent rien : ce sont les jardiniers des villages qui l'ouvrent, du plus proche au plus loin.
+- **Le grand jardin demande une vraie civilisation** : davantage d'habitants, des découvertes, du bonheur, et une planète vivante à
+  88 % pour planter la graine. On peut demander aux villages de garder bois et pierre pour lui.
+- **Des événements** où l'on choisit : voyageurs, sécheresse, fête des récoltes, drôle d'idée, tempête de cendre, premier cri. Sans
+  réponse au bout de sept minutes, les villages décident seuls.
+- « Équilibrer » tient compte de l'entrain des habitants : il en laisse plus aux chantiers, aux arbres et à la recherche.
+- La fin arrive après environ 4 h (joueur robot), au lieu de 2 h 25. Une partie déjà finie le reste, une étape du grand jardin déjà
+  faite aussi.
+
 ## Version 1.9
 - **Une vraie gestion de la population** : dans chaque village, on répartit les habitants avec − et + entre agriculteurs,
   bâtisseurs, jardiniers, **puisatiers** (l'eau à boire) et **chercheurs** (un peu plus de sève). « Équilibrer » laisse le village

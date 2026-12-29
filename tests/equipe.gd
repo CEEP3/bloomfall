@@ -21,7 +21,7 @@ func dit(t: String) -> void:
 
 func etat(j) -> String:
 	var e: Economie = j.eco
-	return "vie %.4f %% sève %.0f puits %d arroseurs %d garage %s véh %d modules %d plantes %d colonies %d villages %s drones %d casses %d arche %s postes %s, eau %d, bonheur %s" % [e.planete_vivante() * 100.0, e.seve, e.puits.size(), e.arroseurs.size(), e.garage, e.achetes, e.modules, e.plantes.size(), e.colonies.size(), e.villages.map(func(v): return [v.habitants, v.champs.size(), v.cabanes.size()]), e.drones.size(), e.casses.count(1), e.arche.etats.map(func(s): return s.etat), e.villages.map(func(v): return [v.postes, v.auto]), e.eau_a_boire, e.villages.map(func(v): return roundi(v.bonheur / 5.0) * 5)]
+	return "vie %.4f %% sève %.0f puits %d arroseurs %d garage %s véh %d modules %d plantes %d colonies %d villages %s drones %d casses %d arche %s postes %s, eau %d, bonheur %s, découvertes %s, événement %d, réserver %s, profonde %.2f" % [e.planete_vivante() * 100.0, e.seve, e.puits.size(), e.arroseurs.size(), e.garage, e.achetes, e.modules, e.plantes.size(), e.colonies.size(), e.villages.map(func(v): return [v.habitants, v.champs.size(), v.cabanes.size()]), e.drones.size(), e.casses.count(1), e.arche.etats.map(func(s): return s.etat), e.villages.map(func(v): return [v.postes, v.auto]), e.eau_a_boire, e.villages.map(func(v): return roundi(v.bonheur / 5.0) * 5), e.societe.faites, e.societe.evenement, e.reserver, e.part_profonde() * 100.0]
 
 func attendre(quoi: Callable, sec := 40.0) -> bool:
 	while sec > 0.0 and not quoi.call():
@@ -105,6 +105,9 @@ func _jouer() -> void:
 		j._faire("arche", [], func(ok): dit("arche : %s" % ok))
 		e.colonies.append(e._lieu_colonie())
 		e._fonder()
+		e.societe.savoir = 50.0
+		e.societe.evenement = 0
+		e.societe.attente = 400.0
 		await dors(12.0)
 		dit("métier vu : %d, %s" % [e.villages[0].metier, etat(j)])
 		j.saluer()
@@ -113,6 +116,10 @@ func _jouer() -> void:
 		e.pierre = 900.0
 		for k in 300:
 			e.villages[0].vivre(2.0)
+		var vraie := e._somme_vie
+		e._somme_vie = 0.46 * Globe.CASES    # le temps de faire apparaître la cendre profonde
+		e._montrer_profonde()
+		e._somme_vie = vraie
 	else:
 		await dors(5.0)
 		dit("reçu : " + etat(j))
@@ -126,6 +133,9 @@ func _jouer() -> void:
 			j._faire("affecter", [0, 3, 1], func(ok): dit("un puisatier de plus : %s" % ok))
 			j._faire("reveiller", [0, 1], func(ok): dit("un colon réveillé : %s" % ok))
 			j._faire("affecter", [0, 9, 1], func(ok): dit("métier inconnu : %s" % ok))
+			j._faire("etudier", ["irrigation"], func(ok): dit("découverte : %s" % ok))
+			j._faire("repondre", [1], func(ok): dit("réponse aux voyageurs : %s" % ok))
+			j._faire("reserver", [true], func(ok): dit("garder pour le jardin : %s" % ok))
 			j._faire("casser", [0], func(r): dit("rocher : %s" % str(r)))
 			for k in 40:                     # verser de l'eau à 60 m, là où l'hôte n'est pas
 				e.reserve = 50.0
