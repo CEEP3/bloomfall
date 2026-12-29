@@ -21,7 +21,13 @@ Moteur : [Godot Engine](https://godotengine.org) (licence MIT).
 - **Fredoka**, de The Fredoka Project Authors, licence SIL Open Font License 1.1 (`polices/OFL-Fredoka.txt`), Google Fonts.
 
 ## Voix
-Les phrases sont dites par une voix de synthèse, fabriquées à l'avance par `outils/voix/enregistrer.py` :
+Les phrases sont dites par des voix de synthèse, fabriquées à l'avance.
+
+Le Semeur (`outils/voix/dire.py` puis `finir.py`) :
+- **Qwen3-TTS**, de l'équipe Qwen, licence Apache 2.0 ;
+- timbre d'après l'enregistrement « fabieng », don de voix publié par **Kyutai** (`kyutai/tts-voices`), CC0.
+
+Le conteur, les colons et les anciens jardiniers (`outils/voix/enregistrer.py`) :
 - **Kokoro-82M**, de hexgrad, licence Apache 2.0 ;
 - timbre français tiré du **corpus SIWIS** (Université d'Édimbourg, Idiap), licence CC BY 4.0, mélangé à d'autres timbres de Kokoro.
 
