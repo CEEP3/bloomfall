@@ -12,7 +12,7 @@ func _jouer() -> void:
 	j._choix_accueil("continuer")
 	await create_timer(12.0).timeout
 	var e: Economie = j.eco
-	dit(e.villages.size() == (1 if Essai.sorte() == "colons" else 3), "planète à %.1f %%, %d village, %d plantes, %d puits, %.0f sève/s" % [e.planete_vivante() * 100.0, e.villages.size(), e.plantes.size(), e.puits.size(), e.production()])
+	dit(e.villages.size() == (3 if Essai.sorte() == "villages" else 1), "planète à %.1f %%, %d village, %d plantes, %d puits, %.0f sève/s" % [e.planete_vivante() * 100.0, e.villages.size(), e.plantes.size(), e.puits.size(), e.production()])
 	j.registre.visible = true
 	j._deplier(0)
 	j._afficher_registre()

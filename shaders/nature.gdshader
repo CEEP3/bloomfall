@@ -21,12 +21,14 @@ uniform float efface = 0.0;             // 1 = devient transparent devant la cam
 uniform int suit = 0;                   // 1 : pousse avec la vie du sol, 2 : disparaît avec elle, 3 : pierre qui verdit
 varying vec3 sommet;
 varying float vivant;
+varying float sombre;                   // les blocs des montagnes, plus foncés que les pierres des plaines
 varying float ecart;
 varying flat float feuille;
 void vertex() {
 	vec3 o = MODEL_MATRIX[3].xyz;
 	ecart = fract(sin(dot(floor(o * 7.0), vec3(12.99, 78.23, 37.72))) * 43758.5453);
 	vivant = 1.0;
+	sombre = suit == 3 ? INSTANCE_CUSTOM.z : 0.0;
 	if (suit > 0) {
 		vivant = texelFetch(vie, ivec2(INSTANCE_CUSTOM.xy + 0.5), 0).r;
 		if (suit == 1) { VERTEX *= smoothstep(0.75, 1.0, vivant); }
@@ -76,6 +78,7 @@ void fragment() {
 		}
 		if (suit == 3) {                 // dans la cendre, la pierre est grise et nue ; la mousse vient avec l'herbe
 			c = mix(vec3(0.30, 0.27, 0.27) * (0.35 + 3.2 * gris), c * 1.25, smoothstep(0.5, 1.0, vivant));
+			c *= 1.0 - sombre;
 		}
 	}
 	ALBEDO = c;
