@@ -1,5 +1,22 @@
 # Journal des versions
 
+## Version 1.12
+- **Une image bien plus belle**, surtout de près. Dans l'ordre :
+  - **matières calculées** : la cendre se craquelle en plaques, la terre est semée de cailloux (aucune image à télécharger en plus) ;
+  - **relief** : planches, pierres, tissus, coques, écorces et rochers accrochent la lumière ;
+  - **rugosité** : la cendre est mate, le métal poli, la terre mouillée luit, des flaques se forment là où l'on arrose ;
+  - **creux plus sombres** au pied de l'herbe, au cœur des feuillages et entre les pierres ;
+  - **un ciel qui éclaire** : les ombres et les reflets prennent la couleur du ciel, qui change avec la planète et l'heure ;
+  - **ombres douces** ;
+  - **vrais reflets** dans les flaques et la glace (qualité « Belle ») ; la mare de l'Arche reflète le ciel ;
+  - **lumière à travers les feuilles**, l'herbe et la peau ;
+  - **pétales au vent, lucioles le soir, éclaboussures** de l'arrosoir ;
+  - **rais de lumière** sous les grands arbres et cônes de lumière sous les lampes, le soir ;
+  - **flou de mouvement** léger quand la vue tourne : Pousse reste net ;
+  - **étalonnage des couleurs** : sourd dans la cendre, doré quand la planète revit, orangé au crépuscule.
+- Deux réglages de plus dans « Image » : « Reflets dans l'eau et la glace » et « Flou de mouvement ». La qualité « Légère » garde
+  l'ancienne image, pour les petits ordinateurs.
+
 ## Version 1.10
 - **Les découvertes** : les chercheurs trouvent du savoir, à dépenser dans l'onglet « Découvertes » de la table des villages. Douze
   découvertes en trois rangées : rigoles, puits profonds, maisons hautes, greniers, veillées… jusqu'à la langue des anciens.

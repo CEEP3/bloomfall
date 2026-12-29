@@ -2,7 +2,8 @@
 // INSTANCE_CUSTOM : x = 0 il marche, 1 il se repose ; y = décalage ; z = vitesse des gestes ;
 // w = teinte (0..1), plus, pour un colon, son métier (1 paysan, 2 bâtisseur, 3 jardinier, 4 puisatier, 5 chercheur ; 0 aucun).
 shader_type spatial;
-render_mode diffuse_lambert_wrap, specular_disabled;
+render_mode specular_disabled;
+global uniform float finesse;
 uniform sampler2D gestes : filter_nearest, repeat_disable;
 uniform float images = 20.0;
 uniform float clair = 1.0;
@@ -11,6 +12,7 @@ uniform bool taches = false;             // les taches claires sur le dos des ce
 varying vec3 teinte;
 varying vec3 lieu;                       // la place du point sur le colon debout, bras écartés
 varying flat float corps;
+varying flat float chair;                // 1 = peau : la lumière y entre un peu et ressort rouge
 varying flat float lueur;
 varying vec3 equipe;
 varying vec3 pantalon;
@@ -21,6 +23,7 @@ void vertex() {
 	float quoi = floor(INSTANCE_CUSTOM.x + 0.5);
 	lieu = VERTEX;
 	corps = 0.0;
+	chair = colon && COLOR.a > 0.25 && COLOR.a < 0.55 ? 1.0 : 0.0;
 	VERTEX = mix(geste(x, floor(t), quoi), geste(x, floor(t) + 1.0, quoi), fract(t));
 	float passage = abs(INSTANCE_CUSTOM.x - quoi);
 	if (passage > 0.01) {                    // entre deux gestes, on glisse de l'un à l'autre
@@ -98,4 +101,12 @@ void fragment() {
 	}
 	ALBEDO = c;
 	ROUGHNESS = 1.0;
+}
+void light() {
+	float n = dot(NORMAL, LIGHT);
+	DIFFUSE_LIGHT += clamp((n + 1.0) * 0.25, 0.0, 1.0) * ATTENUATION * LIGHT_COLOR / PI;
+	// La peau, les oreilles, le duvet : un peu de lumière passe au travers, chaude, surtout à la limite de l'ombre.
+	float limite = smoothstep(-0.55, 0.05, n) * smoothstep(0.65, 0.05, n);
+	float contre = pow(clamp(dot(VIEW, -LIGHT), 0.0, 1.0), 2.0) * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);
+	DIFFUSE_LIGHT += (mix(vec3(0.16, 0.10, 0.06), vec3(0.46, 0.10, 0.05), chair) * limite + vec3(1.0, 0.72, 0.5) * contre * 0.8) * finesse * (ATTENUATION * 0.7 + 0.3) * LIGHT_COLOR / PI;
 }

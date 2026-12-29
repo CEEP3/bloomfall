@@ -15,7 +15,7 @@ const PISTES := [["Master", "Volume général", ""], ["Musique", "Musique", ""],
 const ACTIONS := {"avancer": ["Avancer", KEY_W, "Z"], "reculer": ["Reculer", KEY_S, "S"], "gauche": ["Aller à gauche", KEY_A, "Q"], "droite": ["Aller à droite", KEY_D, "D"],
 	"arroser": ["Arroser (aussi : clic gauche)", KEY_SPACE, "Espace"], "utiliser": ["Entrer, utiliser", KEY_E, "E"], "parler": ["Parler, écouter", KEY_T, "T"], "casser": ["Casser un rocher", KEY_C, "C"], "vehicule": ["Véhicule", KEY_F, "F"], "tablette": ["Tablette", KEY_TAB, "Tab"],
 	"rentrer": ["Rentrer au QG (téléporteur)", KEY_R, "R"], "vue": ["Changer de vue", KEY_V, "V"], "saluer": ["Saluer", KEY_G, "G"]}
-const DEFAUTS := {"qualite": -1, "plein_ecran": false, "vsync": true, "images_max": 0, "champ": 48.0, "champ_yeux": 60.0, "ombres": true, "lumiere": 1.0, "images_s": false,
+const DEFAUTS := {"qualite": -1, "plein_ecran": false, "vsync": true, "images_max": 0, "champ": 48.0, "champ_yeux": 60.0, "ombres": true, "reflets": true, "flou": true, "lumiere": 1.0, "images_s": false,
 	"souris": 1.0, "inverser": false, "premiere": false, "soirees": true, "interface": 1.0, "sous_titres": 1.0}
 
 static var v := DEFAUTS.duplicate()
@@ -251,6 +251,8 @@ func _page_image(p: Control) -> void:
 		_option(p, "Synchronisation verticale", "évite les images déchirées", "vsync")
 	_choix(p, "Limite d'images par seconde", "moins d'images, un ordinateur plus frais", "images_max", {0: "Aucune", 30: "30", 60: "60", 120: "120", 144: "144"})
 	_option(p, "Ombres", "", "ombres")
+	_option(p, "Reflets dans l'eau et la glace", "seulement en qualité « Belle »", "reflets")
+	_option(p, "Flou de mouvement", "l'image glisse un peu quand la vue tourne", "flou")
 	_reglette(p, "Luminosité", "", "lumiere", 0.6, 1.5, 0.05, func(x: float) -> String: return "%d %%" % roundi(x * 100.0))
 	_reglette(p, "Champ de vision, derrière Pousse", "", "champ", 38.0, 70.0, 1.0, func(x: float) -> String: return "%d°" % int(x))
 	_reglette(p, "Champ de vision, première personne", "", "champ_yeux", 45.0, 90.0, 1.0, func(x: float) -> String: return "%d°" % int(x))
@@ -294,7 +296,7 @@ func _essai(k: String) -> void:
 		"Eau", "Ambiance", "Musique": jeu.sons.essayer(k)
 
 func _remettre() -> void:
-	var cles := {"Image": ["qualite", "plein_ecran", "vsync", "images_max", "champ", "champ_yeux", "ombres", "lumiere", "images_s"], "Commandes": ["souris", "inverser", "premiere"], "Jeu": ["soirees", "interface", "sous_titres"]}
+	var cles := {"Image": ["qualite", "plein_ecran", "vsync", "images_max", "champ", "champ_yeux", "ombres", "reflets", "flou", "lumiere", "images_s"], "Commandes": ["souris", "inverser", "premiere"], "Jeu": ["soirees", "interface", "sous_titres"]}
 	for id in _pages:
 		if _pages[id].visible:
 			if id == "Son":

@@ -140,6 +140,7 @@ var survol := -1                      # la plante dont le bouton est sous la sou
 var camera := Camera3D.new()
 var env := Environment.new()
 var soleil := DirectionalLight3D.new()
+var rendu := Rendu.new()               # tout ce qui embellit l'image : voir scripts/rendu.gd
 var etoiles: MultiMeshInstance3D
 var air: ShaderMaterial
 var halo := MeshInstance3D.new()
@@ -322,6 +323,8 @@ func _ready() -> void:
 		qualite_auto = true
 	qualite = qualite_de_depart(carte, perdue) if qualite_auto else Reglages.v.qualite
 	reglages.appliquer()
+	add_child(rendu)
+	rendu.preparer(self)
 	_appliquer_qualite()
 	get_window().size_changed.connect(_appliquer_qualite)
 	if demo:
@@ -729,6 +732,8 @@ func _capturer() -> void:
 			premiere = true
 			ici = Globe.avancer(Economie.BASE, Vector3(0.35, 0, 1).normalized(), 27.0)
 			tangage = float(args[3].substr(4))
+		elif args[3] == "flou":                  # la vue tourne vite : le flou de mouvement
+			rendu.essai_flou = true
 		elif args[3] == "arrose":
 			ici = Globe.avancer(Economie.BASE, Vector3(1, 0, 0.05).normalized(), 130.0)
 			for k in 60:
@@ -1181,6 +1186,11 @@ func _capturer() -> void:
 			_grandir()
 			ici = Globe.avancer(Economie.BASE, Vector3(0.1, 0, 1).normalized(), 15.0)
 			inclinaison = 66.0
+			if args.size() > 4:                  # palier3 arche 40 : tourné vers l'Arche, vue de ce côté
+				var la := Arche.lieu()
+				ici = Globe.avancer(la, Globe.tangente(la).rotated(la, deg_to_rad(float(args[5]))), 11.0)
+				avant = (la - ici * la.dot(ici)).normalized()
+				regard = avant
 		elif args[3].begins_with("vestige") or args[3].begins_with("recit"):   # vestige2:0.5 = à moitié sorti ; recit2 = il parle
 			var k := int(args[3].replace("vestige", "").replace("recit", "").left(1))
 			var d := eco.histoire.vestiges[k]
@@ -1290,10 +1300,31 @@ func _capturer() -> void:
 				recit.animer(0.1)
 		elif args[3] == "tablette":
 			_basculer_tablette()
+	var quand := args.find("vivante")
+	if quand > 0:                            # … vivante 686 : planète reverdie, à cette heure (686 : crépuscule)
+		vie_montree = 1.0
+		heure = float(args[quand + 1])
 	for k in (45 if args.size() > 3 and args[3] == "banc" else 12):
+		if rendu.essai_flou:
+			avant = avant.rotated(ici, 0.05)
+			regard = avant
 		await get_tree().process_frame
 	if args.size() > 3 and args[3] == "banc":
 		await _banc()
+		get_tree().quit()
+		return
+	if args.size() > 3 and args[3].begins_with("bancq"):      # bancq2 : le temps d'une image à cette qualité
+		qualite = int(args[3].substr(5, 1))
+		_appliquer_qualite()
+		Reglages.v.reflets = not args[3].ends_with("m")
+		if args[3].ends_with("f"):
+			rendu.regler(0)
+		for k in 30:
+			await get_tree().process_frame
+		var debut := Time.get_ticks_usec()
+		for k in 60:
+			await get_tree().process_frame
+		print("BANCQ %d : %.1f ms, %d dessins" % [qualite, (Time.get_ticks_usec() - debut) / 60000.0, Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)])
 		get_tree().quit()
 		return
 	var petit := get_viewport().get_texture().get_image()
@@ -3240,6 +3271,7 @@ func _appliquer_qualite() -> void:
 	visite.vue.scaling_3d_scale = vp.scaling_3d_scale
 	env.ssao_enabled = qualite == 2      # les effets les plus chers
 	env.glow_enabled = qualite > 0
+	rendu.regler(qualite)
 	planete.proche = [6.0, 11.0, 15.0][qualite]
 	planete.regler_herbe([22.0, 32.0, 42.0][qualite], [0.45, 0.75, 1.0][qualite])
 	soleil.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
@@ -3951,6 +3983,7 @@ func _placer_camera(dt: float) -> void:
 		salle.ui.visible = false
 	if _dedans():
 		_dedans().placer_camera(camera, dt)
+		rendu.reposer()
 		return
 	camera.environment = null
 	camera.cull_mask = 0xFFFFF & ~Interieur.COUCHE
@@ -4048,3 +4081,4 @@ func _placer_camera(dt: float) -> void:
 	camera.far = 5000.0 if zoom > 60.0 else 420.0
 	air.set_shader_parameter("couleur", Color(0.42, 0.4, 0.42).lerp(Color(0.3, 0.6, 1.0), v))
 	air.set_shader_parameter("force", smoothstep(200.0, 500.0, zoom) * 0.8)
+	rendu.animer(dt, v, soir, crepuscule, lumiere, Basis(boussole, ici, boussole.cross(ici)))

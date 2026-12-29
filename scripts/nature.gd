@@ -25,6 +25,7 @@ static var _batisse: ShaderMaterial
 static func batisse() -> ShaderMaterial:
 	if _batisse == null:
 		var images: Array[Image] = []
+		var pentes: Array[Image] = []
 		for k in 8:
 			var im: Image = load(IMAGES % ("pile_%02d" % k)).get_image()
 			if im.is_compressed():
@@ -33,11 +34,15 @@ static func batisse() -> ShaderMaterial:
 			if not im.has_mipmaps():
 				im.generate_mipmaps()
 			images.append(im)
+			pentes.append(Rendu.pente(im))
 		var pile := Texture2DArray.new()
 		pile.create_from_images(images)
 		_batisse = ShaderMaterial.new()
 		_batisse.shader = preload("res://shaders/batisse.gdshader")
 		_batisse.set_shader_parameter("pile", pile)
+		var relief := Texture2DArray.new()
+		relief.create_from_images(pentes)
+		_batisse.set_shader_parameter("pile_relief", relief)
 	return _batisse
 
 static var _verre: ShaderMaterial
@@ -77,6 +82,13 @@ static func culture(nom: String, niveau: int) -> ArrayMesh:
 ## 0 = jour, 1 = soir : fenêtres, lampes et reflets.
 static var nuit := 0.0
 
+static var _cone: ShaderMaterial
+static func cone() -> ShaderMaterial:
+	if _cone == null:
+		_cone = ShaderMaterial.new()
+		_cone.shader = preload("res://shaders/cone.gdshader")
+	return _cone
+
 static var _halo: ShaderMaterial
 static func halo() -> ShaderMaterial:
 	if _halo == null:
@@ -95,6 +107,7 @@ static func effacer(oui: bool) -> void:
 static func soir(n: float) -> void:
 	nuit = n
 	halo().set_shader_parameter("nuit", n)
+	cone().set_shader_parameter("nuit", n)
 	for m in [batisse(), batisse_proche(), verre(), verre_proche()] + ([_culture] if _culture else []):
 		m.set_shader_parameter("nuit", n)
 
@@ -129,6 +142,9 @@ static func matiere(nom: String, efface := false, vie: Texture2D = null) -> Shad
 	m.set_shader_parameter("bas1", f[2])
 	m.set_shader_parameter("haut1", f[3])
 	m.set_shader_parameter("vent", f[4])
+	if f[0].begins_with("bark") or f[0].begins_with("rocks"):
+		m.set_shader_parameter("relief0", Rendu.pente_de(f[0]))
+		m.set_shader_parameter("creuse", 1.0)
 	m.set_shader_parameter("efface", 1.0 if efface else 0.0)
 	for k in f[5]:
 		m.set_shader_parameter(k, f[5][k])
