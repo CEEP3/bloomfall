@@ -127,6 +127,7 @@ func _jouer() -> void:
 			j.ici = Globe.avancer(Economie.BASE, Vector3(1, 0, 0.3), 30.0)
 			j._acheter("arroseur")
 			j._planter(1)
+			j._faire("acheter", ["balise", Globe.LACS[0][0]], func(ok): dit("balise sur la glace d'un lac : %s" % ok))
 			j._faire("vehicule", [], func(ok): dit("trottinette : %s, achetés %d" % [ok, e.achetes]))
 			j._faire("metier", [0, 0], func(ok): dit("métier : %s" % ok))
 			j._faire("affecter", [0, 0, -1], func(ok): dit("un agriculteur de moins : %s" % ok))
@@ -149,6 +150,7 @@ func _jouer() -> void:
 	dit("FIN " + etat(j))
 	var loin := Globe.avancer(Economie.BASE, Vector3(0, 0, -1), 84.0)
 	dit("herbe versée par l'invité : %.2f + %.2f" % [e.vie[Globe.case_de(loin)], e.eau[Globe.case_de(loin)]])
+	dit("lacs %s, cuvettes %d, balise %s" % [Array(e.lacs), Globe.ouverts.size(), e.balises])
 	dit("empreinte du sol %d" % hash(e.terrain))
 	if role == "hote":
 		j._sauver()

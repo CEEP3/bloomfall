@@ -8,6 +8,15 @@
 - L'herbe ne tient pas sur la roche trop raide, et les nouveaux villages s'installent au pied des montagnes.
 - **Parties déjà commencées** : les villages, les vestiges et le grand jardin gardent leur sol plat ; la montagne s'arrête autour.
 
+- **Pousse saute** avec Espace (à pied ou en trottinette, et même dans l'eau). Arroser reste sur le clic gauche, et passe sur la touche A.
+- **Des lacs sous la glace** : dix-huit lacs dorment sous certaines plaques de glace. Quand une balise ou un véhicule fait fondre le
+  milieu, la glace cède : la cuvette se creuse, l'eau monte, puis viennent les roseaux, les nénuphars et les poissons.
+- Un lac est une source : Pousse y remplit son réservoir depuis la rive, les puisatiers des villages voisins tirent 25 % d'eau en plus.
+- **Les drones ont un réservoir** : après dix zones, ils vont boire au lac, au puits ou à la capsule la plus proche. Ils volent plus vite.
+- **Les canards ne vivent que sur l'eau des lacs**. Pour les relâcher, il faut maintenant un lac dégelé (au lieu de huit puits).
+- Pousse nage ; les véhicules à roues longent la rive, l'aéroglisseur et le dirigeable traversent.
+- **Parties déjà commencées** : là où la glace avait fondu, le lac apparaît ; jamais sous un village ni sur le grand jardin.
+
 ## Version 1.12
 - **Une image bien plus belle**, surtout de près. Dans l'ordre :
   - **matières calculées** : la cendre se craquelle en plaques, la terre est semée de cailloux (aucune image à télécharger en plus) ;

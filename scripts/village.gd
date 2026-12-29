@@ -121,7 +121,8 @@ func rapport(m: int) -> float:
 		4: return SEVE_CHERCHEUR * 4.0 * bras(4)
 	return 0.0
 
-func _par_puisatier() -> float: return EAU_PUISATIER * (1.33 if a_batiment(0) else 1.0) * eco.societe.si("puits", 1.5)
+func _par_puisatier() -> float: return EAU_PUISATIER * (1.33 if a_batiment(0) else 1.0) * eco.societe.si("puits", 1.5) * (1.25 if au_lac() else 1.0)
+func au_lac() -> bool: return Globe.LACS.size() == eco.lacs.size() and range(eco.lacs.size()).any(func(k): return eco.lacs[k] == 1 and centre.dot(Globe.LACS[k][0]) > 0.9 and Globe.distance(centre, Globe.LACS[k][0]) < Globe.LACS[k][1] + Economie.PORTEE_LAC)
 
 ## La récolte d'une minute pour quatre agriculteurs, avec les champs d'aujourd'hui (ou `au_moins` champs).
 func _par_champs(au_moins := 0) -> float:

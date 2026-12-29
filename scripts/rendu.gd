@@ -25,6 +25,7 @@ var _cam_miroir := Camera3D.new()
 var _env_miroir := Environment.new()
 var _force_miroir := 0.0
 var _eau_proche := false
+var _lac := []                           # le lac tout près : c'est son eau qui sert de plan au miroir
 var _tour := false
 var essai_flou := false                  # captures : le flou, normalement coupé, est montré
 var _temps := 1.0
@@ -301,6 +302,9 @@ func _animer_flou(dt: float, oui: bool) -> void:
 
 ## Y a-t-il de quoi refléter ici ? Le miroir redessine le décor : on ne l'allume que devant une flaque ou de la glace.
 func _chercher_eau() -> bool:
+	_lac = Globe.lac_voisin(jeu.ici, 32.0)
+	if not _lac.is_empty():
+		return true
 	if Globe.montagne(jeu.ici) > 0.5 and Globe.pente(jeu.ici) > 0.22:
 		return false                     # à flanc de montagne, le plan du miroir ne suit plus le sol
 	var eco: Economie = jeu.eco
@@ -332,7 +336,7 @@ func _animer_miroir(dt: float, oui: bool, vite: bool) -> void:
 		_miroir.size = voulue
 	var c: Camera3D = jeu.camera
 	var n: Vector3 = jeu.ici
-	var p := Globe.point(n)
+	var p: Vector3 = Globe.point(n) if _lac.is_empty() else n * (Globe.RAYON + _lac[4])
 	var b := c.global_basis
 	var r := func(x: Vector3) -> Vector3: return x - n * 2.0 * x.dot(n)
 	# Une image dans un miroir est retournée : on garde un repère droit et le sol la relit à l'envers.

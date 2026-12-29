@@ -92,6 +92,10 @@ const PROVISIONS := 100.0                # nourriture et eau apportées par chaq
 const MAX_CAPSULES := 12.0
 const TEMPS_CAPSULE := 12.0              # secondes pour préparer un réveil de plus
 const RESERVE_CALME := 2.0               # minutes de réserve sous lesquelles on commence à se rationner
+const CHARGE_DRONE := 10                  # zones arrosées avec un réservoir plein
+const TEMPS_BOIRE := 1.6                 # secondes pour refaire le plein
+const LAC_VILLAGE := 26.0                # un village à moins de cette distance de la rive : la glace reste où elle est
+const PORTEE_LAC := 90.0                 # et à moins de celle-ci, ses puisatiers y puisent
 const SUR_CHEMIN := "un chemin passe ici"
 
 var terrain := PackedByteArray()
@@ -103,6 +107,10 @@ var colonies: Array[Vector3] = []
 var arche := Arche.new()
 var histoire := Histoire.new()
 var societe := Societe.new()
+var lacs := PackedByteArray()            # par lac de Globe : 0 = pris dans la glace, 1 = ouvert, 2 = jamais (un village vit là)
+var lacs_neufs: Array[int] = []          # ouverts en jeu : la planète doit creuser la cuvette
+var deplaces: Array = []                 # [d'où, vers où] : ce qui se trouvait sur la glace est poussé sur la rive
+var _pas_lacs := 0
 var profonde := false                    # s'est-elle déjà montrée ?
 var profonde_depuis := 0                 # change quand il faut la recompter
 var villages: Array[Village] = []        # un par colonie
@@ -176,6 +184,8 @@ func _init() -> void:
 		niveaux[id] = 0
 	for k in PARTS:
 		_actives.append({})
+	Globe.ouverts.clear()                # une autre partie commence : ses lacs sont gelés
+	lacs.resize(Globe.LACS.size())
 	_preparer_terrain()
 	_degager_le_centre()
 	arche.preparer(self)
@@ -366,6 +376,95 @@ func glace_proche(d: Vector3) -> bool:
 			if terrain_en(Globe.avancer(d, t.rotated(d, j * TAU / 10.0), r)) == GLACE:
 				return true
 	return false
+
+# --- Lacs ---
+
+## Le numéro du lac (gelé ou non) qui couvre d, à `marge` mètres près, ou -1.
+static func lac_de(d: Vector3, marge := 0.0) -> int:
+	for k in Globe.LACS.size():
+		var l: Array = Globe.LACS[k]
+		if d.dot(l[0]) > 0.97 and Globe.distance(d, l[0]) < Globe.bord_lac(l, d) + marge:
+			return k
+	return -1
+
+func lacs_ouverts() -> int: return lacs.count(1)
+
+## La glace du lac k a-t-elle assez fondu pour céder ? Le milieu suffit, ou plus de la moitié.
+func _fondu(k: int) -> bool:
+	var c: Vector3 = Globe.LACS[k][0]
+	if terrain_en(c) != GLACE:
+		return true
+	var t := Globe.tangente(c)
+	var n := 0
+	for j in 8:
+		n += int(terrain_en(Globe.avancer(c, t.rotated(c, j * TAU / 8.0), Globe.LACS[k][1] * 0.6)) != GLACE)
+	return n >= 5
+
+func _surveiller_lacs() -> void:
+	for n in 6:
+		_pas_lacs = (_pas_lacs + 1) % lacs.size()
+		if lacs[_pas_lacs] == 0 and _fondu(_pas_lacs):
+			ouvrir_lac(_pas_lacs)
+
+## La glace cède. Sous l'eau, tout compte comme vivant. `deja` : on recharge une partie où il était ouvert.
+func ouvrir_lac(k: int, deja := false) -> void:
+	var l: Array = Globe.LACS[k]
+	var c: Vector3 = l[0]
+	for v in villages:
+		if Globe.distance(v.centre, c) < l[1] + LAC_VILLAGE or (v.champs + v.cabanes + v.batiments + v.equipements).any(func(q): return lac_de(v.lieu(q), 2.0) == k):
+			lacs[k] = 2
+			return
+	if histoire.jardin != Vector3.ZERO and Globe.distance(histoire.jardin, c) < l[1] + 30.0:
+		lacs[k] = 2
+		return
+	lacs[k] = 1
+	var cases := Globe.autour(c, l[1] * 1.3)
+	for i in cases:
+		var d := Globe.centre(i)
+		var b := bloc_de(i)
+		if terrain[b] == SOUS_ROCHER or Globe.distance(d, c) > Globe.bord_lac(l, d):
+			continue
+		if terrain[b] != 0:
+			_changer_bloc(b, 0)
+		if Globe.distance(d, c) > Globe.bord_lac(l, d) * 0.93:      # la rive, elle, se couvre d'herbe
+			_mouiller(i, 1.0)
+			continue
+		_somme_vie += 1.0 - vie[i]
+		_somme_prod += 1.0 - maxf(0.0, vie[i] * 2.0 - 1.0)
+		vie[i] = 1.0
+		eau[i] = 0.0
+		_actives[i % PARTS].erase(i)
+		rase[i] = true
+		octets[i * 2] = 100
+		octets[i * 2 + 1] = 0
+		@warning_ignore("integer_division")
+		change[i / (Globe.N * Globe.N)] = true
+	for liste: Array[Vector3] in [puits, arroseurs, balises]:
+		for n in liste.size():
+			if Globe.distance(liste[n], c) < Globe.bord_lac(l, liste[n]) + 1.0:
+				var avant := liste[n]
+				var d := avant
+				for essai in 40:             # chacun sa place sur la rive
+					d = Globe.rive(l, avant.rotated(c, essai * 0.16), 3.5)
+					if [puits, arroseurs, balises].all(func(x): return x.all(func(p): return p == avant or Globe.distance(p, d) > 2.5)):
+						break
+				liste[n] = d
+				if not deja:
+					deplaces.append([avant, d])
+	if gare >= 0 and gare < 8 and lieu_gare != Vector3.ZERO and Globe.distance(lieu_gare, c) < Globe.bord_lac(l, lieu_gare):
+		lieu_gare = Globe.rive(l, lieu_gare, 3.0)
+		cap_gare = (cap_gare - lieu_gare * cap_gare.dot(lieu_gare)).normalized()
+	for p in plantes.filter(func(x): return Globe.distance(x.d, c) < Globe.bord_lac(l, x.d)):
+		plantes.erase(p)
+		if not p.has("cadeau") and not suit:
+			seve += PLANTES[p.e].cout
+		plantes_changees = true
+	if not deja:
+		lacs_neufs.append(k)
+		if not suit:
+			nouvelles.append("La glace cède… et dessous, il y avait un lac ! Tu peux y remplir ton réservoir, et tes drones aussi." if lacs_ouverts() == 1 else "La glace craque : un lac de plus s'ouvre sur la planète.")
+	else:
+		Globe.ouvrir_lac(k)
 
 ## Sous la cendre qui reste, la plus vieille : elle ne boit plus. Des taches d'un seul tenant, jamais sur un vestige.
 func _montrer_profonde() -> void:
@@ -626,6 +725,8 @@ func sec(d: Vector3) -> bool:
 	return vie[i] + eau[i] < 0.4 and terrain[bloc_de(i)] < GLACE
 
 func terrain_libre(d: Vector3, large: float) -> bool:
+	if lac_de(d, large + 1.5) >= 0:
+		return false                     # ni sur un lac, ni sur la glace qui en cache un
 	if Globe.montagne(d) > 0.0 and Globe.pente(d) > PENTE_MAX:
 		return false                     # rien ne se bâtit à flanc de montagne
 	if Globe.distance(d, BASE) < 12.0 + large or au_centre(d, large):
@@ -681,6 +782,8 @@ func _pre_libre(d: Vector3) -> bool:
 	for j in 9:                          # un village se pose au pied des montagnes, pas dessus
 		if Globe.montagne(d if j == 8 else Globe.avancer(d, t.rotated(d, j * TAU / 8.0), 20.0)) > 0.5:
 			return false
+	if lac_de(d, LAC_VILLAGE + 6.0) >= 0:      # les pieds au sec, mais l'eau tout près
+		return false
 	if au_centre(d, 10.0):
 		return false
 	if histoire.occupe(d, 24.0):
@@ -742,6 +845,15 @@ func eau_proche(d: Vector3) -> Vector3:
 	for p in puits:
 		if d.dot(p) > d.dot(res):
 			res = p
+	for k in lacs.size():                # un lac ouvert vaut mille puits ; on y boit depuis n'importe quelle rive
+		if lacs[k] == 1:
+			var l: Array = Globe.LACS[k]
+			if Globe.distance(d, l[0]) - l[1] * 1.3 < Globe.distance(d, res):
+				var bord := Globe.rive(l, d, -1.0)
+				if Globe.distance(d, l[0]) < Globe.distance(bord, l[0]):
+					return d
+				if d.dot(bord) > d.dot(res):
+					res = bord
 	return res
 
 ## Près de la base ou d'un puits, le réservoir se remplit tout seul.
@@ -824,7 +936,9 @@ func _tic(dt: float) -> void:
 		for v in villages:
 			for c in v.champs:
 				c.age += dt * PARTS
+		_surveiller_lacs()
 	elif _part == 0:
+		_surveiller_lacs()
 		_grandir(dt * PARTS)
 		_etendre()
 		_accueillir()
@@ -881,7 +995,7 @@ func _pousser(part: int, dt: float) -> void:
 # --- Drones ---
 
 func _nouveau_drone() -> void:
-	drones.append({"ici": BASE, "but": Vector3.ZERO, "travail": 0.0, "etat": "cherche"})
+	drones.append({"ici": BASE, "but": Vector3.ZERO, "travail": 0.0, "etat": "cherche", "charge": CHARGE_DRONE - drones.size() % 5, "soif": false})
 
 ## Le village qui démonterait un robot : le plus proche, à partir du hameau.
 func demonteur(d: Vector3) -> Village:
@@ -934,10 +1048,19 @@ func _piloter(k: int, dt: float) -> void:
 	var reste := Globe.distance(v.ici, v.but)
 	if reste > 0.5:
 		v.etat = "vole"
-		v.ici = v.but if reste < 14.0 * dt else Globe.avancer(v.ici, v.but - v.ici * v.ici.dot(v.but), 14.0 * dt)
+		v.ici = v.but if reste < 16.0 * dt else Globe.avancer(v.ici, v.but - v.ici * v.ici.dot(v.but), 16.0 * dt)
 		return
 	if v.has("rend"):
 		v.etat = "rendu"
+		return
+	if v.get("soif", false):                 # au lac, au puits ou à la capsule : il refait le plein
+		v.etat = "boit"
+		v.travail += dt
+		if v.travail >= TEMPS_BOIRE and not suit:
+			v.travail = 0.0
+			v.charge = CHARGE_DRONE
+			v.soif = false
+			v.but = Vector3.ZERO
 		return
 	v.etat = "arrose"
 	v.travail += dt
@@ -947,6 +1070,10 @@ func _piloter(k: int, dt: float) -> void:
 	if v.travail >= temps_drone() * (3.0 if terrain_en(v.ici) == EPAISSE else 1.0):
 		v.travail = 0.0
 		v.but = Vector3.ZERO
+		v.charge = v.get("charge", CHARGE_DRONE) - 1
+		if v.charge <= 0 and not suit:
+			v.soif = true
+			v.but = eau_proche(v.ici)
 
 ## La case sèche la plus proche, en regardant de plus en plus loin. Chaque drone part d'un angle différent.
 func _chercher(k: int, d: Vector3) -> Vector3:
@@ -989,6 +1116,8 @@ func refus_plante(e: int, d: Vector3, voisines := plantes) -> String:
 		return "il faut de l'herbe haute"
 	if Globe.distance(d, BASE) < 6.0:
 		return "trop près de la capsule"
+	if lac_de(d, -0.5) >= 0:
+		return "rien ne prend racine ici : c'est un lac"
 	if au_centre(d, 0.5):
 		return "trop près d'un bâtiment"
 	if histoire.occupe(d, 1.5):
@@ -1295,6 +1424,12 @@ func charger(d: Dictionary) -> float:
 	_degager_le_centre()
 	histoire.charger(d.get("histoire", {}))
 	garder_plat()
+	Globe.ouverts.clear()
+	lacs.fill(0)
+	lacs_neufs.clear()
+	for k in lacs.size():                # rien à sauver : la glace fondue dit quels lacs sont ouverts
+		if histoire.fini or _fondu(k):
+			ouvrir_lac(k, true)
 	if histoire.fini:
 		eveiller()
 	drones.clear()
@@ -1521,7 +1656,7 @@ func changer_plantes(plus: Array, moins: Array) -> void:
 	plantes_changees = true
 
 func decrire(robots: Array[Dictionary]) -> Array:
-	return robots.map(func(v): return [v.ici, v.but, v.travail, v.etat, v.get("poses", 0), v.get("rend", -1)])
+	return robots.map(func(v): return [v.ici, v.but, v.travail, v.etat, v.get("poses", 0), v.get("rend", -1), v.get("soif", false)])
 
 ## Les robots de l'hôte : on garde leur mouvement tant qu'il ne s'éloigne pas trop du sien.
 func suivre_robots(vols: Array, roues: Array) -> void:
@@ -1540,6 +1675,7 @@ func suivre_robots(vols: Array, roues: Array) -> void:
 			v.travail = r[2]
 			v.etat = r[3]
 			v.poses = r[4]
+			v.soif = r.size() > 6 and r[6]
 			if r[5] >= 0:
 				v.rend = r[5]
 			else:

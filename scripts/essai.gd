@@ -1,10 +1,10 @@
 ## Une partie toute prête, pour essayer sans tout rejouer : la planète juste avant l'arrivée des colons,
-## ou, avec « montagnes », la même au pied du premier massif, ou, avec « villages », quand trois villages tournent et que la cendre profonde va se montrer.
-## Seulement à l'adresse privée des préversions (?essai=colons, ?essai=villages, ?essai=montagnes), ou avec l'argument --essai=colons. Elle a sa propre sauvegarde.
+## ou, avec « montagnes », la même au pied du premier massif, ou, avec « lacs », au bord d'un lac encore gelé, ou, avec « villages », quand trois villages tournent et que la cendre profonde va se montrer.
+## Seulement à l'adresse privée des préversions (?essai=colons, ?essai=villages, ?essai=montagnes, ?essai=lacs), ou avec l'argument --essai=colons. Elle a sa propre sauvegarde.
 class_name Essai
 extends RefCounted
 
-const SORTES := ["colons", "villages", "montagnes"]
+const SORTES := ["colons", "villages", "montagnes", "lacs"]
 static var _sorte := "?"
 
 static func demande() -> bool: return sorte() != ""
@@ -21,7 +21,7 @@ static func sorte() -> String:
 static func partie() -> Dictionary:
 	var e := Economie.new()
 	var t := Globe.tangente(Economie.BASE)
-	var limite := cos((380.0 if sorte() != "villages" else 474.0) / Globe.RAYON)
+	var limite := cos((474.0 if sorte() == "villages" else 250.0 if sorte() == "lacs" else 380.0) / Globe.RAYON)
 	for i in Globe.CASES:
 		if Globe.centre(i).dot(Economie.BASE) > limite and e.terrain[Economie.bloc_de(i)] < Economie.GLACE:
 			e.vie[i] = 1.0
@@ -56,6 +56,9 @@ static func partie() -> Dictionary:
 	if sorte() == "montagnes":               # au pied du premier massif, tous les véhicules à disposition
 		var m: Vector3 = Globe.MONTS[0][0]
 		return e.sauver(Globe.avancer(m, Economie.BASE - m * m.y, 88.0))
+	if sorte() == "lacs":                    # au bord d'une glace qui n'attend qu'une balise, ou le fondeur
+		var l: Array = Globe.LACS[0]
+		return e.sauver(Globe.rive(l, Economie.BASE, 2.0))
 	return e.sauver(Globe.avancer(Economie.BASE, Vector3.BACK, 12.0))
 
 static func _peupler(e: Economie) -> void:

@@ -28,6 +28,10 @@ func _ready() -> void:
 		"colons": _notes([261.6, 392.0, 523.3, 659.3, 784.0], 0.2, 1.6),
 		"coup": _choc(0.14, 95.0),
 		"casse": _choc(0.6, 60.0),
+		"saut": _glisse(0.16, 190.0, 420.0),
+		"pose": _choc(0.10, 80.0),
+		"plouf": _plouf(),
+		"glace": _craquement(),
 	}
 
 func _lecteur(s: AudioStream, volume: float, bus := "Effets") -> AudioStreamPlayer:
@@ -152,6 +156,56 @@ func chanson(oui: bool) -> void:
 		composer()
 	if _chanson and oui:
 		_chanson.play()
+
+## Un petit « hop » : une note qui monte.
+func _glisse(duree: float, bas: float, haut: float) -> AudioStreamWAV:
+	var e := PackedFloat32Array()
+	e.resize(int(duree * HZ))
+	var phase := 0.0
+	for i in e.size():
+		var t := float(i) / e.size()
+		phase += TAU * lerpf(bas, haut, t) / HZ
+		e[i] = sin(phase) * 0.45 * minf(t * 12.0, 1.0) * (1.0 - t)
+	return _onde(e)
+
+## Une éclaboussure : du souffle clair, puis quelques bulles.
+func _plouf() -> AudioStreamWAV:
+	var e := PackedFloat32Array()
+	e.resize(int(0.55 * HZ))
+	var alea := RandomNumberGenerator.new()
+	alea.seed = 21
+	var y := 0.0
+	for i in e.size():
+		var t := float(i) / HZ
+		y += (alea.randf_range(-1.0, 1.0) - y) * lerpf(0.5, 0.12, minf(1.0, t * 3.0))
+		e[i] = y * 0.9 * minf(t * 90.0, 1.0) * exp(-t * 8.0)
+	for b in 5:
+		var debut := int((0.10 + 0.07 * b) * HZ)
+		var phase := 0.0
+		for i in range(debut, mini(debut + int(0.07 * HZ), e.size())):
+			var t := float(i - debut) / HZ
+			phase += TAU * (380.0 + 90.0 * (b * 3 % 5) + 3500.0 * t) / HZ
+			e[i] += sin(phase) * 0.16 * exp(-t * 45.0)
+	return _onde(e)
+
+## La glace qui cède : des craquements secs, un grondement, puis l'eau qui monte.
+func _craquement() -> AudioStreamWAV:
+	var e := PackedFloat32Array()
+	e.resize(int(2.6 * HZ))
+	var alea := RandomNumberGenerator.new()
+	alea.seed = 5
+	for c in 11:
+		var debut := int((0.02 + 0.11 * c + 0.06 * alea.randf()) * HZ)
+		var ton := alea.randf_range(500.0, 1700.0)
+		for i in range(debut, mini(debut + int(0.12 * HZ), e.size())):
+			var t := float(i - debut) / HZ
+			e[i] += (alea.randf_range(-0.6, 0.6) + 0.5 * sin(TAU * ton * t)) * exp(-t * 48.0) * (0.75 - 0.045 * c)
+	var y := 0.0
+	for i in e.size():
+		var t := float(i) / HZ
+		y += (alea.randf_range(-1.0, 1.0) - y) * 0.09
+		e[i] += y * 1.5 * smoothstep(0.1, 1.2, t) * (1.0 - smoothstep(1.7, 2.6, t)) + 0.28 * sin(TAU * 52.0 * t) * exp(-t * 2.2)
+	return _onde(e)
 
 func jouer(nom: String, volume := -12.0, bus := "") -> void:
 	_tour = (_tour + 1) % _lecteurs.size()

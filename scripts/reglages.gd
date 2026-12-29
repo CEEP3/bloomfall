@@ -13,7 +13,7 @@ const PISTES := [["Master", "Volume général", ""], ["Musique", "Musique", ""],
 	["Effets", "Actions", "planter, acheter, casser, découvrir"], ["Eau", "Eau", "le jet de l'arrosoir"], ["Ambiance", "Vent", "le souffle de la planète"], ["Arcade", "Salle d'arcade", "les quatre jeux"]]
 ## Actions : nom affiché, touche d'origine (sa place sur le clavier), son nom sur un clavier français.
 const ACTIONS := {"avancer": ["Avancer", KEY_W, "Z"], "reculer": ["Reculer", KEY_S, "S"], "gauche": ["Aller à gauche", KEY_A, "Q"], "droite": ["Aller à droite", KEY_D, "D"],
-	"arroser": ["Arroser (aussi : clic gauche)", KEY_SPACE, "Espace"], "utiliser": ["Entrer, utiliser", KEY_E, "E"], "parler": ["Parler, écouter", KEY_T, "T"], "casser": ["Casser un rocher", KEY_C, "C"], "vehicule": ["Véhicule", KEY_F, "F"], "tablette": ["Tablette", KEY_TAB, "Tab"],
+	"sauter": ["Sauter", KEY_SPACE, "Espace"], "arroser": ["Arroser (aussi : clic gauche)", KEY_Q, "A"], "utiliser": ["Entrer, utiliser", KEY_E, "E"], "parler": ["Parler, écouter", KEY_T, "T"], "casser": ["Casser un rocher", KEY_C, "C"], "vehicule": ["Véhicule", KEY_F, "F"], "tablette": ["Tablette", KEY_TAB, "Tab"],
 	"rentrer": ["Rentrer au QG (téléporteur)", KEY_R, "R"], "vue": ["Changer de vue", KEY_V, "V"], "saluer": ["Saluer", KEY_G, "G"]}
 const DEFAUTS := {"qualite": -1, "plein_ecran": false, "vsync": true, "images_max": 0, "champ": 48.0, "champ_yeux": 60.0, "ombres": true, "reflets": true, "flou": true, "lumiere": 1.0, "images_s": false,
 	"souris": 1.0, "inverser": false, "premiere": false, "soirees": true, "interface": 1.0, "sous_titres": 1.0}
