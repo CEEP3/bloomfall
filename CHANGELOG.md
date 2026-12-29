@@ -1,12 +1,42 @@
 # Journal des versions
 
-## Version 1.11
+## Version 1.13
 - **Les villages à leur place** : dans la visite en 3D d'une planète, chaque village apparaît là où il a été fondé, avec ses
   petites maisons (plus il est grand, plus il y en a) et son nom, qui s'efface quand le village passe de l'autre côté.
-  Il faut que la carte postale ait été envoyée avec la version 1.11 (ou la préversion 1.8) ; les anciennes cartes montrent toujours la liste.
+  Il faut que la carte postale ait été envoyée avec la version 1.13 (ou la préversion 1.8) ; les anciennes cartes montrent toujours la liste.
 - **Échanger des espèces** : un troisième cadeau, la **bouture**. Choisis une plante que tu as déjà plantée (massif de fleurs,
   buisson, bouleau, pommier ou grand chêne) : elle poussera chez ton ami, près de sa capsule, gratuite et sans faire monter
   ses prix. S'il n'a pas encore d'herbe haute près du camp, elle se change en graines rares.
+
+## Version 1.12
+- **Une image bien plus belle**, surtout de près. Dans l'ordre :
+  - **matières calculées** : la cendre se craquelle en plaques, la terre est semée de cailloux (aucune image à télécharger en plus) ;
+  - **relief** : planches, pierres, tissus, coques, écorces et rochers accrochent la lumière ;
+  - **rugosité** : la cendre est mate, le métal poli, la terre mouillée luit, des flaques se forment là où l'on arrose ;
+  - **creux plus sombres** au pied de l'herbe, au cœur des feuillages et entre les pierres ;
+  - **un ciel qui éclaire** : les ombres et les reflets prennent la couleur du ciel, qui change avec la planète et l'heure ;
+  - **ombres douces** ;
+  - **vrais reflets** dans les flaques et la glace (qualité « Belle ») ; la mare de l'Arche reflète le ciel ;
+  - **lumière à travers les feuilles**, l'herbe et la peau ;
+  - **pétales au vent, lucioles le soir, éclaboussures** de l'arrosoir ;
+  - **rais de lumière** sous les grands arbres et cônes de lumière sous les lampes, le soir ;
+  - **flou de mouvement** léger quand la vue tourne : Pousse reste net ;
+  - **étalonnage des couleurs** : sourd dans la cendre, doré quand la planète revit, orangé au crépuscule.
+- Deux réglages de plus dans « Image » : « Reflets dans l'eau et la glace » et « Flou de mouvement ». La qualité « Légère » garde
+  l'ancienne image, pour les petits ordinateurs.
+
+## Version 1.10
+- **Les découvertes** : les chercheurs trouvent du savoir, à dépenser dans l'onglet « Découvertes » de la table des villages. Douze
+  découvertes en trois rangées : rigoles, puits profonds, maisons hautes, greniers, veillées… jusqu'à la langue des anciens.
+- **La cendre profonde** : quand la planète est vivante à 45 %, une cendre bien plus vieille se montre, veinée de braise. Ni l'eau, ni
+  les drones n'y peuvent rien : ce sont les jardiniers des villages qui l'ouvrent, du plus proche au plus loin.
+- **Le grand jardin demande une vraie civilisation** : davantage d'habitants, des découvertes, du bonheur, et une planète vivante à
+  88 % pour planter la graine. On peut demander aux villages de garder bois et pierre pour lui.
+- **Des événements** où l'on choisit : voyageurs, sécheresse, fête des récoltes, drôle d'idée, tempête de cendre, premier cri. Sans
+  réponse au bout de sept minutes, les villages décident seuls.
+- « Équilibrer » tient compte de l'entrain des habitants : il en laisse plus aux chantiers, aux arbres et à la recherche.
+- La fin arrive après environ 4 h (joueur robot), au lieu de 2 h 25. Une partie déjà finie le reste, une étape du grand jardin déjà
+  faite aussi.
 
 ## Version 1.9
 - **Une vraie gestion de la population** : dans chaque village, on répartit les habitants avec − et + entre agriculteurs,

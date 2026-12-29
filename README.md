@@ -19,6 +19,7 @@ docker run --rm -v "$PWD":/projet -w /projet ceep3/godot:4.8 godot --headless -s
 - `scripts/globe.gd` : la géométrie de la planète (cases, distances, déplacements).
 - `scripts/economie.gd` : toute la logique (sans affichage), utilisée aussi par le joueur robot.
 - `scripts/planete.gd` : le sol, l'herbe, les fleurs et les rochers (`shaders/`).
+- `scripts/rendu.gd` : ce qui embellit l'image (relief, ciel qui éclaire, miroir, rais, pétales, flou, couleurs), selon la qualité.
 - `scripts/main.gd` : caméra, ciel, robot Pousse, constructions et interface.
 - Capture d'écran : `xvfb-run -a godot --rendering-driver opengl3 --path . -- capture image.png [recul]`
   (recul 18 = près de Pousse, 900 = depuis l'espace).
@@ -45,7 +46,8 @@ après fusion. Essais contre un PocketBase **d'essai** (port 8190) : `serveur/ou
 Écran des amis de bout en bout, contre un PocketBase d'essai (jamais celui du serveur) : `tests/amis.gd`.
 
 Essayer sans tout rejouer : `?essai=colons` à l'adresse d'une préversion (ou `-- --essai=colons`) ouvre une partie à part, juste avant
-l'arrivée des colons (`scripts/essai.gd`).
+l'arrivée des colons ; `?essai=villages`, juste avant la cendre profonde (`scripts/essai.gd`).
+Mesurer la durée du jeu : `tests/robot.gd -- fin` joue jusqu'à l'Arbre-Monde (environ 4 h de jeu, 5 min d'essai).
 
 ## Publier une version
 Changer `config/version` dans `project.godot` à chaque mise à jour visible : le jeu compare ce numéro à `version.json` (fait par le

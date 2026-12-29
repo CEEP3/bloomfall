@@ -4,7 +4,9 @@
 ## toutes les 4 minutes environ si une amélioration est à sa portée.
 extends SceneTree
 
-const DUREE := 2.6 * 3600.0
+## Avec « -- fin », il joue aussi l'histoire et va jusqu'à l'Arbre-Monde, pour mesurer la durée du jeu.
+var DUREE := 2.6 * 3600.0
+var jusqu_au_bout := "fin" in OS.get_cmdline_user_args()
 const A_L_ETABLI := ["forestier", "drone", "drone_jet", "drone_zone", "portee", "rendement", "rayon", "debit", "reservoir", "vitesse"]
 
 func _init() -> void:
@@ -12,6 +14,8 @@ func _init() -> void:
 	var eco := Economie.new()
 	var ici := Economie.BASE
 	var t := 0.0
+	if jusqu_au_bout:
+		DUREE = 6.0 * 3600.0
 	var pas := 0.25
 	var angle := 0.0
 	var ecart := 3.0
@@ -88,6 +92,12 @@ func _init() -> void:
 			arrivee = t
 			print("Premiers colons à %d min" % int(t / 60.0))
 		_gerer(eco, t, pas)
+		if jusqu_au_bout and fmod(t, 60.0) < pas and not eco.villages.is_empty():
+			t += _histoire(eco, ici, t)
+			if eco.histoire.fini:
+				print("ARBRE-MONDE à %d min" % int(t / 60.0))
+				quit()
+				return
 		eco.avancer(pas)
 		if Globe.distance(ici, eco.eau_proche(ici)) > 25.0 and eco.acheter("puits", ici):
 			achats += 1
@@ -109,7 +119,7 @@ func _init() -> void:
 				eco.planete_vivante() * 100.0, eco.cases_vertes(), eco.production(), achats, eco.plantes.size(), eco.drones.size(), eco.drones_en_attente(), eco.niveaux])
 			if not eco.villages.is_empty():
 				var b := eco.bilan()
-				print("          %d villages sur %d, %d colons, bonheur %d, nourriture %d (%+.0f), eau %d (%+.0f), bois %d, pierre %d" % [eco.villages.size(), eco.villages_possibles(), eco.population(), eco.bonheur_moyen(), eco.nourriture, b[0], eco.eau_a_boire, b[1], eco.bois, eco.pierre])
+				print("          %d villages sur %d, %d colons, bonheur %d, nourriture %d (%+.0f), eau %d (%+.0f), bois %d, pierre %d, savoir %d (+%.0f), %d découvertes, cendre profonde %.1f %%, jardin %d %s, seconde %d" % [eco.villages.size(), eco.villages_possibles(), eco.population(), eco.bonheur_moyen(), eco.nourriture, b[0], eco.eau_a_boire, b[1], eco.bois, eco.pierre, eco.societe.savoir, eco.societe.recherche(), eco.societe.faites.size(), eco.part_profonde() * 100.0, eco.histoire.phase, eco.histoire.besoins().filter(func(x): return not x[1]).map(func(x): return x[0]) if jusqu_au_bout and eco.histoire.jardin != Vector3.ZERO else [], int(Time.get_ticks_msec() / 1000.0)])
 			releve += 600.0
 	var minutes := vus.map(func(x): return int(x / 60.0))
 	print("Rythme : ", "OK" if premier_drone > 0.0 and premier_drone not in vus and vus.size() >= 8 and (vus.size() < 10 or vus[9] > 7200.0) else "ÉCHEC", " premier drone à %d min, véhicules à %s" % [int(premier_drone / 60.0), minutes])
@@ -190,12 +200,16 @@ func _verifier_histoire(eco: Economie) -> void:
 	eco.bois += 5000.0
 	eco.pierre += 5000.0
 	eco.nourriture += 5000.0
+	eco.eau_a_boire += 5000.0
 	eco.seve += 1e9
-	eco._somme_vie = maxf(eco._somme_vie, 0.61 * Globe.CASES)
-	eco.villages[0].accueillir(60)
+	eco._somme_vie = maxf(eco._somme_vie, 0.91 * Globe.CASES)
+	eco.villages[0].accueillir(260)
+	for v in eco.villages:
+		v.bonheur = 90.0
+	eco.societe.faites = Societe.DECOUVERTES.keys()
 	for k in 3:
 		ok = ok and h.batir() and not h.batir()
-		for n in 100:
+		for n in 200:
 			h.vivre(1.0)
 		ok = ok and h.phase == k + 1
 	var copie := Economie.new()
@@ -212,19 +226,46 @@ func _verifier_histoire(eco: Economie) -> void:
 	for n in 45 * 90:
 		copie._finir_les_rochers()
 	print("%s derniers rochers : planète %.3f %%, %d debout" % ["OK" if copie.planete_vivante() == 1.0 and copie.rochers_restants() == 0 else "ÉCHEC", copie.planete_vivante() * 100.0, copie.rochers_restants()])
-	eco.villages[0].habitants -= 60
+	eco.villages[0].habitants -= 260
+	eco.villages[0].equilibrer()
 
 ## Un joueur raisonnable : une minute sur deux, il passe à la table des villages.
 func _gerer(eco: Economie, t: float, pas: float) -> void:
 	if fmod(t, 120.0) >= pas or eco.villages.is_empty():
 		return
 	eco.fonder_village()
+	eco.societe.repondre(1) or eco.societe.repondre(0)
+	for id in ["racines"] + Societe.DECOUVERTES.keys():
+		if eco.societe.decouvrir(id):
+			print("%d min : DÉCOUVERTE, %s" % [int(t / 60.0), Societe.DECOUVERTES[id].nom])
 	for v in eco.villages:
 		if not v.installe:
 			v.equilibrer()
 		if eco.repas >= 1.0 and eco.soif >= 1.0 and v.bonheur > 60.0:
 			while v.habitants < v.places() and eco.reveiller(v.numero, 1):
 				pass
+
+## Il va arroser autour du prochain vestige, revient l'écouter, puis bâtit le grand jardin. Renvoie le temps que ça lui prend.
+func _histoire(eco: Economie, ici: Vector3, t: float) -> float:
+	var h := eco.histoire
+	h.signal_recu = true
+	if h.jardin != Vector3.ZERO:
+		var p: Dictionary = Histoire.PHASES[h.phase]
+		eco.reserver = h.chantier < 0.0 and eco.population() >= p.habitants + 20 and (eco.pierre < p.pierre or eco.bois < p.bois)
+		if h.batir():
+			print("%d min : JARDIN, %s" % [int(t / 60.0), Histoire.PHASES[h.phase - 1 if h.fini else h.phase].nom])
+		return 0.0
+	for k in h.vestiges.size():
+		if h.trouve(k) or (k == Histoire.GARDIEN and h.trouves.size() < Histoire.GARDIEN) or (k > 0 and eco.planete_vivante() < 0.36 + 0.02 * k):
+			continue
+		var temps := 2.0 * Globe.distance(ici, h.vestiges[k]) / eco.vitesse() + 90.0
+		for i in Globe.autour(h.vestiges[k], 9.0):
+			eco._mouiller(i, 9.0)
+		for n in int(temps):
+			eco.avancer(1.0)
+		print("%d min : VESTIGE %s : %s" % [int((t + temps) / 60.0), Histoire.NOMS[k], h.ecouter(k)])
+		return temps
+	return 0.0
 
 func _spirale(ecart: float, angle: float) -> Vector3:
 	return Globe.avancer(Economie.BASE, Vector3(cos(angle), 0, sin(angle)), ecart)

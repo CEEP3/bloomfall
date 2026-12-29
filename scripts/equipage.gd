@@ -7,7 +7,7 @@ extends Node
 signal nouveau                           # l'équipage a changé
 signal refuse(texte: String)
 
-const VERSION := 2
+const VERSION := 3
 const COULEURS := [Color(1.0, 0.60, 0.25), Color(0.36, 0.72, 0.95), Color(0.95, 0.42, 0.50), Color(0.58, 0.80, 0.32), Color(0.70, 0.52, 0.95), Color(1.0, 0.82, 0.30)]
 const SERVEURS := ["wss://serveur.tail43c9a7.ts.net/bloomfall/equipage", "wss://serveur.tail43c9a7.ts.net:8443/preview/bloomfall/1/equipage"]
 const PART_SOL := 4096                   # cases corrigées par message
@@ -375,13 +375,15 @@ func _dire_etat(tout: bool) -> void:
 		return
 	var e: Economie = jeu.eco
 	var d := {}
-	for k in ["niveaux", "puits", "arroseurs", "balises", "casses", "colonies", "modules", "garage", "achetes", "rendus", "salle", "jeux", "records"]:
+	for k in ["niveaux", "puits", "arroseurs", "balises", "casses", "colonies", "modules", "garage", "achetes", "rendus", "salle", "jeux", "records", "reserver"]:
 		_noter(d, k, e.get(k), e.get(k))
 	_noter(d, "elans", e.elans, e.elans.keys().map(func(k): return [k, e.elans[k][0], int(e.elans[k][1] / 20.0)]))
 	var a := e.arche.sauver()
 	_noter(d, "arche", a, [a.construite, a.pris, a.surprises.size(), a.surprises.map(func(s): return s.vu), a.etats.map(func(s): return [s.ech, s.etat, int(s.t / 4.0)])])
 	var h := e.histoire.sauver()
 	_noter(d, "histoire", h, [h.trouves, h.signal, h.jardin, h.phase, int(h.chantier / 3.0), h.fini])
+	var s := e.societe.sauver()
+	_noter(d, "societe", s, [s.faites, int(s.savoir), s.evenement, s.suivant, s.mesures.keys(), s.mesures.values().map(func(m): return [m[0], int(m[1] / 20.0)])])
 	var liste := range(e.villages.size()) if tout else ([_village % e.villages.size()] if not e.villages.is_empty() else [])
 	_village += 1
 	for k in liste:
@@ -443,6 +445,8 @@ func _appliquer(d: Dictionary) -> void:
 				e.set(k, d[k])
 				if jeu.salle.ouverte:
 					jeu.salle.actualiser()
+			"reserver":
+				e.reserver = d[k]
 			"modules", "garage", "achetes", "rendus", "salle":
 				e.set(k, d[k])
 				grandir = true
@@ -455,6 +459,8 @@ func _appliquer(d: Dictionary) -> void:
 				if avant != e.histoire.jardin:
 					e.histoire.degager()
 					jeu.anciens.placer_jardin()
+			"societe":
+				e.societe.charger(d[k])
 			"plantes":
 				e.changer_plantes(d[k][0], d[k][1])
 			_:

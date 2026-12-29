@@ -1,4 +1,4 @@
-💌 **Bloomfall : jardine avec tes amis !** (version 1.11)
+💌 **Bloomfall : jardine avec tes amis !** (version 1.13)
 
 Ta planète reverdit… et maintenant, tu peux la montrer ! 🌍
 

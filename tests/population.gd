@@ -107,4 +107,79 @@ func _essais() -> void:
 	var c2 := Economie.new()
 	c2.charger(d)
 	dit(c2.population() == c.population() and c2.nourriture > 0.0 and c2.eau_a_boire > 0.0 and absf(c2.bonheur_moyen() - c.bonheur_moyen()) < 1.0, "onze heures d'absence, personne n'est parti : " + etat(c2))
+	_societe()
 	quit()
+
+## La partie B : découvertes, événements, cendre profonde.
+func _societe() -> void:
+	var e := planete()
+	var s := e.societe
+	var v := e.villages[0]
+	v.equilibrer()
+	s.savoir = 1e5
+	dit(not e.faire("etudier", ["langue"]) and not e.faire("etudier", ["n'importe quoi"]) and e.faire("etudier", ["puits"]) and not e.faire("etudier", ["puits"]), "les découvertes s'ouvrent par rangées, une seule fois chacune")
+	var eau := v.rapport(3)
+	s.faites.clear()
+	dit(is_equal_approx(eau, v.rapport(3) * 1.5), "les puits profonds donnent moitié plus")
+	var ordre := []
+	for id in Societe.DECOUVERTES:
+		dit(ResourceLoader.exists("res://images/%s.png" % Societe.DECOUVERTES[id].image), "image de %s" % id) if not ResourceLoader.exists("res://images/%s.png" % Societe.DECOUVERTES[id].image) else null
+		if s.decouvrir(id):
+			ordre.append(id)
+	dit(ordre.size() == 12, "les douze découvertes")
+	v.cabanes.assign([{"a": 0.0, "r": 12.0, "fait": 1.0, "grande": true}])
+	dit(v.places() == 10, "maisons hautes : six places")
+	dit(not e.faire("repondre", [0]) and not e.faire("repondre", [1]), "pas de réponse sans événement")
+	v.habitants = 20
+	v.equilibrer()
+	e.nourriture = 5000.0
+	e.eau_a_boire = 5000.0
+	e.bois = 500.0
+	e.pierre = 500.0
+	e.seve = 1e12
+	var vus := []
+	for n in 6:
+		s.attente = 0.1
+		s.vivre(0.8)
+		vus.append(s.evenement)
+		dit(e.faire("repondre", [1]) and s.evenement < 0, "%s : %s" % [Societe.EVENEMENTS[vus[-1]].nom, etat(e)])
+	dit(vus == [0, 1, 2, 3, 4, 5], "les six événements, dans l'ordre")
+	s.attente = 0.1
+	s.vivre(0.8)
+	var c := Economie.new()
+	c.charger(e.sauver(Economie.BASE))
+	dit(c.societe.evenement == 0 and c.societe.faites == s.faites and c.societe.mesures.keys() == s.mesures.keys(), "l'événement et les découvertes sont gardés")
+	for n in 600:
+		s.vivre(0.8)
+	dit(s.evenement < 0 and s.mesures.is_empty(), "sans réponse, les villages décident seuls, et tout finit par passer")
+	# La cendre profonde.
+	e._montrer_profonde()
+	var part := e.part_profonde()
+	dit(part > 0.1 and e.histoire.vestiges.all(func(w): return e.terrain_en(w) != Economie.PROFONDE), "cendre profonde : %.1f %% de la planète, aucun vestige dessous" % (part * 100.0))
+	var b := e.terrain.find(Economie.PROFONDE)
+	var i := Economie._cases_du_bloc(b)[0]
+	e.verser(Globe.centre(i), 6.0, 50.0, true, true)
+	dit(e.eau[i] == 0.0 and e.terrain[b] == Economie.PROFONDE, "l'eau de Pousse n'y fait rien, même au dirigeable")
+	c = Economie.new()
+	c.charger(e.sauver(Economie.BASE))
+	dit(c.profonde and absf(c.part_profonde() - part) < 0.0005, "elle est gardée dans la sauvegarde")
+	v.metier = 0
+	vivre(e, 10)
+	dit(e.part_profonde() == part, "sans jardinier, elle ne bouge pas")
+	v.metier = 2
+	e.nourriture = 5000.0
+	e.eau_a_boire = 5000.0
+	vivre(e, 20)
+	dit(e.part_profonde() < part, "avec %d jardiniers, 20 minutes : %.2f %% en moins" % [v.habitants, (part - e.part_profonde()) * 100.0])
+	# Garder pour le jardin.
+	e.reserver = true
+	v.metier = 1
+	v.cabanes.clear()
+	e.bois = 500.0
+	e.pierre = 500.0
+	e.eau_a_boire = 5000.0
+	vivre(e, 5)
+	dit(v.cabanes.is_empty() and e.bois > 500.0, "bois et pierre gardés pour le grand jardin")
+	e.reserver = false
+	vivre(e, 5)
+	dit(not v.cabanes.is_empty(), "puis ils rebâtissent")

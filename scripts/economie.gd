@@ -76,6 +76,10 @@ const EPAISSE := 1                       # cendre épaisse : boit 3 fois plus d'
 const BOIT_EPAISSE := 1.0                # part d'eau bue par seconde, au mieux ; un peu plus à chaque « Meilleur jet »
 const GLACE := 2                         # rien ne pousse avant qu'une balise chaude la fasse fondre
 const SOUS_ROCHER := 3
+const PROFONDE := 4                      # cendre profonde : seuls les jardiniers des villages savent l'ouvrir
+const SEUIL_PROFONDE := 0.45             # elle se montre quand la planète est vivante à 45 %
+const PART_PROFONDE := 0.36              # ce qu'elle couvre alors, au plus, de la planète entière
+const RAYON_PROFONDE := 10.0
 const NB_ROCHERS := 90
 const PORTEE_ROCHER := 7.0
 const PORTEE_BALISE := 20.0
@@ -97,6 +101,9 @@ var balises: Array[Vector3] = []
 var colonies: Array[Vector3] = []
 var arche := Arche.new()
 var histoire := Histoire.new()
+var societe := Societe.new()
+var profonde := false                    # s'est-elle déjà montrée ?
+var profonde_depuis := 0                 # change quand il faut la recompter
 var villages: Array[Village] = []        # un par colonie
 var villages_changes := true
 var nouvelles: Array[String] = []        # ce que les villages ont à annoncer
@@ -107,6 +114,7 @@ var eau_a_boire := 0.0                   # la réserve d'eau des villages
 var repas := 1.0                         # 1 = chacun mange à sa faim, 0 = plus rien ; la soif, pareil
 var soif := 1.0
 var capsules := 4.0                      # colons que le Semeur peut réveiller tout de suite
+var reserver := false                    # les villages ne bâtissent plus rien de neuf : tout va au grand jardin
 var absent := false                      # on rattrape le temps passé hors du jeu
 var bois := 0.0
 var pierre := 0.0
@@ -171,6 +179,7 @@ func _init() -> void:
 	_degager_le_centre()
 	arche.preparer(self)
 	histoire.preparer(self)
+	societe.eco = self
 
 func rayon_arrosoir() -> float: return (2.2 + 0.7 * niveaux.rayon) * _atout("zone")
 func debit() -> float: return 0.7 * pow(1.25, niveaux.debit) * _elan("jet")       # part d'eau donnée à une case par seconde
@@ -178,7 +187,7 @@ func capacite() -> float: return 30.0 * pow(1.3, niveaux.reservoir) * _atout("ea
 func vitesse() -> float: return 3.0 * pow(1.12, niveaux.vitesse) * _atout("vitesse") * _elan("pas")
 func rendement() -> float: return pow(1.2, niveaux.rendement)
 func portee_arroseur() -> float: return 7.0 * pow(1.3, niveaux.portee)
-func production() -> float: return (_somme_prod * PROD_HERBE * (1.1 if arche.libre(0) else 1.0) + _prod_plantes * (1.25 if arche.libre(1) else 1.0)) * rendement() * (1.0 + 0.08 * colonies.size() + 0.005 * population() + 0.03 * ecoles() + recherche()) * (1.2 if modules >= 1 else 1.0) * (1.5 if modules >= 5 else 1.0) * (1.5 if histoire.fini else 1.0) * _elan("seve")
+func production() -> float: return (_somme_prod * PROD_HERBE * (1.1 if arche.libre(0) else 1.0) + _prod_plantes * (1.25 if arche.libre(1) else 1.0)) * rendement() * (1.0 + 0.08 * colonies.size() + 0.005 * population() + 0.03 * ecoles() + recherche()) * (1.2 if modules >= 1 else 1.0) * (1.5 if modules >= 5 else 1.0) * societe.si("pollen", 1.2) * (1.5 if histoire.fini else 1.0) * _elan("seve")
 func _elan(quoi: String) -> float: return 1.0 + elans[quoi][0] if elans.has(quoi) else 1.0
 func elan_machines() -> float: return 1.3 if modules >= 2 else 1.0
 func rayon_drone() -> float: return 4.0 * pow(1.16, niveaux.drone_zone)
@@ -357,6 +366,46 @@ func glace_proche(d: Vector3) -> bool:
 				return true
 	return false
 
+## Sous la cendre qui reste, la plus vieille : elle ne boit plus. Des taches d'un seul tenant, jamais sur un vestige.
+func _montrer_profonde() -> void:
+	if profonde or histoire.fini or villages.is_empty() or planete_vivante() < SEUIL_PROFONDE:
+		return
+	profonde = true
+	profonde_depuis += 1
+	var b := FastNoiseLite.new()
+	b.seed = 77
+	b.frequency = 0.016
+	var grises := []
+	for k in BLOCS:
+		if terrain[k] >= GLACE:
+			continue
+		var cases := _cases_du_bloc(k)
+		if cases.any(func(i): return vie[i] + eau[i] > 0.0):
+			continue
+		var d := _centre_bloc(k)
+		if histoire.vestiges.any(func(v): return d.dot(v) > 0.99 and Globe.distance(d, v) < 20.0):
+			continue
+		grises.append([b.get_noise_3dv(d * Globe.RAYON), k])
+	grises.sort()
+	for n in mini(int(grises.size() * 0.8), int(BLOCS * PART_PROFONDE)):
+		_changer_bloc(grises[-1 - n][1], PROFONDE)
+	for k in arroseurs.size():
+		_zones[k] = _zone(arroseurs[k])
+	nouvelles.append("Le Semeur : « Tes drones reviennent bredouilles. Sous la cendre, il y en a une autre, bien plus vieille. Les jardiniers des villages, eux, sauront lui parler. »")
+
+func part_profonde() -> float: return float(terrain.count(PROFONDE)) / BLOCS
+
+func ouvrir_cendre(d: Vector3) -> void:
+	var cases := Globe.autour(d, RAYON_PROFONDE)
+	for i in cases:
+		if terrain[bloc_de(i)] == PROFONDE:
+			_changer_bloc(bloc_de(i), 0)
+	for i in cases:
+		_mouiller(i, 1.0)
+
+## Ce que mange, et boit, un colon en une minute.
+func ration() -> float: return Village.RATION * societe.si("greniers", 0.8)
+
 ## Le gros rocher à portée de main, ou -1.
 func rocher_proche(d: Vector3) -> int:
 	for k in rochers.size():
@@ -511,18 +560,18 @@ func bilan() -> Array[float]:
 		r[1] += v.rapport(3)
 		r[2] += v.rapport(1)
 		r[3] += v.rapport(1) * 0.20 / 0.30
-	r[0] -= bouches() * Village.RATION * repas
-	r[1] -= bouches() * Village.RATION * soif
+	r[0] -= bouches() * ration() * repas
+	r[1] -= bouches() * ration() * soif
 	return r
 
 ## Tout le monde mange et boit. Quand la réserve baisse, on se rationne peu à peu : jamais de famine d'un coup.
 func _nourrir(dt: float) -> void:
-	capsules = minf(MAX_CAPSULES, capsules + dt / TEMPS_CAPSULE)
+	capsules = maxf(capsules, minf(MAX_CAPSULES, capsules + dt / TEMPS_CAPSULE))
 	if villages.is_empty():
 		return
 	_regarde += 1
 	villages[_regarde % villages.size()].regarder()
-	var besoin := bouches() * Village.RATION
+	var besoin := bouches() * ration()
 	if besoin <= 0.0:
 		return
 	repas = clampf(nourriture / (besoin * RESERVE_CALME), 0.0, 1.0)
@@ -772,6 +821,8 @@ func _tic(dt: float) -> void:
 		histoire.vivre(dt * PARTS)
 		histoire.temps_de_jeu += dt * PARTS
 		_nourrir(dt * PARTS)
+		_montrer_profonde()
+		societe.vivre(dt * PARTS)
 		for v in villages:
 			v.vivre(dt * PARTS)
 	_recolter(dt)
@@ -1117,12 +1168,22 @@ func sauver(ici: Vector3) -> Dictionary:
 		"seve": seve, "total": total_seve, "reserve": reserve, "niveaux": niveaux.duplicate(),
 		"releve": releve, "puits": puits.duplicate(), "plantes": plantes.duplicate(true), "arroseurs": arroseurs.duplicate(), "ici": ici,
 		"casses": casses, "balises": balises.duplicate(), "colonies": colonies.duplicate(), "decouvertes": decouvertes.duplicate(),
-		"villages": villages.map(func(v): return v.sauver()), "nourriture": nourriture, "eau_a_boire": eau_a_boire, "capsules": capsules, "bois": bois, "pierre": pierre,
-		"arche": arche.sauver(), "histoire": histoire.sauver(),
+		"villages": villages.map(func(v): return v.sauver()), "nourriture": nourriture, "eau_a_boire": eau_a_boire, "capsules": capsules, "reserver": reserver, "bois": bois, "pierre": pierre,
+		"arche": arche.sauver(), "histoire": histoire.sauver(), "societe": societe.sauver(), "profonde": _sauver_profonde(),
 		"modules": modules, "garage": garage, "salle": salle, "jeux": jeux.duplicate(), "records": records.duplicate(true), "elans": elans.duplicate(true), "achetes": achetes, "vehicule": vehicule, "gare": gare, "lieu_gare": lieu_gare, "cap_gare": cap_gare,
 		"forestiers": forestiers.filter(func(v): return not v.has("rend")).map(func(v): return v.poses),
 		"pieces": pieces + _en_route(), "rendus": rendus.duplicate(),
 		"heure": Time.get_unix_time_from_system()}
+
+## Un octet par bloc ; null tant qu'elle ne s'est pas montrée.
+func _sauver_profonde():
+	if not profonde:
+		return null
+	var o := PackedByteArray()
+	o.resize(BLOCS)
+	for k in BLOCS:
+		o[k] = 1 if terrain[k] == PROFONDE else 0
+	return o.compress(FileAccess.COMPRESSION_ZSTD)
 
 ## Recharge une sauvegarde ; renvoie la sève gagnée pendant l'absence (12 h au plus).
 func charger(d: Dictionary) -> float:
@@ -1189,10 +1250,20 @@ func charger(d: Dictionary) -> float:
 	for i in Globe.CASES:
 		if vie[i] > 0.0 and terrain[bloc_de(i)] == GLACE:
 			terrain[bloc_de(i)] = 0
+	var p = d.get("profonde")
+	profonde = p != null
+	if profonde:
+		profonde_depuis += 1
+		var o: PackedByteArray = p.decompress(BLOCS, FileAccess.COMPRESSION_ZSTD)
+		for k in o.size():
+			if o[k] == 1 and terrain[k] < GLACE:
+				terrain[k] = PROFONDE
+	societe.charger(d.get("societe", {}))
 	terrain_change.fill(true)
 	nourriture = d.get("nourriture", 0.0)
 	eau_a_boire = d.get("eau_a_boire", -1.0)
 	capsules = d.get("capsules", 4.0)
+	reserver = d.get("reserver", false)
 	bois = d.get("bois", 0.0)
 	pierre = d.get("pierre", 0.0)
 	villages.clear()
@@ -1254,6 +1325,7 @@ func rattraper(secondes: float) -> float:
 		absent = true
 		for n in tours:
 			_nourrir(15.0)
+			societe.vivre(15.0)
 			for v in villages:
 				v.vivre(15.0)
 			arche.vivre(15.0)
@@ -1307,6 +1379,11 @@ func faire(action: String, a: Array):
 			return a[0] < villages.size()
 		"reveiller": return reveiller(a[0], a[1])
 		"fonder": return fonder_village()
+		"reserver":
+			reserver = bool(a[0])
+			return true
+		"etudier": return societe.decouvrir(str(a[0]))
+		"repondre": return societe.repondre(int(a[0]))
 		"garage": return construire_garage()
 		"salle":
 			if salle or seve < PRIX_SALLE:
