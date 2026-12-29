@@ -441,7 +441,7 @@ func _generique(partie := true) -> String:
 	var t := "[font_size=54][color=#ffe0a0]Bloomfall[/color][/font_size]\n\n"
 	for l in [["Une idée et une direction de", "CEEP3"], ["Studio", "CEEP3 Studio"], ["Conception, code, sons, planète, robots, animaux et villages", "le studio, avec Claude"],
 			["Arbres, buissons et rochers", "Quaternius, « Stylized Nature MegaKit »"], ["Silhouette et gestes des colons", "Quaternius"], ["Pierre des murs", "Quaternius, « Medieval Village MegaKit »"],
-			["Grain du sol", "ambientCG"], ["Police", "Fredoka"], ["Voix", "synthèse Kokoro, voix française SIWIS"], ["Moteur", "Godot Engine"]]:
+			["Grain du sol", "ambientCG"], ["Police", "Fredoka"], ["Voix", "synthèse Qwen3-TTS (voix Kyutai et LibriVox) et Kokoro (voix SIWIS)"], ["Moteur", "Godot Engine"]]:
 		t += "[color=#9fd8c8]%s[/color]\n[font_size=26]%s[/font_size]\n\n" % l
 	if not partie:
 		return t + "\n[font_size=26]Merci de jouer.[/font_size]"
