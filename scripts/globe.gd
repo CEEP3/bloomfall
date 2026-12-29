@@ -11,9 +11,27 @@ const PAS_CASE := 1.05               # plus petit que la plus petite case, pour 
 
 const CENTRE := Vector3(0, 0.99920011, 0.03998933)     # la place, 12 m devant le QG
 
+## Les montagnes : direction du centre, rayon (m), hauteur (m). Trois massifs, puis des collines isolées.
+## Choisies loin du QG, des vestiges et les unes des autres (voir tests/relief.gd).
+const MONTS := [
+	[Vector3(-0.3846, 0.8645, -0.3237), 105.0, 47.0], [Vector3(-0.4089, 0.4394, 0.7999), 118.0, 46.0], [Vector3(0.4237, -0.3159, -0.8489), 112.0, 41.0],
+	[Vector3(0.2659, 0.7141, -0.6475), 46.0, 11.0], [Vector3(0.6631, 0.6126, -0.4302), 50.0, 12.0], [Vector3(-0.0723, 0.2481, -0.9660), 44.0, 10.0],
+	[Vector3(-0.7992, -0.0267, -0.6004), 52.0, 13.0], [Vector3(-0.4720, -0.3481, -0.8100), 46.0, 11.0], [Vector3(0.8403, -0.3761, 0.3903), 54.0, 13.0],
+	[Vector3(-0.9901, 0.1081, -0.0899), 44.0, 10.0]]
+const PRES_MONT := 24.0              # un lieu habité garde son sol plat jusque-là…
+const LOIN_MONT := 66.0              # … puis la montagne reprend peu à peu
+
 static var _bruit: FastNoiseLite
+static var _crete: FastNoiseLite
+static var _sommets := PackedVector3Array()
+static var _limites := PackedFloat32Array()
+static var plats: Array[Vector3] = []      # les lieux d'avant les montagnes, à garder à leur hauteur
 
 static func hauteur(d: Vector3) -> float:
+	return ondulation(d) + montagne(d)
+
+## Le sol sans les montagnes : de douces vagues.
+static func ondulation(d: Vector3) -> float:
 	if _bruit == null:
 		_bruit = FastNoiseLite.new()
 		_bruit.seed = 2026
@@ -24,6 +42,69 @@ static func hauteur(d: Vector3) -> float:
 	if c > 0.9918:                       # le campement est bâti sur du plat, à moins de 25 m de la place
 		h = lerpf(_bruit.get_noise_3dv(Vector3.UP * RAYON) * RELIEF, h, smoothstep(22.0, 38.0, acos(minf(c, 1.0)) * RAYON))
 	return h
+
+## Ce que les montagnes ajoutent au sol en d : 0 partout ailleurs.
+static func montagne(d: Vector3) -> float:
+	var m := _brute(d)
+	if m > 0.0 and not plats.is_empty():
+		for p in plats:
+			if d.dot(p) > 0.975:
+				m *= smoothstep(PRES_MONT, LOIN_MONT, distance(d, p))
+	return m
+
+static func _brute(d: Vector3) -> float:
+	if _crete == null:
+		_crete = FastNoiseLite.new()
+		_crete.seed = 91
+		_crete.frequency = 0.017
+		_crete.fractal_octaves = 2
+		_crete.fractal_gain = 0.36
+		for m in MONTS:
+			_sommets.append(m[0])
+			_limites.append(cos(m[1] / RAYON))
+	var h := 0.0
+	var k := -1
+	for s in _sommets:
+		k += 1
+		var c := d.dot(s)
+		if c > _limites[k]:
+			# Des arêtes : là où le bruit change de signe, le sol forme une crête ; entre elles, des vallons.
+			var n := _crete.get_noise_3dv(d * RAYON)
+			var arete := 1.0 - minf(1.0, absf(n) * 2.4)
+			var x := minf(1.0, acos(minf(c, 1.0)) * RAYON / float(MONTS[k][1]) * (1.08 + 0.32 * n))
+			var f := (1.0 - x) * (1.0 - x) * (1.0 + 1.1 * x)      # un sommet pointu, un pied qui s'étale
+			h = maxf(h, float(MONTS[k][2]) * f * (1.0 - (1.0 - arete) * minf(1.0, 0.18 + 1.5 * x) * 0.62))
+	return h
+
+## Garde plats les lieux déjà bâtis là où une montagne se dresse. Renvoie true si le relief a changé.
+static func aplanir(lieux: Array) -> bool:
+	var avant := plats.duplicate()
+	plats.clear()
+	for d: Vector3 in lieux:
+		if d == Vector3.ZERO:
+			continue
+		var t := tangente(d)
+		var gene := _brute(d) > 0.6
+		for j in 8:
+			gene = gene or _brute(avancer(d, t.rotated(d, j * TAU / 8.0), 20.0)) > 0.6
+		if gene:
+			plats.append(d)
+	return plats != avant
+
+## De combien le sol monte, par mètre, vers `vers` (0,5 : un mètre tous les deux mètres).
+static func montee(d: Vector3, vers: Vector3, pas := 0.8) -> float:
+	return (hauteur(avancer(d, vers, pas)) - hauteur(d)) / pas
+
+## La direction perpendiculaire au sol.
+static func normale(d: Vector3, pas := 0.9) -> Vector3:
+	var t := tangente(d)
+	var b := d.cross(t)
+	return (d - t * montee(d, t, pas) - b * montee(d, b, pas)).normalized()
+
+## L'inclinaison du sol : 0 = plat, 1 = 45 degrés.
+static func pente(d: Vector3) -> float:
+	var t := tangente(d)
+	return Vector2(montee(d, t), montee(d, d.cross(t))).length()
 
 static func point(d: Vector3) -> Vector3:
 	return d * (RAYON + hauteur(d))

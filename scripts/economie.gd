@@ -81,6 +81,7 @@ const SEUIL_PROFONDE := 0.45             # elle se montre quand la planète est 
 const PART_PROFONDE := 0.36              # ce qu'elle couvre alors, au plus, de la planète entière
 const RAYON_PROFONDE := 10.0
 const NB_ROCHERS := 90
+const PENTE_MAX := 0.30                  # au-delà, on ne bâtit pas
 const PORTEE_ROCHER := 7.0
 const PORTEE_BALISE := 20.0
 const DUREE_ROCHER := 4.0                # secondes pour casser un gros rocher
@@ -625,6 +626,8 @@ func sec(d: Vector3) -> bool:
 	return vie[i] + eau[i] < 0.4 and terrain[bloc_de(i)] < GLACE
 
 func terrain_libre(d: Vector3, large: float) -> bool:
+	if Globe.montagne(d) > 0.0 and Globe.pente(d) > PENTE_MAX:
+		return false                     # rien ne se bâtit à flanc de montagne
 	if Globe.distance(d, BASE) < 12.0 + large or au_centre(d, large):
 		return false
 	for liste in [puits, arroseurs, balises]:
@@ -643,6 +646,13 @@ func terrain_libre(d: Vector3, large: float) -> bool:
 
 func sur_chemin(d: Vector3, large: float) -> bool:
 	return not chemins.is_empty() and Globe.autour(d, large).keys().any(func(i): return chemins.has(i))
+
+## Les villages, les vestiges et le jardin d'une partie d'avant les montagnes gardent leur sol plat.
+func garder_plat() -> bool:
+	var lieux: Array = colonies.duplicate()
+	lieux.append_array(histoire.vestiges)
+	lieux.append(histoire.jardin)
+	return Globe.aplanir(lieux)
 
 func couper(d: Vector3, large: float) -> void:
 	for p in _voisines(d, large):
@@ -667,6 +677,9 @@ func _pre_libre(d: Vector3) -> bool:
 		return false
 	for j in 6:
 		if vie[Globe.case_de(Globe.avancer(d, t.rotated(d, j * TAU / 6.0), 8.0))] < 0.9:
+			return false
+	for j in 9:                          # un village se pose au pied des montagnes, pas dessus
+		if Globe.montagne(d if j == 8 else Globe.avancer(d, t.rotated(d, j * TAU / 8.0), 20.0)) > 0.5:
 			return false
 	if au_centre(d, 10.0):
 		return false
@@ -1281,6 +1294,7 @@ func charger(d: Dictionary) -> float:
 	_places_dites = villages_possibles()
 	_degager_le_centre()
 	histoire.charger(d.get("histoire", {}))
+	garder_plat()
 	if histoire.fini:
 		eveiller()
 	drones.clear()

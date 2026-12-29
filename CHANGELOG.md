@@ -1,5 +1,13 @@
 # Journal des versions
 
+## Version 1.13
+- **La planète a du relief** : trois massifs de 38 à 47 m, avec des crêtes, des vallons, de la roche nue et du givre au sommet, et sept
+  collines. Le premier massif se voit depuis le QG. La planète garde sa taille.
+- Tout suit la pente : l'herbe, l'eau de l'arrosoir, les véhicules. Monter ralentit un peu ; le dirigeable passe au-dessus.
+- La vue se relève pour ne pas entrer dans la montagne ni perdre Pousse derrière une crête.
+- L'herbe ne tient pas sur la roche trop raide, et les nouveaux villages s'installent au pied des montagnes.
+- **Parties déjà commencées** : les villages, les vestiges et le grand jardin gardent leur sol plat ; la montagne s'arrête autour.
+
 ## Version 1.12
 - **Une image bien plus belle**, surtout de près. Dans l'ordre :
   - **matières calculées** : la cendre se craquelle en plaques, la terre est semée de cailloux (aucune image à télécharger en plus) ;

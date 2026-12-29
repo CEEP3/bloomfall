@@ -68,10 +68,11 @@ func _placer_vestiges() -> void:
 
 func _bon_sol(d: Vector3, rayon: float) -> bool:
 	var t := Globe.tangente(d)
-	if eco.terrain_en(d) >= Economie.GLACE:
+	if eco.terrain_en(d) >= Economie.GLACE or Globe.montagne(d) > 0.5:
 		return false
 	for j in 8:
-		if eco.terrain_en(Globe.avancer(d, t.rotated(d, j * TAU / 8.0), rayon)) >= Economie.GLACE:
+		var q := Globe.avancer(d, t.rotated(d, j * TAU / 8.0), rayon)
+		if eco.terrain_en(q) >= Economie.GLACE or Globe.montagne(q) > 0.5:
 			return false
 	return true
 

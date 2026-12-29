@@ -16,7 +16,7 @@ docker run --rm -v "$PWD":/projet -w /projet ceep3/godot:4.8 godot --headless -s
 ```
 
 ## Organisation
-- `scripts/globe.gd` : la géométrie de la planète (cases, distances, déplacements).
+- `scripts/globe.gd` : la géométrie de la planète (cases, distances, déplacements) et son relief (`MONTS` : les montagnes).
 - `scripts/economie.gd` : toute la logique (sans affichage), utilisée aussi par le joueur robot.
 - `scripts/planete.gd` : le sol, l'herbe, les fleurs et les rochers (`shaders/`).
 - `scripts/rendu.gd` : ce qui embellit l'image (relief, ciel qui éclaire, miroir, rais, pétales, flou, couleurs), selon la qualité.

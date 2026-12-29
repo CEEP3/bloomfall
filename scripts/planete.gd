@@ -6,6 +6,7 @@ const MAILLES := 96                  # quadrillage 3D de chaque face…
 const TUILES := 4                    # … découpé en 4 x 4 tuiles, pour ne dessiner que celles qu'on voit
 const CARRE := 8                     # l'herbe est posée par carrés de 8 x 8 cases, gardés en mémoire
 const BRINS := 9
+const PENTE_HERBE := 0.72            # plus raide, c'est de la roche : l'herbe n'y tient pas
 const COLONS_VUS := 12               # au plus par village : les autres sont chez eux
 const FLEURS_PAR_CARRE := 9
 const DECORS := ["fougere", "touffe", "champignon"]
@@ -333,24 +334,6 @@ func _montrer_villages(dt: float) -> void:
 		_cultures[k].visible_instance_count = np[k]
 
 func _faire_face(f: int) -> void:
-	var pts := PackedVector3Array()
-	var normales := PackedVector3Array()
-	var uvs := PackedVector2Array()
-	var e := 0.006
-	for y in MAILLES + 1:
-		for x in MAILLES + 1:
-			var uv := Vector2(x, y) / MAILLES
-			var d := Globe.direction(f, uv.x * 2.0 - 1.0, uv.y * 2.0 - 1.0)
-			var t := Globe.tangente(d)
-			var b := d.cross(t)
-			var p := Globe.point(d)
-			pts.append(p)
-			uvs.append(uv)
-			var n := (Globe.point((d + t * e).normalized()) - p).cross(Globe.point((d + b * e).normalized()) - p).normalized()
-			normales.append(n if n.dot(d) > 0.0 else -n)
-	var l := MAILLES + 1
-	# Godot affiche les triangles qui tournent dans le sens des aiguilles d'une montre.
-	var envers := (pts[1] - pts[0]).cross(pts[l] - pts[0]).dot(pts[0]) > 0.0
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://shaders/sol.gdshader")
 	m.set_shader_parameter("vie", _vies[f])
@@ -360,39 +343,71 @@ func _faire_face(f: int) -> void:
 	m.set_shader_parameter("terrain", _terrains[f])
 	m.set_shader_parameter("cailloux", Rendu.cailloux())
 	_sols.append(m)
-	@warning_ignore("integer_division")
-	var c := MAILLES / TUILES
 	for ty in TUILES:
 		for tx in TUILES:
-			var tp := PackedVector3Array()
-			var tn := PackedVector3Array()
-			var tu := PackedVector2Array()
-			var idx := PackedInt32Array()
-			for y in c + 1:
-				for x in c + 1:
-					var k := (ty * c + y) * l + tx * c + x
-					tp.append(pts[k])
-					tn.append(normales[k])
-					tu.append(uvs[k])
-					if x < c and y < c:
-						var a := y * (c + 1) + x
-						var b := a + c + 1
-						idx.append_array([a, b, a + 1, a + 1, b, b + 1] if envers else [a, a + 1, b, a + 1, b + 1, b])
-			var t := []
-			t.resize(Mesh.ARRAY_MAX)
-			t[Mesh.ARRAY_VERTEX] = tp
-			t[Mesh.ARRAY_NORMAL] = tn
-			t[Mesh.ARRAY_TEX_UV] = tu
-			t[Mesh.ARRAY_INDEX] = idx
-			var maille := ArrayMesh.new()
-			maille.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, t)
-			maille.surface_set_material(0, m)
 			var n := MeshInstance3D.new()
-			n.mesh = maille
+			n.mesh = _faire_tuile(f, tx, ty)
 			n.layers = Rendu.SOL             # le miroir de l'eau ne redessine pas le sol
 			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(n)
 			_tuiles.append([Globe.direction(f, (tx + 0.5) / TUILES * 2.0 - 1.0, (ty + 0.5) / TUILES * 2.0 - 1.0), n])
+
+## Un morceau de sol. Là où il y a une montagne, le quadrillage est deux fois plus fin ; ses bords restent ceux
+## du quadrillage normal, pour se coudre sans fente au morceau voisin.
+func _faire_tuile(f: int, tx: int, ty: int) -> ArrayMesh:
+	@warning_ignore("integer_division")
+	var c := MAILLES / TUILES
+	var relief := false
+	var fin := 1                         # les collines se contentent du quadrillage normal
+	for j in 7:
+		for i in 7:
+			var q := Globe.direction(f, (tx + i / 6.0) / TUILES * 2.0 - 1.0, (ty + j / 6.0) / TUILES * 2.0 - 1.0)
+			relief = relief or Globe._brute(q) > 0.0
+			for m in 3:
+				if q.dot(Globe.MONTS[m][0]) > 0.94:      # à moins de 105 m du sommet
+					fin = 2
+	c *= fin
+	var l := c + 1
+	var pts := PackedVector3Array()
+	var normales := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var idx := PackedInt32Array()
+	for y in l:
+		for x in l:
+			var uv := Vector2(tx + float(x) / c, ty + float(y) / c) / TUILES
+			var d := Globe.direction(f, uv.x * 2.0 - 1.0, uv.y * 2.0 - 1.0)
+			pts.append(Globe.point(d) if relief else d * (Globe.RAYON + Globe.ondulation(d)))
+			uvs.append(uv)
+	for y in l:
+		for x in l:
+			var k := y * l + x
+			if x == 0 or y == 0 or x == c or y == c:      # au bord, la vraie pente : la même des deux côtés
+				normales.append(Globe.normale(pts[k].normalized(), 1.8))
+			else:                            # ailleurs, les voisins suffisent : trois fois moins de calculs
+				var n := (pts[k + 1] - pts[k - 1]).cross(pts[k + l] - pts[k - l]).normalized()
+				normales.append(n if n.dot(pts[k]) > 0.0 else -n)
+	if fin == 2:
+		for k in range(1, c, 2):
+			for q in [[k, 1], [c * l + k, 1], [k * l, l], [k * l + c, l]]:
+				pts[q[0]] = (pts[q[0] - q[1]] + pts[q[0] + q[1]]) * 0.5
+				normales[q[0]] = (normales[q[0] - q[1]] + normales[q[0] + q[1]]).normalized()
+	# Godot affiche les triangles qui tournent dans le sens des aiguilles d'une montre.
+	var envers := (pts[1] - pts[0]).cross(pts[l] - pts[0]).dot(pts[0]) > 0.0
+	for y in c:
+		for x in c:
+			var a := y * l + x
+			var b := a + l
+			idx.append_array([a, b, a + 1, a + 1, b, b + 1] if envers else [a, a + 1, b, a + 1, b + 1, b])
+	var t := []
+	t.resize(Mesh.ARRAY_MAX)
+	t[Mesh.ARRAY_VERTEX] = pts
+	t[Mesh.ARRAY_NORMAL] = normales
+	t[Mesh.ARRAY_TEX_UV] = uvs
+	t[Mesh.ARRAY_INDEX] = idx
+	var maille := ArrayMesh.new()
+	maille.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, t)
+	maille.surface_set_material(0, _sols[f])
+	return maille
 
 func _faire_herbe() -> void:
 	var s := SurfaceTool.new()
@@ -447,6 +462,12 @@ func _faire_rochers() -> void:
 		if Globe.distance(d, Economie.BASE) < 12.0:
 			t = 0.12
 		_ranger(regions, d, repere(d, alea.randf() * TAU).scaled_local(Vector3(t, t * alea.randf_range(0.6, 1.1), t * alea.randf_range(0.8, 1.2))), 0.08 * t)
+	for m in Globe.MONTS:                # sur les montagnes, de vrais blocs, plus nombreux
+		for i in int(m[1] * 1.3):
+			var d := Globe.avancer(m[0], Globe.tangente(m[0]).rotated(m[0], alea.randf() * TAU), m[1] * 0.85 * sqrt(alea.randf()))
+			if Globe.montagne(d) > 1.5:
+				var t := alea.randf_range(0.6, 2.6) * (1.0 if m[2] > 20.0 else 0.6)
+				_ranger(regions, d, repere(d, alea.randf() * TAU).scaled_local(Vector3(t, t * alea.randf_range(0.6, 1.1), t * alea.randf_range(0.8, 1.2))), 0.32 * t, 0.42)
 	_semer_regions(regions, ["rocher_a", "rocher_b", "rocher_c"], "rocher", 2)
 	regions = {}
 	for i in 700:
@@ -456,14 +477,14 @@ func _faire_rochers() -> void:
 			_ranger(regions, d, repere(d, alea.randf() * TAU).rotated(Globe.tangente(d), alea.randf_range(-0.12, 0.12)).scaled_local(Vector3.ONE * t), 0.1)
 	_semer_regions(regions, ["mort_a", "mort_b"], "", 2)
 
-func _ranger(regions: Dictionary, d: Vector3, b: Basis, enfonce: float) -> void:
+func _ranger(regions: Dictionary, d: Vector3, b: Basis, enfonce: float, sombre := 0.0) -> void:
 	var k := Globe.case_de(d)
 	@warning_ignore("integer_division")
 	var region := Vector3i(k / (Globe.N * Globe.N), (k % Globe.N) * TUILES / Globe.N, (k / Globe.N % Globe.N) * TUILES / Globe.N)
 	if not regions.has(region):
 		regions[region] = []
 	@warning_ignore("integer_division")
-	regions[region].append([Transform3D(b, Globe.point(d) - d * enfonce), Color(k % Globe.N, k / Globe.N % Globe.N, 0, 0)])
+	regions[region].append([Transform3D(b, Globe.point(d) - d * enfonce), Color(k % Globe.N, k / Globe.N % Globe.N, sombre, 0)])
 
 func _semer_regions(regions: Dictionary, noms: Array, matiere: String, niveau: int) -> void:
 	var mats := {}
@@ -683,7 +704,7 @@ func actualiser(ici: Vector3, pres: bool, dt: float) -> void:
 		_centre = ici
 		_choisir_carres()
 		for t in _tuiles:                    # au-delà de l'horizon, rien n'est visible
-			t[1].visible = ici.dot(t[0]) > (0.82 if t[1] is MultiMeshInstance3D else 0.62)
+			t[1].visible = ici.dot(t[0]) > (0.82 if t[1] is MultiMeshInstance3D else 0.45)      # une montagne dépasse de l'horizon
 		montrer_rochers()
 		eco.plantes_changees = true
 	for k in _voulus:
@@ -771,6 +792,13 @@ func _planter(k: int) -> Node3D:
 			var t := Globe.tangente(d)
 			var b := t.cross(d)
 			var p := Globe.point(d) - origine
+			var mt := 0.0                    # sur une montagne, chaque brin suit la pente ; la roche raide reste nue
+			var mb := 0.0
+			var raide := false
+			if Globe.montagne(d) > 0.0:
+				mt = Globe.montee(d, t)
+				mb = Globe.montee(d, b)
+				raide = mt * mt + mb * mb > PENTE_HERBE * PENTE_HERBE
 			@warning_ignore("integer_division")
 			var u := Vector2(i % Globe.N, i / Globe.N % Globe.N)
 			for q in BRINS:
@@ -778,7 +806,9 @@ func _planter(k: int) -> Node3D:
 				var c := fposmod(sin(float(i % 9973 * 7 + q) * 78.233) * 24634.6345, 1.0)
 				var ax := t * cos(a * TAU) + b * sin(a * TAU)
 				var az := ax.cross(d)
-				var o := p + t * (a - 0.5) * 2.0 + b * (c - 0.5) * 2.0
+				var o := p + t * (a - 0.5) * 2.0 + b * (c - 0.5) * 2.0 + d * ((a - 0.5) * 2.0 * mt + (c - 0.5) * 2.0 * mb)
+				if raide:
+					o -= d * 30.0
 				_ecrire(brins, q * CARRE * CARRE + n, ax * (0.8 + a * 0.6), d * (0.6 + 0.8 * c), az, o, _teintes[q % 3], u, c)
 				if q == 0 and c > 0.86 and nf < FLEURS_PAR_CARRE:
 					var g := 1.0 + a * 0.5
@@ -816,7 +846,7 @@ func _decorer(carre: Node3D, k: int, origine: Vector3, face: int) -> void:
 		var y := int(fposmod(h * 311.0 * (n + 1), 8.0))
 		var i := k + y * Globe.N + x
 		var d := Globe.centre(i)
-		if eco.rase.has(i):
+		if eco.rase.has(i) or Globe.montagne(d) > 0.0 and Globe.pente(d) > PENTE_HERBE:
 			d = -d                           # sous un bâtiment : on ne la voit pas
 		var t := 0.75 + 0.6 * fposmod(h * 71.0 * (n + 1), 1.0)
 		mm.set_instance_transform(n, Transform3D(repere(d, h * 50.0 + n).scaled_local(Vector3.ONE * t), Globe.point(d) - origine))

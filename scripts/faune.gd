@@ -80,6 +80,6 @@ func _vivre(b: Dictionary, mo: Array, k: int, ici: Vector3, dt: float) -> void:
 func _pre(d: Vector3, rmin: float, rmax: float, partout := false) -> Vector3:
 	for n in 4:
 		var p := Globe.avancer(d, Globe.tangente(d).rotated(d, _alea.randf() * TAU), _alea.randf_range(rmin, rmax))
-		if partout or (eco.vie[Globe.case_de(p)] > 0.85 and Globe.distance(p, Economie.BASE) > 7.0 and Globe.distance(p, Arche.lieu()) > 5.5 and Globe.distance(p, Economie.lieu_garage()) > 6.0):
+		if partout or (eco.vie[Globe.case_de(p)] > 0.85 and (Globe.montagne(p) <= 0.0 or Globe.pente(p) < 0.55) and Globe.distance(p, Economie.BASE) > 7.0 and Globe.distance(p, Arche.lieu()) > 5.5 and Globe.distance(p, Economie.lieu_garage()) > 6.0):
 			return p
 	return Vector3.ZERO

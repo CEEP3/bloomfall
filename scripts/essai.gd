@@ -1,10 +1,10 @@
 ## Une partie toute prête, pour essayer sans tout rejouer : la planète juste avant l'arrivée des colons,
-## ou, avec « villages », quand trois villages tournent et que la cendre profonde va se montrer.
-## Seulement à l'adresse privée des préversions (?essai=colons, ?essai=villages), ou avec l'argument --essai=colons. Elle a sa propre sauvegarde.
+## ou, avec « montagnes », la même au pied du premier massif, ou, avec « villages », quand trois villages tournent et que la cendre profonde va se montrer.
+## Seulement à l'adresse privée des préversions (?essai=colons, ?essai=villages, ?essai=montagnes), ou avec l'argument --essai=colons. Elle a sa propre sauvegarde.
 class_name Essai
 extends RefCounted
 
-const SORTES := ["colons", "villages"]
+const SORTES := ["colons", "villages", "montagnes"]
 static var _sorte := "?"
 
 static func demande() -> bool: return sorte() != ""
@@ -53,6 +53,9 @@ static func partie() -> Dictionary:
 		e.decouvertes[id] = true
 	if sorte() == "villages":
 		_peupler(e)
+	if sorte() == "montagnes":               # au pied du premier massif, tous les véhicules à disposition
+		var m: Vector3 = Globe.MONTS[0][0]
+		return e.sauver(Globe.avancer(m, Economie.BASE - m * m.y, 88.0))
 	return e.sauver(Globe.avancer(Economie.BASE, Vector3.BACK, 12.0))
 
 static func _peupler(e: Economie) -> void:

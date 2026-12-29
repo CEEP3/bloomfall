@@ -235,7 +235,7 @@ func animer(dt: float, v: float, soir: float, crepuscule: float, lumiere: Vector
 		_mat_envol.set_shader_parameter("haut", jeu.ici)
 		_mat_envol.set_shader_parameter("vivant", v)
 		_mat_envol.set_shader_parameter("nuit", soir)
-	for k in ["rayon", "devant", "sol", "force"]:
+	for k in ["rayon", "devant", "sol", "force", "penche"]:
 		_mat_gerbe.set_shader_parameter(k, jeu.mat_jet.get_shader_parameter(k))
 	_gerbe.visible = q > 0 and float(jeu.mat_jet.get_shader_parameter("force")) > 0.05
 	_animer_flou(dt, dehors and q > 0 and Reglages.v.flou and (essai_flou or not jeu.demo))
@@ -301,6 +301,8 @@ func _animer_flou(dt: float, oui: bool) -> void:
 
 ## Y a-t-il de quoi refléter ici ? Le miroir redessine le décor : on ne l'allume que devant une flaque ou de la glace.
 func _chercher_eau() -> bool:
+	if Globe.montagne(jeu.ici) > 0.5 and Globe.pente(jeu.ici) > 0.22:
+		return false                     # à flanc de montagne, le plan du miroir ne suit plus le sol
 	var eco: Economie = jeu.eco
 	var a: Vector3 = jeu.avant
 	var c: Vector3 = jeu.ici.cross(a)

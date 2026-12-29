@@ -18,11 +18,16 @@ uniform float force_cercle = 0.4;
 uniform vec3 source = vec3(0.0, 1.0, 0.0);   // la fin : le vert part de l'Arbre-Monde et gagne tout le globe
 uniform float onde = 2.0;               // cosinus de l'angle déjà gagné (2 = rien)
 varying vec3 lieu;
+varying vec2 mont;                      // x : raideur de la pente (0 = plat), y : hauteur au-dessus du niveau moyen
 uniform vec3 cendre : source_color = vec3(0.44, 0.40, 0.37);
 uniform vec3 cendre2 : source_color = vec3(0.31, 0.30, 0.31);
 uniform vec3 terre : source_color = vec3(0.33, 0.23, 0.15);
 
-void vertex() { lieu = VERTEX; }
+void vertex() {
+	lieu = VERTEX;
+	float droit = clamp(dot(normalize(NORMAL), normalize(VERTEX)), 0.05, 1.0);
+	mont = vec2(sqrt(1.0 - droit * droit) / droit, length(VERTEX) - 300.0);
+}
 
 void fragment() {
 	float grand = texture(grain, UV * 2.0).r;
@@ -70,6 +75,15 @@ void fragment() {
 	c = mix(c, terre * (0.35 + 1.7 * de.r) * (0.8 + 0.5 * de2.b) * mix(1.0, 0.55 + 0.62 * graviers.b, pres * 0.8), nue);
 	float pre = smoothstep(0.4, 0.8, vb + (de.r - 0.4) * 0.5 * (1.0 - smoothstep(0.7, 0.95, v)));
 	c = mix(c, couleur_pre(grand, moyen) * (0.80 + 0.35 * de2.b), pre);
+	// La montagne : la roche nue où c'est raide, en couches usées, un peu de mousse là où la vie est revenue ; du givre en haut.
+	float raide = smoothstep(0.42, 0.74, mont.x + (moyen - 0.5) * 0.35) * (1.0 - espace * 0.4);
+	float couches = 0.5 + 0.5 * sin(mont.y * 2.1 + grand * 9.0 + moyen * 3.0);
+	vec3 pierre = mix(vec3(0.200, 0.170, 0.155), vec3(0.330, 0.285, 0.245), couches * 0.55 + fin * 0.45) * (0.45 + 0.42 * roche);
+	pierre = mix(pierre, pierre * vec3(0.80, 1.02, 0.56), pre * (0.35 + 0.4 * fin));
+	c = mix(c, pierre, raide);
+	float givre = smoothstep(24.0, 33.0, mont.y + (moyen - 0.5) * 12.0) * (1.0 - raide * 0.75) * (1.0 - smoothstep(0.05, 0.5, vb));
+	c = mix(c, vec3(0.70, 0.76, 0.82) * (0.82 + 0.3 * fin), givre * 0.85);
+	pre *= 1.0 - raide * 0.8;
 	float fissure = 1.0 - smoothstep(0.0, 0.05, abs(moyen - 0.5));
 	c = mix(c, mix(vec3(0.34, 0.55, 0.70), vec3(0.55, 0.74, 0.84), grand * 0.6 + fin * 0.4) * (1.0 - 0.28 * fissure * (1.0 - espace)), glace * (1.0 - 0.35 * espace));
 	// La terre mouillée fonce tout de suite, bien avant que l'herbe sorte.
@@ -81,7 +95,7 @@ void fragment() {
 		c = mix(c, couleur_cercle, clamp(trait * force_cercle * 1.6 + dedans * force_cercle * 0.14, 0.0, 1.0));
 	}
 	// Les flaques : dans les creux de la terre gorgée d'eau, jamais sous l'herbe.
-	float flaque = finesse * smoothstep(0.55, 0.85, mouille) * smoothstep(0.50, 0.40, moyen + (fin - 0.5) * 0.12) * (1.0 - pre) * (1.0 - glace) * (1.0 - espace);
+	float flaque = finesse * (1.0 - smoothstep(0.12, 0.30, mont.x)) * smoothstep(0.55, 0.85, mouille) * smoothstep(0.50, 0.40, moyen + (fin - 0.5) * 0.12) * (1.0 - pre) * (1.0 - glace) * (1.0 - espace);
 	c = mix(c, c * 0.45, flaque);
 	ALBEDO = c;
 	EMISSION = vec3(0.45, 1.0, 0.55) * gagne * (1.0 - smoothstep(0.02, 0.16, loin - onde)) * 0.75;
