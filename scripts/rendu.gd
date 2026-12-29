@@ -8,6 +8,7 @@ const SOL := 1 << 17                     # la couche du sol et de l'herbe : le m
 
 static var _pentes := {}                 # nom d'image -> sa carte de pentes
 static var _cailloux: ImageTexture
+static var _sol_leger: Shader
 
 var jeu
 var finesse := 1.0
@@ -193,6 +194,15 @@ func _faire_envol() -> void:
 func regler(q: int) -> void:
 	finesse = 1.0 if q > 0 else 0.0
 	RenderingServer.global_shader_parameter_set("finesse", finesse)
+	var sol: Shader = preload("res://shaders/sol.gdshader")
+	if q == 0:                               # le sol couvre presque tout l'écran : en « Légère », on lui retire aussi le calcul des reflets
+		if _sol_leger == null:
+			_sol_leger = Shader.new()
+			_sol_leger.code = sol.code.replace("render_mode diffuse_lambert;", "render_mode diffuse_lambert, specular_disabled;")
+		sol = _sol_leger
+	for m: ShaderMaterial in jeu.planete._sols:
+		if m.shader != sol:
+			m.shader = sol
 	jeu.env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY if q > 0 else Environment.AMBIENT_SOURCE_COLOR
 	jeu.env.ambient_light_sky_contribution = 0.55
 	jeu.env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY if q > 0 else Environment.REFLECTION_SOURCE_DISABLED
