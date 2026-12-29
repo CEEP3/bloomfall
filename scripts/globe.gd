@@ -21,27 +21,23 @@ const MONTS := [
 const PRES_MONT := 24.0              # un lieu habité garde son sol plat jusque-là…
 const LOIN_MONT := 66.0              # … puis la montagne reprend peu à peu
 
-## Les lacs qui dorment sous la glace : direction du centre, rayon (m), niveau de l'eau. Loin des vestiges, des rochers et des montagnes
-## (voir tests/lacs.gd). Tant que la glace tient, le sol y est comme ailleurs ; une fois dégelé, une cuvette se creuse.
-const LACS := [
-	[Vector3(-0.0963, 0.8932, 0.4393), 14.0, 1.05], [Vector3(0.1217, 0.7416, 0.6598), 18.0, -1.40], [Vector3(-0.6468, 0.6670, 0.3698), 22.0, -1.50],
-	[Vector3(0.7913, 0.5757, -0.2060), 14.0, 0.34], [Vector3(-0.6323, 0.5093, -0.5838), 18.0, -1.47], [Vector3(0.6962, 0.4808, 0.5331), 22.0, 0.58],
-	[Vector3(-0.2765, 0.3813, -0.8821), 18.0, 0.68], [Vector3(0.5984, 0.2998, -0.7430), 11.0, -0.72], [Vector3(-0.0813, 0.1854, 0.9793), 14.0, -0.77],
-	[Vector3(-0.7553, 0.1430, 0.6395), 14.0, -1.15], [Vector3(-0.9384, -0.0086, -0.3455), 18.0, -1.18], [Vector3(0.5239, -0.1120, 0.8444), 14.0, 0.0],
-	[Vector3(0.9625, -0.2505, -0.1038), 18.0, -0.21], [Vector3(-0.0317, -0.3454, -0.9379), 22.0, -1.68], [Vector3(0.4760, -0.7267, -0.4953), 22.0, 0.75],
-	[Vector3(-0.5821, -0.7318, -0.3544), 22.0, 1.12], [Vector3(-0.4857, -0.7936, 0.3665), 22.0, 1.34], [Vector3(0.2937, -0.9173, 0.2691), 22.0, 0.20]]
-const PROFONDEUR := 0.13             # au milieu, 13 cm d'eau par mètre de rayon
-const RIVE := 13.0                   # autour, le sol rejoint peu à peu sa hauteur d'avant
-
 static var _bruit: FastNoiseLite
 static var _crete: FastNoiseLite
 static var _sommets := PackedVector3Array()
 static var _limites := PackedFloat32Array()
 static var plats: Array[Vector3] = []      # les lieux d'avant les montagnes, à garder à leur hauteur
-static var ouverts: Array = []             # les lacs dégelés : direction, rayon, niveau, cosinus de la limite, niveau actuel (ils se remplissent)
+static var bassins: Bassins = preload("res://donnees/bassins.res")
+static var _gain := bassins.gain.to_float32_array()
+static var _rive := bassins.rive.to_float32_array()
+static var _numero := bassins.numero
+static var seches := {}                   # numéros des lacs qui n'existent pas dans cette partie : un village d'autrefois vit là
+static var gele := PackedByteArray()      # par bloc : 1 = la glace tient encore
+static var _coin := 0                     # la case lue en dernier dans les bassins, et où l'on se trouve dedans
+static var _px := 0.0
+static var _py := 0.0
 
 static func hauteur(d: Vector3) -> float:
-	return ondulation(d) + montagne(d)
+	return ondulation(d) + montagne(d) + bassin(d)
 
 ## Le sol sans les montagnes : de douces vagues.
 static func ondulation(d: Vector3) -> float:
@@ -54,64 +50,116 @@ static func ondulation(d: Vector3) -> float:
 	var c := d.dot(CENTRE)
 	if c > 0.9918:                       # le campement est bâti sur du plat, à moins de 25 m de la place
 		h = lerpf(_bruit.get_noise_3dv(Vector3.UP * RAYON) * RELIEF, h, smoothstep(22.0, 38.0, acos(minf(c, 1.0)) * RAYON))
-	for l in ouverts:
-		if d.dot(l[0]) > l[3]:
-			var bord := bord_lac(l, d)
-			var r := distance(d, l[0])
-			if r < bord:
-				return l[2] + 0.3 - smoothstep(0.0, 1.0, (1.0 - r / bord) / 0.7) * (PROFONDEUR * l[1] + 0.3)
-			return lerpf(l[2] + 0.3, h, smoothstep(0.0, RIVE, r - bord))
 	return h
 
 # --- Les lacs ---
+# Chaque lac est une vraie plaque de glace : même contour. Gelé, on marche dessus ; là où la glace a fondu, il y a de l'eau.
 
-## La distance du centre au bord de la cuvette, dans la direction de d : une rive irrégulière.
-static func bord_lac(l: Array, d: Vector3) -> float:
-	var c: Vector3 = l[0]
-	var v := d - c * d.dot(c)
-	var a: float = l[1] / RAYON
-	return l[1] * (1.0 + 0.35 * _aretes().get_noise_3dv((c * cos(a) + (v.normalized() if v.length_squared() > 1e-10 else tangente(c)) * sin(a)) * RAYON))
+const _M := N + 2
+const PLAGE := 4.0                   # la nappe d'eau (ou de glace) dépasse un peu sous la rive
 
-## La glace a cédé : la cuvette existe. `plein` : elle est déjà remplie.
-static func ouvrir_lac(k: int, plein := true) -> Array:
-	var l: Array = LACS[k].duplicate()
-	l.append(cos((l[1] * 1.35 + RIVE) / RAYON))
-	l.append(l[2] if plein else l[2] - PROFONDEUR * l[1])
-	ouverts.append(l)
-	return l
+## Place la lecture au point d ; false s'il n'y a pas de lac dans les environs.
+static func _viser(d: Vector3) -> bool:
+	var m := d.abs()
+	var f: int
+	var a: float
+	var b: float
+	if m.x >= m.y and m.x >= m.z:
+		f = 0 if d.x > 0 else 1
+		a = d.y / m.x
+		b = d.z / m.x
+	elif m.y >= m.z:
+		f = 2 if d.y > 0 else 3
+		a = d.x / m.y
+		b = d.z / m.y
+	else:
+		f = 4 if d.z > 0 else 5
+		a = d.x / m.z
+		b = d.y / m.z
+	_px = (atan(a) * 4.0 / PI + 1.0) * 0.5 * N + 0.5
+	_py = (atan(b) * 4.0 / PI + 1.0) * 0.5 * N + 0.5
+	var x := clampi(int(_px), 0, N)
+	var y := clampi(int(_py), 0, N)
+	_px -= x
+	_py -= y
+	_coin = (f * _M + y) * _M + x
+	return _numero[_coin] > 0 or _numero[_coin + _M + 1] > 0 or _numero[_coin + 1] > 0 or _numero[_coin + _M] > 0
 
-## Le lac ouvert dont l'eau couvre d, ou []. `marge` : en plus, autour (m).
-static func lac_en(d: Vector3, marge := 0.0) -> Array:
-	for l in ouverts:
-		if d.dot(l[0]) > l[3] and distance(d, l[0]) < bord_lac(l, d) * EAU_LAC + marge:
-			return l
-	return []
-const EAU_LAC := 0.88                # la part du bord que l'eau atteint
+static func _entre(t: PackedFloat32Array) -> float:
+	return lerpf(lerpf(t[_coin], t[_coin + 1], _px), lerpf(t[_coin + _M], t[_coin + _M + 1], _px), _py)
 
-## Combien d'eau il y a au-dessus du sol en d (0 : au sec).
+static func _lequel() -> int:
+	return _numero[_coin + (1 if _px > 0.5 else 0) + (_M if _py > 0.5 else 0)] - 1
+
+## Ce que les lacs creusent, et leurs rives.
+static func bassin(d: Vector3) -> float:
+	if not _viser(d) or (not seches.is_empty() and seches.has(_lequel())):
+		return 0.0
+	return _entre(_gain)
+
+## Le lac le plus proche de d, à 28 m au plus : son numéro, ou -1.
+static func lac_pres(d: Vector3) -> int:
+	if not _viser(d):
+		return -1
+	var k := _lequel()
+	return -1 if seches.has(k) else k
+
+## La distance à la rive : positive dans le lac, -31 s'il n'y en a pas.
+static func rive(d: Vector3) -> float:
+	return _entre(_rive) if lac_pres(d) >= 0 else -31.0
+
+static func est_gele(d: Vector3) -> bool:
+	return gele.is_empty() or gele[Economie.bloc_de(case_de(d))] == 1
+
+## Combien d'eau il y a au-dessus du sol en d (0 : au sec, ou sous la glace).
 static func fond(d: Vector3) -> float:
-	for l in ouverts:
-		if d.dot(l[0]) > l[3]:
-			return maxf(0.0, l[4] - hauteur(d)) if distance(d, l[0]) < bord_lac(l, d) else 0.0
-	return 0.0
+	var k := lac_pres(d)
+	if k < 0 or _entre(_rive) < -PLAGE or est_gele(d):
+		return 0.0
+	return maxf(0.0, float(bassins.lacs[k].niveau) - hauteur(d))
 
-## Le point du sol, ou de l'eau pour ce qui flotte en s'enfonçant de `tirant` mètres.
+static func dans_un_lac(d: Vector3) -> bool: return rive(d) > -PLAGE
+
+## Le numéro, pour les bassins, de la case i.
+static func _case_bassin(i: int) -> int:
+	return ((i >> 16) * _M + (i >> 8 & 255) + 1) * _M + (i & 255) + 1
+
+static func rive_case(i: int) -> float:
+	var k := _case_bassin(i)
+	return _rive[k] if _numero[k] > 0 and not seches.has(_numero[k] - 1) else -31.0
+
+## La hauteur où l'on se pose : le sol, la glace, ou l'eau pour ce qui flotte en s'enfonçant de `tirant` mètres.
+static func surface(d: Vector3, tirant := 0.0) -> float:
+	var h := hauteur(d)
+	var k := lac_pres(d)
+	if k >= 0 and _entre(_rive) > -PLAGE:
+		h = maxf(h, float(bassins.lacs[k].niveau) - (0.0 if est_gele(d) else tirant))
+	return h
+
 static func pose(d: Vector3, tirant := 0.0) -> Vector3:
-	return d * (RAYON + hauteur(d) + (0.0 if ouverts.is_empty() else maxf(0.0, fond(d) - tirant)))
+	return d * (RAYON + surface(d, tirant))
 
-## Le lac ouvert le plus proche, à moins de `large` mètres de sa rive, ou [].
-static func lac_voisin(d: Vector3, large: float) -> Array:
-	var res := []
-	for l in ouverts:
-		if distance(d, l[0]) - l[1] < large:
-			res = l
-			large = distance(d, l[0]) - l[1]
-	return res
+## Un lac à portée de vue, ou -1 : c'est lui que reflète le miroir.
+static func lac_autour(d: Vector3) -> int:
+	var t := tangente(d)
+	for r: float in [0.0, 12.0, 26.0]:
+		for j in (1 if r == 0.0 else 6):
+			var q := avancer(d, t.rotated(d, j * TAU / 6.0), r)
+			if rive(q) > -8.0:
+				return lac_pres(q)
+	return -1
 
-## Au bord du lac l, du côté de d ; `ecart` : à combien de mètres de l'eau.
-static func rive(l: Array, d: Vector3, ecart := 0.0) -> Vector3:
-	var v: Vector3 = d - l[0] * d.dot(l[0])
-	return avancer(l[0], v.normalized() if v.length_squared() > 1e-8 else tangente(l[0]), bord_lac(l, d) * EAU_LAC + ecart)
+## L'endroit sec le plus proche de d, à `ecart` mètres de la rive.
+static func au_sec(d: Vector3, ecart := 2.0) -> Vector3:
+	for n in 24:
+		var r := rive(d)
+		if r <= -ecart:
+			break
+		var t := tangente(d)
+		var b := d.cross(t)
+		var pente_ := t * (rive(avancer(d, t, 2.0)) - rive(avancer(d, t, -2.0))) + b * (rive(avancer(d, b, 2.0)) - rive(avancer(d, b, -2.0)))
+		d = avancer(d, -pente_ if pente_.length() > 0.3 else t, maxf(0.7, (r + ecart) * 0.8))
+	return d
 
 ## Ce que les montagnes ajoutent au sol en d : 0 partout ailleurs.
 static func montagne(d: Vector3) -> float:
@@ -168,21 +216,25 @@ static func aplanir(lieux: Array) -> bool:
 
 ## De combien le sol monte, par mètre, vers `vers` (0,5 : un mètre tous les deux mètres).
 static func montee(d: Vector3, vers: Vector3, pas := 0.8) -> float:
-	return (hauteur(avancer(d, vers, pas)) - hauteur(d)) / pas
+	return (surface(avancer(d, vers, pas)) - surface(d)) / pas
 
-## La direction perpendiculaire au sol.
-static func normale(d: Vector3, pas := 0.9) -> Vector3:
+## La direction perpendiculaire au sol. `lit` : sous l'eau et la glace aussi.
+static func normale(d: Vector3, pas := 0.9, lit := false) -> Vector3:
 	var t := tangente(d)
 	var b := d.cross(t)
-	return (d - t * montee(d, t, pas) - b * montee(d, b, pas)).normalized()
+	if not lit:
+		return (d - t * montee(d, t, pas) - b * montee(d, b, pas)).normalized()
+	var h := hauteur(d)
+	return (d - (t * (hauteur(avancer(d, t, pas)) - h) + b * (hauteur(avancer(d, b, pas)) - h)) / pas).normalized()
 
 ## L'inclinaison du sol : 0 = plat, 1 = 45 degrés.
 static func pente(d: Vector3) -> float:
 	var t := tangente(d)
 	return Vector2(montee(d, t), montee(d, d.cross(t))).length()
 
+## Le point où l'on se pose : le sol, ou la surface d'un lac.
 static func point(d: Vector3) -> Vector3:
-	return d * (RAYON + hauteur(d))
+	return pose(d)
 
 ## Direction du point (u, v) de la face f, u et v entre -1 et 1.
 static func direction(f: int, u: float, v: float) -> Vector3:

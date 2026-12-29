@@ -95,6 +95,7 @@ const RESERVE_CALME := 2.0               # minutes de réserve sous lesquelles o
 const CHARGE_DRONE := 10                  # zones arrosées avec un réservoir plein
 const TEMPS_BOIRE := 1.6                 # secondes pour refaire le plein
 const LAC_VILLAGE := 26.0                # un village à moins de cette distance de la rive : la glace reste où elle est
+const PLAGE_BOIRE := 4.5                 # Pousse remplit son réservoir depuis la rive
 const PORTEE_LAC := 90.0                 # et à moins de celle-ci, ses puisatiers y puisent
 const SUR_CHEMIN := "un chemin passe ici"
 
@@ -108,9 +109,13 @@ var arche := Arche.new()
 var histoire := Histoire.new()
 var societe := Societe.new()
 var lacs := PackedByteArray()            # par lac de Globe : 0 = pris dans la glace, 1 = ouvert, 2 = jamais (un village vit là)
-var lacs_neufs: Array[int] = []          # ouverts en jeu : la planète doit creuser la cuvette
+var lacs_neufs: Array[int] = []          # la première eau vient d'y apparaître : la glace craque
+var lac_bouge := false                   # de la glace a fondu sur un lac : ce qui était posé dessus flotte ou part sur la rive
+var fondus := PackedInt32Array()          # les blocs qui viennent de céder, pour l'affichage
+var _fontes := {}                        # lac entamé -> ses blocs encore gelés, du plus proche au plus loin de la première brèche
+var _eaux := {}                          # lac -> des points où puiser
+var _avant_lac := {}                     # ce qu'il y avait là avant qu'on y mette un lac
 var deplaces: Array = []                 # [d'où, vers où] : ce qui se trouvait sur la glace est poussé sur la rive
-var _pas_lacs := 0
 var profonde := false                    # s'est-elle déjà montrée ?
 var profonde_depuis := 0                 # change quand il faut la recompter
 var villages: Array[Village] = []        # un par colonie
@@ -184,8 +189,10 @@ func _init() -> void:
 		niveaux[id] = 0
 	for k in PARTS:
 		_actives.append({})
-	Globe.ouverts.clear()                # une autre partie commence : ses lacs sont gelés
-	lacs.resize(Globe.LACS.size())
+	Globe.seches.clear()                 # une autre partie commence : tous ses lacs sont là, et gelés
+	Globe.gele.resize(BLOCS)
+	Globe.gele.fill(1)
+	lacs.resize(Globe.bassins.lacs.size())
 	_preparer_terrain()
 	_degager_le_centre()
 	arche.preparer(self)
@@ -338,6 +345,11 @@ func _preparer_terrain() -> void:
 			terrain[k] = GLACE
 		elif loin > 26.0 and n > 0.16:
 			terrain[k] = EPAISSE
+	for k in lacs.size():
+		for p in Globe.bassins.blocs[k]:
+			_avant_lac[p] = terrain[p]
+		for n in Globe.bassins.pleins[k]:
+			terrain[Globe.bassins.blocs[k][n]] = GLACE
 	var alea := RandomNumberGenerator.new()
 	alea.seed = 303
 	casses.resize(NB_ROCHERS)
@@ -351,8 +363,11 @@ func _preparer_terrain() -> void:
 			rochers.append(_centre_bloc(k))
 
 func _changer_bloc(b: int, t: int) -> void:
+	var avant := terrain[b]
 	terrain[b] = t
 	terrain_change[b >> 12] = true
+	if t == 0 and avant == GLACE and Globe.gele[b] == 1 and _avant_lac.has(b):
+		_noyer(b)
 
 ## La glace fond en eau : tout ce qu'elle couvrait se met à pousser.
 func _degeler(d: Vector3) -> void:
@@ -379,54 +394,32 @@ func glace_proche(d: Vector3) -> bool:
 
 # --- Lacs ---
 
-## Le numéro du lac (gelé ou non) qui couvre d, à `marge` mètres près, ou -1.
+## Le numéro du lac (gelé ou non) qui couvre d, à `marge` mètres près (28 au plus), ou -1.
 static func lac_de(d: Vector3, marge := 0.0) -> int:
-	for k in Globe.LACS.size():
-		var l: Array = Globe.LACS[k]
-		if d.dot(l[0]) > 0.97 and Globe.distance(d, l[0]) < Globe.bord_lac(l, d) + marge:
-			return k
-	return -1
+	return Globe.lac_pres(d) if Globe.rive(d) > -marge else -1
 
 func lacs_ouverts() -> int: return lacs.count(1)
 
-## La glace du lac k a-t-elle assez fondu pour céder ? Le milieu suffit, ou plus de la moitié.
-func _fondu(k: int) -> bool:
-	var c: Vector3 = Globe.LACS[k][0]
-	if terrain_en(c) != GLACE:
-		return true
-	var t := Globe.tangente(c)
-	var n := 0
-	for j in 8:
-		n += int(terrain_en(Globe.avancer(c, t.rotated(c, j * TAU / 8.0), Globe.LACS[k][1] * 0.6)) != GLACE)
-	return n >= 5
+## Le lac k a-t-il fini de fondre ?
+func lac_libre(k: int) -> bool: return lacs[k] == 1 and not _fontes.has(k)
 
-func _surveiller_lacs() -> void:
-	for n in 6:
-		_pas_lacs = (_pas_lacs + 1) % lacs.size()
-		if lacs[_pas_lacs] == 0 and _fondu(_pas_lacs):
-			ouvrir_lac(_pas_lacs)
-
-## La glace cède. Sous l'eau, tout compte comme vivant. `deja` : on recharge une partie où il était ouvert.
-func ouvrir_lac(k: int, deja := false) -> void:
-	var l: Array = Globe.LACS[k]
-	var c: Vector3 = l[0]
-	for v in villages:
-		if Globe.distance(v.centre, c) < l[1] + LAC_VILLAGE or (v.champs + v.cabanes + v.batiments + v.equipements).any(func(q): return lac_de(v.lieu(q), 2.0) == k):
-			lacs[k] = 2
-			return
-	if histoire.jardin != Vector3.ZERO and Globe.distance(histoire.jardin, c) < l[1] + 30.0:
-		lacs[k] = 2
-		return
-	lacs[k] = 1
-	var cases := Globe.autour(c, l[1] * 1.3)
-	for i in cases:
-		var d := Globe.centre(i)
-		var b := bloc_de(i)
-		if terrain[b] == SOUS_ROCHER or Globe.distance(d, c) > Globe.bord_lac(l, d):
+## Un bloc de glace cède sur un lac : dessous, il y a de l'eau. Tout ce qu'elle couvre compte comme vivant ; la rive, elle, se couvre d'herbe.
+func _noyer(b: int, deja := false) -> void:
+	var k := -1
+	var mieux := -30.0
+	Globe.gele[b] = 0
+	fondus.append(b)
+	lac_bouge = true
+	for i in _cases_du_bloc(b):
+		var r := Globe.rive_case(i)
+		if r <= -30.0:
 			continue
-		if terrain[b] != 0:
-			_changer_bloc(b, 0)
-		if Globe.distance(d, c) > Globe.bord_lac(l, d) * 0.93:      # la rive, elle, se couvre d'herbe
+		if r > mieux:
+			mieux = r
+			k = Globe._numero[Globe._case_bassin(i)] - 1
+		if suit:
+			continue                         # l'hôte s'occupe du reste
+		if r < 0.6:
 			_mouiller(i, 1.0)
 			continue
 		_somme_vie += 1.0 - vie[i]
@@ -437,34 +430,130 @@ func ouvrir_lac(k: int, deja := false) -> void:
 		rase[i] = true
 		octets[i * 2] = 100
 		octets[i * 2 + 1] = 0
-		@warning_ignore("integer_division")
-		change[i / (Globe.N * Globe.N)] = true
-	for liste: Array[Vector3] in [puits, arroseurs, balises]:
+		change[i >> 16] = true
+	if k < 0:
+		return
+	var c := _centre_bloc(b)
+	if Globe.rive(c) > 1.0:
+		if not _eaux.has(k):
+			_eaux[k] = PackedVector3Array()
+		_eaux[k].append(c)
+	if lacs[k] == 0:
+		lacs[k] = 1
+		_entamer(k, c)
+		if not deja:
+			lacs_neufs.append(k)
+			if not suit:
+				nouvelles.append("La glace cède… et dessous, il y avait un lac ! Tu peux y remplir ton réservoir, et tes drones aussi." if lacs_ouverts() == 1 else "La glace craque : un lac de plus s'ouvre sur la planète.")
+	if not deja:
+		_mettre_au_sec(k)
+
+## Ce qui a déjà fondu sur le lac k, d'après le terrain ; sur la rive, d'après ce qui y pousse.
+func _relire_lac(k: int, deja: bool) -> void:
+	var l: PackedInt32Array = Globe.bassins.blocs[k]
+	for n in l.size():
+		if n >= Globe.bassins.pleins[k] and lacs[k] == 0:
+			return
+		var b := l[n]
+		if Globe.gele[b] == 1 and (terrain[b] == 0 if n < Globe.bassins.pleins[k] else terrain[b] != GLACE and (vie[(b >> 6 << 10) | ((b & 63) << 2)] + eau[(b >> 6 << 10) | ((b & 63) << 2)] > 0.0)):
+			_noyer(b, deja)
+
+## Une brèche suffit : le reste du lac fond tout seul, de proche en proche.
+func _entamer(k: int, c: Vector3) -> void:
+	var l := []
+	for b in Globe.bassins.blocs[k]:
+		if Globe.gele[b] == 1:
+			var d := _centre_bloc(b)
+			l.append([Globe.distance(d, c) + 9.0 * sin(b * 2.4), b])
+	l.sort()
+	_fontes[k] = PackedInt32Array(l.map(func(x): return x[1]))
+
+func _surveiller_lacs(dt: float) -> void:
+	if suit:                             # le terrain vient de l'hôte
+		for k in lacs.size():
+			if lacs[k] < 2:
+				_relire_lac(k, false)
+		return
+	for k in _fontes.keys():
+		var l: PackedInt32Array = _fontes[k]
+		var n := maxf(0.7, Globe.bassins.blocs[k].size() / 110.0) * dt      # moins de deux minutes pour les plus grands
+		var tours := int(n) + int(randf() < fposmod(n, 1.0))
+		while tours > 0 and not l.is_empty():
+			var b := l[0]
+			l.remove_at(0)
+			if terrain[b] == GLACE:
+				_changer_bloc(b, 0)
+				tours -= 1
+			elif Globe.gele[b] == 1:         # la rive : de la cendre, pas de la glace
+				_noyer(b)
+		if l.is_empty():
+			_fontes.erase(k)
+			lac_bouge = true
+		else:
+			_fontes[k] = l
+
+## Ce qui se trouvait sur la glace qui vient de fondre part sur la rive. Les balises, elles, flottent.
+func _mettre_au_sec(k: int) -> void:
+	var mouille := func(d: Vector3, r: float) -> bool: return Globe.lac_pres(d) == k and not Globe.est_gele(d) and Globe.rive(d) > r
+	for liste: Array[Vector3] in [puits, arroseurs]:
 		for n in liste.size():
-			if Globe.distance(liste[n], c) < Globe.bord_lac(l, liste[n]) + 1.0:
+			if mouille.call(liste[n], -1.0):
 				var avant := liste[n]
 				var d := avant
 				for essai in 40:             # chacun sa place sur la rive
-					d = Globe.rive(l, avant.rotated(c, essai * 0.16), 3.5)
+					d = Globe.au_sec(Globe.avancer(avant, Globe.tangente(avant).rotated(avant, essai * 2.4), essai * 0.8), 3.5)
 					if [puits, arroseurs, balises].all(func(x): return x.all(func(p): return p == avant or Globe.distance(p, d) > 2.5)):
 						break
 				liste[n] = d
-				if not deja:
-					deplaces.append([avant, d])
-	if gare >= 0 and gare < 8 and lieu_gare != Vector3.ZERO and Globe.distance(lieu_gare, c) < Globe.bord_lac(l, lieu_gare):
-		lieu_gare = Globe.rive(l, lieu_gare, 3.0)
+				deplaces.append([avant, d])
+				if liste == arroseurs and n < _zones.size():
+					_zones[n] = _zone(d)
+	if gare >= 0 and gare < 8 and lieu_gare != Vector3.ZERO and mouille.call(lieu_gare, -1.0):
+		lieu_gare = Globe.au_sec(lieu_gare, 3.0)
 		cap_gare = (cap_gare - lieu_gare * cap_gare.dot(lieu_gare)).normalized()
-	for p in plantes.filter(func(x): return Globe.distance(x.d, c) < Globe.bord_lac(l, x.d)):
+	for p in plantes.filter(func(x): return mouille.call(x.d, 0.0)):
 		plantes.erase(p)
 		if not p.has("cadeau") and not suit:
 			seve += PLANTES[p.e].cout
 		plantes_changees = true
-	if not deja:
-		lacs_neufs.append(k)
-		if not suit:
-			nouvelles.append("La glace cède… et dessous, il y avait un lac ! Tu peux y remplir ton réservoir, et tes drones aussi." if lacs_ouverts() == 1 else "La glace craque : un lac de plus s'ouvre sur la planète.")
-	else:
-		Globe.ouvrir_lac(k)
+
+## Partie rechargée : rien n'est sauvé des lacs, la glace fondue dit tout. Là où un village d'autrefois vit, il n'y en a pas.
+func _retrouver_les_lacs() -> void:
+	Globe.seches.clear()
+	Globe.gele.fill(1)
+	lacs.fill(0)
+	lacs_neufs.clear()
+	_fontes.clear()
+	_eaux.clear()
+	var secs := {}
+	for v in villages:
+		for r: float in [0.0, 14.0, LAC_VILLAGE]:
+			for j in 8:
+				secs[lac_de(Globe.avancer(v.centre, Globe.tangente(v.centre).rotated(v.centre, j * TAU / 8.0), r), 4.0)] = true
+		for q in v.champs + v.cabanes + v.batiments + v.equipements:
+			secs[lac_de(v.lieu(q), 3.0)] = true
+	if histoire.jardin != Vector3.ZERO:
+		for j in 16:
+			secs[lac_de(Globe.avancer(histoire.jardin, Globe.tangente(histoire.jardin).rotated(histoire.jardin, j * TAU / 8.0), 10.0 if j < 8 else 24.0), 8.0)] = true
+	secs.erase(-1)
+	for k in secs:
+		Globe.seches[k] = true
+		lacs[k] = 2
+		for b in Globe.bassins.blocs[k]:
+			if terrain[b] == GLACE:
+				terrain[b] = 0 if _avant_lac[b] == GLACE and histoire.fini else _avant_lac[b]
+	for k in lacs.size():
+		if lacs[k] == 2:
+			continue
+		for b in Globe.bassins.blocs[k]:
+			if histoire.fini and terrain[b] == GLACE:
+				terrain[b] = 0
+		_relire_lac(k, true)
+		if lacs[k] == 1:
+			_entamer(k, _eaux[k][0] if _eaux.has(k) else Globe.bassins.lacs[k].centre)
+			if _fontes[k].is_empty():
+				_fontes.erase(k)
+			_mettre_au_sec(k)
 
 ## Sous la cendre qui reste, la plus vieille : elle ne boit plus. Des taches d'un seul tenant, jamais sur un vestige.
 func _montrer_profonde() -> void:
@@ -845,16 +934,23 @@ func eau_proche(d: Vector3) -> Vector3:
 	for p in puits:
 		if d.dot(p) > d.dot(res):
 			res = p
-	for k in lacs.size():                # un lac ouvert vaut mille puits ; on y boit depuis n'importe quelle rive
-		if lacs[k] == 1:
-			var l: Array = Globe.LACS[k]
-			if Globe.distance(d, l[0]) - l[1] * 1.3 < Globe.distance(d, res):
-				var bord := Globe.rive(l, d, -1.0)
-				if Globe.distance(d, l[0]) < Globe.distance(bord, l[0]):
-					return d
-				if d.dot(bord) > d.dot(res):
-					res = bord
+	if Globe.fond(d) > 0.1:
+		return d
+	var loin := Globe.distance(d, res)
+	for k in _eaux:                      # un lac ouvert vaut mille puits
+		var l: Dictionary = Globe.bassins.lacs[k]
+		if Globe.distance(d, l.centre) - l.etendue < loin:
+			for p in _eaux[k]:
+				if d.dot(p) > d.dot(res):
+					res = p
+			loin = Globe.distance(d, res)
+	if loin < 10.0 and Globe.rive(d) > -PLAGE_BOIRE and Globe.lac_pres(res) == Globe.lac_pres(d) and Globe.fond(res) > 0.1:
+		return d                             # au bord : on y boit depuis la rive
 	return res
+
+## De l'eau à portée de ce village ?
+func lac_vers(d: Vector3, portee: float) -> bool:
+	return _eaux.keys().any(func(k): return Globe.distance(d, Globe.bassins.lacs[k].centre) - Globe.bassins.lacs[k].etendue < portee and Array(_eaux[k]).any(func(p): return Globe.distance(d, p) < portee))
 
 ## Près de la base ou d'un puits, le réservoir se remplit tout seul.
 func remplir(d: Vector3, dt: float) -> bool:
@@ -936,9 +1032,9 @@ func _tic(dt: float) -> void:
 		for v in villages:
 			for c in v.champs:
 				c.age += dt * PARTS
-		_surveiller_lacs()
+		_surveiller_lacs(dt * PARTS)
 	elif _part == 0:
-		_surveiller_lacs()
+		_surveiller_lacs(dt * PARTS)
 		_grandir(dt * PARTS)
 		_etendre()
 		_accueillir()
@@ -1275,6 +1371,14 @@ func _grand_pas(dt: float) -> void:
 
 ## L'Arbre-Monde a poussé : toute la planète s'éveille d'un coup, sauf sous les rochers.
 func eveiller() -> void:
+	for k in lacs.size():
+		if lacs[k] < 2:
+			for b in Globe.bassins.blocs[k]:
+				if Globe.gele[b] == 1 and terrain[b] != SOUS_ROCHER:
+					terrain[b] = 0
+					_noyer(b, true)
+			_mettre_au_sec(k)
+	_fontes.clear()
 	vie.fill(1.0)
 	eau.fill(0.0)
 	octets = PackedByteArray([255, 0])
@@ -1424,12 +1528,7 @@ func charger(d: Dictionary) -> float:
 	_degager_le_centre()
 	histoire.charger(d.get("histoire", {}))
 	garder_plat()
-	Globe.ouverts.clear()
-	lacs.fill(0)
-	lacs_neufs.clear()
-	for k in lacs.size():                # rien à sauver : la glace fondue dit quels lacs sont ouverts
-		if histoire.fini or _fondu(k):
-			ouvrir_lac(k, true)
+	_retrouver_les_lacs()
 	if histoire.fini:
 		eveiller()
 	drones.clear()

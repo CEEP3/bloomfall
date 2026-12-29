@@ -21,7 +21,7 @@ static func sorte() -> String:
 static func partie() -> Dictionary:
 	var e := Economie.new()
 	var t := Globe.tangente(Economie.BASE)
-	var limite := cos((474.0 if sorte() == "villages" else 250.0 if sorte() == "lacs" else 380.0) / Globe.RAYON)
+	var limite := cos((488.0 if sorte() == "villages" else 250.0 if sorte() == "lacs" else 397.0) / Globe.RAYON)
 	for i in Globe.CASES:
 		if Globe.centre(i).dot(Economie.BASE) > limite and e.terrain[Economie.bloc_de(i)] < Economie.GLACE:
 			e.vie[i] = 1.0
@@ -57,9 +57,11 @@ static func partie() -> Dictionary:
 		var m: Vector3 = Globe.MONTS[0][0]
 		return e.sauver(Globe.avancer(m, Economie.BASE - m * m.y, 88.0))
 	if sorte() == "lacs":                    # au bord d'une glace qui n'attend qu'une balise, ou le fondeur
-		var l: Array = Globe.LACS[0]
-		return e.sauver(Globe.rive(l, Economie.BASE, 2.0))
+		return e.sauver(Globe.au_sec(plus_proche_lac().centre, 2.5))
 	return e.sauver(Globe.avancer(Economie.BASE, Vector3.BACK, 12.0))
+
+static func plus_proche_lac() -> Dictionary:
+	return Globe.bassins.lacs.reduce(func(a, b): return a if a.centre.y > b.centre.y else b)
 
 static func _peupler(e: Economie) -> void:
 	e.histoire.temps_de_jeu = 8000.0

@@ -17,6 +17,7 @@ docker run --rm -v "$PWD":/projet -w /projet ceep3/godot:4.8 godot --headless -s
 
 ## Organisation
 - `scripts/globe.gd` : la géométrie de la planète (cases, distances, déplacements) et son relief (`MONTS` : les montagnes).
+- `donnees/bassins.res` : la forme des lacs, tirée des plaques de glace. À refaire seulement si la glace, les montagnes ou les rochers changent : mode d'emploi en tête de `outils/lacs.py`.
 - `scripts/economie.gd` : toute la logique (sans affichage), utilisée aussi par le joueur robot.
 - `scripts/planete.gd` : le sol, l'herbe, les fleurs et les rochers (`shaders/`).
 - `scripts/rendu.gd` : ce qui embellit l'image (relief, ciel qui éclaire, miroir, rais, pétales, flou, couleurs), selon la qualité.

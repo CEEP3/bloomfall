@@ -335,8 +335,6 @@ func _ready() -> void:
 	reglages.appliquer()
 	add_child(rendu)
 	rendu.preparer(self)
-	planete.lacs.preparer(self)
-	planete.lac_creuse = _lac_creuse
 	_appliquer_qualite()
 	get_window().size_changed.connect(_appliquer_qualite)
 	if demo:
@@ -761,24 +759,38 @@ func _capturer() -> void:
 				eco.achetes = 10
 				eco.conduire(int(args[8]))
 				_monter()
-		elif args[3] == "lac":                   # un lac : numéro, secondes depuis le dégel, distance au centre (part du rayon), angle, véhicule, saut
-			var l: Array = Globe.LACS[int(args[4])]
-			var c: Vector3 = l[0]
-			for i in Globe.autour(c, 75.0):
-				if eco.terrain[Economie.bloc_de(i)] != Economie.SOUS_ROCHER:
+		elif args[3] == "lac":                   # un lac : numéro, part dégelée, mètres de la rive (négatif : dans l'eau), angle, véhicule, saut, inclinaison
+			var num := int(args[4])
+			var l: Dictionary = Globe.bassins.lacs[num]
+			var c: Vector3 = l.centre
+			for i in Globe.autour(c, l.etendue + 45.0):
+				if eco.terrain[Economie.bloc_de(i)] == Economie.EPAISSE:
 					eco.terrain[Economie.bloc_de(i)] = 0
+				if Globe.rive_case(i) < -9.0 and eco.terrain[Economie.bloc_de(i)] == 0:
 					eco.vie[i] = 1.0
 					eco.octets[i * 2] = 255
-			eco.ouvrir_lac(int(args[4]))
-			while Globe.ouverts.is_empty():
-				planete._creuser(true)
+			var blocs: PackedInt32Array = Globe.bassins.blocs[num]
+			if float(args[5]) > 0.0:             # d'abord un bloc, puis de proche en proche
+				var depuis := Globe.avancer(c, Globe.tangente(c).rotated(c, float(args[7])), l.etendue)
+				var bord: int = Array(blocs).reduce(func(x, y): return x if Globe.distance(Economie._centre_bloc(x), depuis) < Globe.distance(Economie._centre_bloc(y), depuis) else y)
+				eco._changer_bloc(bord, 0)
+				while eco._fontes.has(num) and eco._fontes[num].size() > blocs.size() * (1.0 - float(args[5])):
+					eco._surveiller_lacs(1.0)
+			for i in Globe.autour(c, l.etendue + 12.0):      # l'eau de la rive a eu le temps d'y faire pousser l'herbe
+				if eco.eau[i] > 0.5:
+					eco.vie[i] = 1.0
+					eco.octets[i * 2] = 255
 			for k in 8:
 				eco.arche.etats[k].etat = Arche.LIBRE
 			eco._somme_vie = Globe.CASES * 0.2
-			for k in 70:
-				var d := Globe.avancer(c, Globe.tangente(c).rotated(c, k * 2.4), l[1] * 1.15 + 5.0 * sqrt(k))
-				eco.plantes.append({"e": 1 + k % 4, "d": d, "age": 900.0, "cadeau": true})
-			ici = Globe.avancer(c, Globe.tangente(c).rotated(c, float(args[7])), l[1] * float(args[6]))
+			for k in 160:
+				var d := Globe.avancer(c, Globe.tangente(c).rotated(c, k * 2.4), 4.6 * sqrt(k) + 8.0)
+				if Globe.rive(d) < -3.0:
+					eco.plantes.append({"e": 1 + k % 4, "d": d, "age": 900.0, "cadeau": true})
+			c = l.fosses[0][0]
+			ici = c
+			while Globe.rive(ici) > -float(args[6]):
+				ici = Globe.avancer(ici, Globe.tangente(c).rotated(c, float(args[7])), 0.5)
 			avant = (c - ici * ici.dot(c)).normalized()
 			regard = avant
 			inclinaison = 74.0
@@ -796,7 +808,7 @@ func _capturer() -> void:
 					eco.drones[k].merge({"ici": Globe.avancer(c, Globe.tangente(c), 3.0 * k - 3.0), "etat": "boit", "bas": 1.0, "travail": -99.0, "soif": true}, true)
 					eco.drones[k].but = eco.drones[k].ici
 			for n in 60:
-				planete.lacs.animer(float(args[5]) / 60.0, ici, true)
+				planete.lacs.animer(2.0, ici, true)
 			for n in 400:
 				faune.animer(ici, true, 0.05)
 		elif args[3] == "flou":                  # la vue tourne vite : le flou de mouvement
@@ -1353,6 +1365,7 @@ func _capturer() -> void:
 		elif args[3].begins_with("ouverture"):       # ouverture30 : la cinématique, à 30 s (planète vierge)
 			eco = Economie.new()
 			planete.eco = eco
+			planete.lacs.eco = eco
 			eco.change.fill(true)
 			for f in 6:
 				planete._vies[f].update(planete._image(f))
@@ -3928,8 +3941,14 @@ func _process(dt: float) -> void:
 		for o in [[Economie.place(), 1.7, true], [Economie.lieu_garage(), 4.4, eco.garage], [Arche.lieu(), 4.6, eco.arche.construite], [Economie.lieu_salle(), 4.3, eco.salle]]:
 			if o[2] and neuf.dot(o[0]) > 0.9998 and Globe.distance(neuf, o[0]) < o[1]:
 				neuf = Globe.avancer(o[0], neuf - o[0] * neuf.dot(o[0]), o[1])
-		if eco.vehicule >= 0 and eco.vehicule < 8 and Globe.fond(neuf) > 0.35 and Globe.fond(neuf) > Globe.fond(ici):
-			neuf = Globe.rive(Globe.lac_voisin(neuf, 9.0), neuf, 0.2)      # des roues : on longe la rive
+		if eco.vehicule >= 0 and eco.vehicule < 8 and Globe.fond(ici) < 0.6 and Globe.fond(neuf) > 0.35 and Globe.fond(neuf) > Globe.fond(ici):
+			var pas := Globe.distance(ici, neuf)      # des roues : on longe la rive
+			neuf = ici
+			for a: float in [0.5, -0.5, 1.0, -1.0, 1.5, -1.5]:
+				var q := Globe.avancer(ici, vers.rotated(ici, a), pas * cos(a * 0.7))
+				if Globe.fond(q) <= maxf(0.35, Globe.fond(ici)):
+					neuf = q
+					break
 		var mur := anciens.obstacle(neuf)
 		if not mur.is_empty():
 			neuf = Globe.avancer(mur[0], neuf - mur[0] * neuf.dot(mur[0]), mur[1])
@@ -3980,6 +3999,7 @@ func _process(dt: float) -> void:
 		_atterrir(colonies_vues)
 		colonies_vues += 1
 	_tenir_souris(dt)
+	_suivre_la_glace()
 	_placer_pousse(marche, dt)
 	_placer_camera(dt)
 	_animer_equipiers(dt)
@@ -4053,22 +4073,24 @@ func _eclabousser(force: float) -> void:
 	p.emitting = true
 	p.finished.connect(p.queue_free)
 
-## La cuvette d'un lac vient d'apparaître : tout ce qui s'y trouvait est poussé sur la rive, et Pousse tombe à l'eau.
-func _lac_creuse(k: int) -> void:
+## De la glace a fondu sur un lac : ce qui s'y trouvait part sur la rive, ou flotte.
+func _suivre_la_glace() -> void:
+	if not eco.lac_bouge:
+		return
+	eco.lac_bouge = false
 	for q in eco.deplaces:
 		for c in constructions.get_children():
 			if c.position.normalized().distance_to(q[0]) < 0.0004:
 				c.transform = Transform3D(Planete.repere(q[1], 0.6), Globe.point(q[1]))
 	eco.deplaces.clear()
-	var c: Vector3 = Globe.LACS[k][0]
-	for n in constructions.get_children():       # la rive a bougé un peu : ce qui s'y dresse suit
+	for n in constructions.get_children():
 		var d: Vector3 = n.position.normalized()
-		if Globe.distance(d, c) < Globe.LACS[k][1] * 1.35 + Globe.RIVE:
-			if Globe.distance(d, c) < Globe.bord_lac(Globe.LACS[k], d) * 0.9:      # invité : l'hôte l'avait déjà déplacé
-				d = Globe.rive(Globe.LACS[k], d, 3.5)
-			n.position = Globe.point(d)
-	if Globe.distance(ici, c) < 130.0 and not demo:
-		sons.jouer("glace", -4.0)
+		if Globe.dans_un_lac(d):
+			n.position = Globe.pose(d, 0.25)
+	while not eco.lacs_neufs.is_empty():
+		var l: Dictionary = Globe.bassins.lacs[eco.lacs_neufs.pop_front()]
+		if Globe.distance(ici, l.centre) < l.etendue + 60.0 and not demo:
+			sons.jouer("glace", -4.0)
 
 var _sol_avant := 0.0
 var _ici_avant := Vector3.ZERO
@@ -4184,7 +4206,7 @@ func _placer_camera(dt: float) -> void:
 		garde = leve if demo or leve > garde + 6.0 else lerpf(garde, leve, minf(1.0, dt * (9.0 if leve > garde else 2.5)))
 		oeil += ici * garde
 		oeil = oeil.normalized() * maxf(oeil.length(), Globe.pose(oeil.normalized()).length() + 1.0)
-		camera.look_at_from_position(oeil, p + ici * lerpf(1.0, 2.6, smoothstep(60.0, 79.0, inclinaison)), avant)
+		camera.look_at_from_position(oeil, p + ici * lerpf(1.0, 2.6, smoothstep(60.0, 79.0, inclinaison)), avant * cos(penche) + ici * sin(penche))      # le haut suit la vue : jamais la tête en bas au ras du sol
 	var yeux := _en_premiere()
 	camera.fov = Reglages.v.champ_yeux if yeux else (48.0 if recit.actif or espace else float(Reglages.v.champ))
 	if yeux:

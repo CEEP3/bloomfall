@@ -74,10 +74,10 @@ func _vivre(b: Dictionary, mo: Array, k: int, ici: Vector3, dt: float) -> void:
 	var vers: Vector3 = (b.but - b.d * b.d.dot(b.but)).normalized()
 	b.cap = (b.cap.lerp(vers, minf(1.0, dt * (1.0 if k == 7 else 4.0)))).normalized()
 	var neuf := Globe.avancer(b.d, b.cap - b.d * b.cap.dot(b.d) if mo[2] > 0.0 else vers, minf(vite * dt, reste))
-	if mo[2] <= 0.0 and not Globe.ouverts.is_empty() and (Globe.fond(neuf) > (0.25 if k == CANARD else 0.05)) != (k == CANARD):
+	if mo[2] <= 0.0 and (Globe.fond(neuf) > (0.25 if k == CANARD else 0.05)) != (k == CANARD):
 		b.but = b.d                           # la rive : le canard reste sur l'eau, les autres au sec
 		if Globe.fond(b.d) > 0.05 and k != CANARD:      # la glace vient de céder sous ses pattes
-			b.d = Globe.rive(Globe.lac_voisin(b.d, 9.0), b.d, 1.5)
+			b.d = Globe.au_sec(b.d, 1.5)
 		return
 	b.d = neuf
 	if mo[2] > 0.0 and reste < 2.5:
@@ -87,17 +87,14 @@ func _vivre(b: Dictionary, mo: Array, k: int, ici: Vector3, dt: float) -> void:
 func _pre(d: Vector3, rmin: float, rmax: float, partout := false) -> Vector3:
 	for n in 4:
 		var p := Globe.avancer(d, Globe.tangente(d).rotated(d, _alea.randf() * TAU), _alea.randf_range(rmin, rmax))
-		if partout or (Globe.lac_en(p, 1.0).is_empty() and eco.vie[Globe.case_de(p)] > 0.85 and (Globe.montagne(p) <= 0.0 or Globe.pente(p) < 0.55) and Globe.distance(p, Economie.BASE) > 7.0 and Globe.distance(p, Arche.lieu()) > 5.5 and Globe.distance(p, Economie.lieu_garage()) > 6.0):
+		if partout or (Globe.rive(p) < -1.0 and eco.vie[Globe.case_de(p)] > 0.85 and (Globe.montagne(p) <= 0.0 or Globe.pente(p) < 0.55) and Globe.distance(p, Economie.BASE) > 7.0 and Globe.distance(p, Arche.lieu()) > 5.5 and Globe.distance(p, Economie.lieu_garage()) > 6.0):
 			return p
 	return Vector3.ZERO
 
 ## Un coin d'eau au hasard, sur le lac le plus proche, à plus de `loin` mètres d'ici si possible.
 func _eau(d: Vector3, loin: float, portee := PORTEE - 8.0) -> Vector3:
-	var l := Globe.lac_voisin(d, portee)
-	if l.is_empty() or l[4] < l[2] - 0.5:      # l'eau monte encore
-		return Vector3.ZERO
-	for n in 6:
-		var p := Globe.avancer(l[0], Globe.tangente(l[0]).rotated(l[0], _alea.randf() * TAU), l[1] * 0.85 * sqrt(_alea.randf()))
-		if Globe.fond(p) > 0.35 and Globe.distance(p, d) > loin * (1.0 - n / 5.0) and Globe.distance(p, d) < portee:
+	for n in 14:
+		var p := Globe.avancer(d, Globe.tangente(d).rotated(d, _alea.randf() * TAU), lerpf(loin * (1.0 - n / 14.0), portee, sqrt(_alea.randf())))
+		if Globe.fond(p) > 0.35:
 			return p
 	return Vector3.ZERO

@@ -62,9 +62,9 @@ var _centre := Vector3.ZERO
 var _attente := 0.0
 var depart := Vector3.ZERO            # où Pousse se réveille : les lacs lointains seront sculptés finement plus tard
 var _triangles := {}                 # les mêmes pour tous les morceaux de même finesse
-var _chantiers: Array = []           # lacs à creuser : [numéro, morceaux en cours, morceaux finis]
+var _chantiers: Array = []           # morceaux de sol à affiner : [numéro, morceau en cours]
+var _tuiles_lac := {}                # les morceaux où il y a un lac
 var lacs := Lacs.new()
-var lac_creuse := Callable()         # prévenu quand une cuvette vient d'apparaître (numéro du lac)
 var _face := 0                       # dernière face relue par la carte graphique
 
 func preparer(e: Economie) -> void:
@@ -78,6 +78,11 @@ func preparer(e: Economie) -> void:
 	var g := b.get_seamless_image(256, 256)
 	g.generate_mipmaps()
 	_grain = ImageTexture.create_from_image(g)
+	lacs.preparer(e, _grain)
+	for k in e.lacs.size():
+		if e.lacs[k] < 2:
+			for p in Globe.bassins.blocs[k]:
+				_tuiles_lac[(p >> 12) * TUILES * TUILES + (p >> 10 & 3) * TUILES + (p >> 4 & 3)] = true
 	for f in 6:
 		_terrains.append(ImageTexture.create_from_image(_image_terrain(f)))
 		_faire_face(f)
@@ -352,18 +357,23 @@ func _faire_face(f: int) -> void:
 	for ty in TUILES:
 		for tx in TUILES:
 			var n := MeshInstance3D.new()
-			n.mesh = _faire_tuile(f, tx, ty)
+			var nappe := MeshInstance3D.new()
+			_poser_tuile(n, nappe, _faire_tuile(f, tx, ty))
+			nappe.layers = Rendu.SOL
+			nappe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			n.add_child(nappe)
 			n.layers = Rendu.SOL             # le miroir de l'eau ne redessine pas le sol
 			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			n.name = "sol%d" % (f * TUILES * TUILES + ty * TUILES + tx)
 			add_child(n)
 			_tuiles.append([Globe.direction(f, (tx + 0.5) / TUILES * 2.0 - 1.0, (ty + 0.5) / TUILES * 2.0 - 1.0), n])
 
-## Un morceau de sol. Là où il y a une montagne, le quadrillage est deux fois plus fin, et quatre fois au bord d'un lac ;
+## Un morceau de sol. Là où il y a une montagne ou un lac, le quadrillage est deux fois plus fin ;
 ## ses bords restent ceux du quadrillage normal, pour se coudre sans fente au morceau voisin.
-func _faire_tuile(f: int, tx: int, ty: int) -> ArrayMesh:
+func _faire_tuile(f: int, tx: int, ty: int) -> Array:
 	var t := _entamer_tuile(f, tx, ty)
 	if t.mouille and depart != Vector3.ZERO and depart.dot(Globe.direction(f, (tx + 0.5) / TUILES * 2.0 - 1.0, (ty + 0.5) / TUILES * 2.0 - 1.0)) < 0.86:
-		_chantiers.append([-1, [[f * TUILES * TUILES + ty * TUILES + tx, t]], []])      # les détails suivront, en jouant
+		_chantiers.append([f * TUILES * TUILES + ty * TUILES + tx, t])      # les détails suivront, en jouant
 		t = _entamer_tuile(f, tx, ty, true)
 	while not _avancer_tuile(t):
 		pass
@@ -371,12 +381,7 @@ func _faire_tuile(f: int, tx: int, ty: int) -> ArrayMesh:
 
 func _entamer_tuile(f: int, tx: int, ty: int, presse := false) -> Dictionary:
 	var relief := false
-	var autour := []
-	var mouille := false
-	var milieu := Globe.direction(f, (tx + 0.5) / TUILES * 2.0 - 1.0, (ty + 0.5) / TUILES * 2.0 - 1.0)
-	for l in Globe.ouverts:
-		if milieu.dot(l[0]) > 0.85:
-			autour.append(l)
+	var mouille := _tuiles_lac.has(f * TUILES * TUILES + ty * TUILES + tx)
 	var fin := 1                         # les collines se contentent du quadrillage normal
 	for j in 7:
 		for i in 7:
@@ -385,12 +390,10 @@ func _entamer_tuile(f: int, tx: int, ty: int, presse := false) -> Dictionary:
 			for m in 3:
 				if q.dot(Globe.MONTS[m][0]) > 0.94:      # à moins de 105 m du sommet
 					fin = maxi(fin, 2)
-			for l in autour:
-				mouille = mouille or Globe.distance(q, l[0]) < l[1] * 1.2 + 8.0
 	if mouille and not presse:
-		fin = 4
+		fin = maxi(fin, 2)
 	@warning_ignore("integer_division")
-	return {"f": f, "x": tx, "y": ty, "c": MAILLES / TUILES * fin, "fin": fin, "relief": relief, "ligne": 0, "lacs": autour, "mouille": mouille,
+	return {"f": f, "x": tx, "y": ty, "c": MAILLES / TUILES * fin, "fin": fin, "relief": relief, "ligne": 0, "mouille": mouille, "rives": PackedFloat32Array(), "niveaux": PackedInt32Array(),
 		"pts": PackedVector3Array(), "normales": PackedVector3Array(), "uvs": PackedVector2Array()}
 
 ## Une ligne de plus ; true quand il n'en reste plus.
@@ -398,14 +401,17 @@ func _avancer_tuile(t: Dictionary) -> bool:
 	var c: int = t.c
 	var l := c + 1
 	var pts: PackedVector3Array = t.pts
-	var tous := Globe.ouverts            # le temps de cette ligne, seulement les lacs des environs
-	Globe.ouverts = t.lacs
 	if t.ligne < l:
 		var uvs: PackedVector2Array = t.uvs
 		for x in l:
 			var uv := Vector2(t.x + float(x) / c, t.y + float(t.ligne) / c) / TUILES
 			var d := Globe.direction(t.f, uv.x * 2.0 - 1.0, uv.y * 2.0 - 1.0)
-			pts.append(Globe.point(d) if t.relief else d * (Globe.RAYON + Globe.ondulation(d)))
+			var lac := Globe.lac_pres(d)
+			var h := Globe.ondulation(d) + (Globe._entre(Globe._gain) if lac >= 0 else 0.0)
+			if t.mouille:
+				t.rives.append(Globe._entre(Globe._rive) if lac >= 0 else -31.0)
+				t.niveaux.append(lac)
+			pts.append(d * (Globe.RAYON + (h + Globe.montagne(d) if t.relief else h)))
 			uvs.append(uv)
 	else:
 		var y: int = t.ligne - l
@@ -413,15 +419,15 @@ func _avancer_tuile(t: Dictionary) -> bool:
 		for x in l:
 			var k := y * l + x
 			if x == 0 or y == 0 or x == c or y == c:      # au bord, la vraie pente : la même des deux côtés
-				normales.append(Globe.normale(pts[k].normalized(), 1.8))
+				normales.append(Globe.normale(pts[k].normalized(), 1.8, true))
 			else:                            # ailleurs, les voisins suffisent : trois fois moins de calculs
 				var n := (pts[k + 1] - pts[k - 1]).cross(pts[k + l] - pts[k - l]).normalized()
 				normales.append(n if n.dot(pts[k]) > 0.0 else -n)
-	Globe.ouverts = tous
 	t.ligne += 1
 	return t.ligne >= l * 2
 
-func _finir_tuile(t: Dictionary) -> ArrayMesh:
+## Le sol, et la nappe du lac s'il y en a un.
+func _finir_tuile(t: Dictionary) -> Array:
 	var c: int = t.c
 	var l := c + 1
 	var fin: int = t.fin
@@ -464,76 +470,22 @@ func _finir_tuile(t: Dictionary) -> ArrayMesh:
 	var maille := ArrayMesh.new()
 	maille.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, tab)
 	maille.surface_set_material(0, _sols[t.f])
-	return maille
+	return [maille, lacs.nappe(t, idx) if t.mouille else null]
 
-# --- Les lacs ---------------------------------------------------------------------------------------------------------
+func _poser_tuile(sol: MeshInstance3D, nappe: MeshInstance3D, t: Array) -> void:
+	sol.mesh = t[0]
+	nappe.mesh = t[1]
 
-## Creuse les cuvettes des lacs qui viennent de s'ouvrir, quelques lignes de sol par image : jamais d'à-coup.
-func _creuser(vite := false) -> void:
-	while not eco.lacs_neufs.is_empty():
-		var entame: bool = not _chantiers.is_empty() and _chantiers[0][1] != null and _chantiers[0][1][0][1].ligne > 0
-		_chantiers.insert(1 if entame else 0, [eco.lacs_neufs.pop_front(), null, []])
-	if _chantiers.is_empty():
-		return
-	var ch: Array = _chantiers[0]
+## Affine les morceaux lointains, quelques lignes par image : jamais d'à-coup.
+func _affiner() -> void:
 	var debut := Time.get_ticks_usec()
-	if ch[1] == null:
-		Globe.ouvrir_lac(ch[0])              # le temps de préparer : le jeu garde l'ancien sol jusqu'au bout
-		ch[1] = []
-		var c: Vector3 = Globe.LACS[ch[0]][0]
-		var limite := cos(((Globe.LACS[ch[0]][1] * 1.35) + Globe.RIVE) / Globe.RAYON)
-		for n in 96:
-			@warning_ignore("integer_division")
-			var f := n / 16
-			@warning_ignore("integer_division")
-			var ty := n / 4 % 4
-			if _tuiles[n][0].dot(c) > 0.88 and range(49).any(func(q): return Globe.direction(f, (n % 4 + q % 7 / 6.0) / TUILES * 2.0 - 1.0, (ty + q / 7 / 6.0) / TUILES * 2.0 - 1.0).dot(c) > limite):
-				ch[1].append([n, _entamer_tuile(f, n % 4, ty)])
-		Globe.ouverts.pop_back()
-	elif ch[0] < 0 and ch[1][0][1].ligne == 0:      # un lac s'est peut-être ouvert ici entre-temps
-		var t: Dictionary = ch[1][0][1]
-		ch[1][0][1] = _entamer_tuile(t.f, t.x, t.y)
-	while not ch[1].is_empty() and (vite or Time.get_ticks_usec() - debut < 3500):
-		if _avancer_tuile(ch[1][0][1]):
-			ch[2].append([ch[1][0][0], _finir_tuile(ch[1][0][1])])
-			ch[1].pop_front()
-	if ch[1].is_empty():
-		_chantiers.pop_front()
-		if ch[0] >= 0:
-			_ouvrir(ch[0], ch[2])
-		else:
-			_tuiles[ch[2][0][0]][1].mesh = ch[2][0][1]
-
-func _ouvrir(k: int, mailles: Array) -> void:
-	var c: Vector3 = Globe.LACS[k][0]
-	var r: float = Globe.LACS[k][1]
-	var limite := cos((r * 1.35 + Globe.RIVE) / Globe.RAYON)
-	var groupes := []                    # cailloux et arbres morts : engloutis au milieu, reposés sur la rive
-	for t in _tuiles:
-		if t[1] is MultiMeshInstance3D and c.dot(t[0]) > 0.85:
-			var mm: MultiMesh = t[1].multimesh
-			for i in mm.instance_count:
-				var q := mm.get_instance_transform(i)
-				var d := q.origin.normalized()
-				if d.dot(c) > limite:
-					groupes.append([mm, i, q, d, Globe.hauteur(d)])
-	var l := Globe.ouvrir_lac(k, false)
-	for m in mailles:
-		_tuiles[m[0]][1].mesh = m[1]
-	for g in groupes:
-		var q: Transform3D = g[2]
-		if Globe.distance(g[3], c) < Globe.bord_lac(l, g[3]) * 0.97:
-			q = Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), g[3] * (Globe.RAYON - 20.0))
-		else:
-			q.origin += g[3] * (Globe.hauteur(g[3]) - float(g[4]))
-		g[0].set_instance_transform(g[1], q)
-	oublier_carres(c, r * 1.35 + Globe.RIVE)
-	montrer_rochers()
-	eco.plantes_changees = true
-	eco.villages_changes = true
-	lacs.ouvrir(l)
-	if lac_creuse.is_valid():
-		lac_creuse.call(k)
+	while not _chantiers.is_empty() and Time.get_ticks_usec() - debut < 2500:
+		var ch: Array = _chantiers[0]
+		if _avancer_tuile(ch[1]):
+			for t in _tuiles:
+				if t[1] is MeshInstance3D and t[1].name == "sol%d" % ch[0]:
+					_poser_tuile(t[1], t[1].get_child(0), _finir_tuile(ch[1]))
+			_chantiers.pop_front()
 
 ## L'herbe posée ici sera reposée : le sol ou ce qu'il porte vient de changer.
 func oublier_carres(d: Vector3, rayon: float) -> void:
@@ -594,7 +546,7 @@ func _faire_rochers() -> void:
 		var d := Vector3(alea.randfn(), alea.randfn(), alea.randfn()).normalized()
 		if Globe.distance(d, Economie.BASE) < 12.0:
 			t = 0.12
-		if Globe.fond(d) > 0.0:
+		if Globe.rive(d) > -1.0:
 			t = 0.001
 		_ranger(regions, d, repere(d, alea.randf() * TAU).scaled_local(Vector3(t, t * alea.randf_range(0.6, 1.1), t * alea.randf_range(0.8, 1.2))), 0.08 * t)
 	for m in Globe.MONTS:                # sur les montagnes, de vrais blocs, plus nombreux
@@ -607,7 +559,7 @@ func _faire_rochers() -> void:
 	regions = {}
 	for i in 700:
 		var d := Vector3(alea.randfn(), alea.randfn(), alea.randfn()).normalized()
-		if Globe.distance(d, Economie.BASE) > 15.0 and not Economie.au_centre(d, 3.0) and Globe.fond(d) <= 0.0:
+		if Globe.distance(d, Economie.BASE) > 15.0 and not Economie.au_centre(d, 3.0) and Globe.rive(d) <= -1.0:
 			var t := alea.randf_range(0.45, 1.05)
 			_ranger(regions, d, repere(d, alea.randf() * TAU).rotated(Globe.tangente(d), alea.randf_range(-0.12, 0.12)).scaled_local(Vector3.ONE * t), 0.1)
 	_semer_regions(regions, ["mort_a", "mort_b"], "", 2)
@@ -821,7 +773,7 @@ func actualiser(ici: Vector3, pres: bool, dt: float) -> void:
 		if eco.terrain_change[f]:
 			eco.terrain_change[f] = false
 			_terrains[f].update(_image_terrain(f))
-	_creuser()
+	_affiner()
 	lacs.animer(dt, ici, pres)
 	_attente += dt
 	if _attente > (0.12 if reactif else 0.4):
@@ -859,7 +811,7 @@ func actualiser(ici: Vector3, pres: bool, dt: float) -> void:
 
 ## Le cercle au sol : la zone que Pousse arrose, ou celle d'un arroseur avant de le poser.
 func cercle(d: Vector3, rayon: float, couleur: Color, force: float) -> void:
-	for m in _sols:
+	for m in _sols + lacs.eaux:
 		m.set_shader_parameter("pousse", Globe.point(d))
 		m.set_shader_parameter("rayon", rayon)
 		m.set_shader_parameter("couleur_cercle", couleur)
@@ -867,7 +819,7 @@ func cercle(d: Vector3, rayon: float, couleur: Color, force: float) -> void:
 
 ## La fin : le vert part de `d` et gagne le globe (cosinus : 1 = juste là, -1 = partout, 2 = rien).
 func onde(d: Vector3, cosinus: float) -> void:
-	for m in _sols:
+	for m in _sols + lacs.eaux:
 		m.set_shader_parameter("source", d)
 		m.set_shader_parameter("onde", cosinus)
 
