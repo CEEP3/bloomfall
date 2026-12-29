@@ -1,12 +1,16 @@
 // Tout ce que le vaisseau, les colons et Pousse ont fabriqué. UV2.x : numéro d'image dans la pile (15 = couleur unie).
-// UV2.y : 0 mat, 1 fenêtre qui s'allume le soir, 2 toujours allumé, 3 brillant (coque, métal). Voir outils/atelier.gd.
+// UV2.y : 0 mat, 1 fenêtre qui s'allume le soir, 2 toujours allumé, 3 brillant (coque, métal), 4 eau. Voir outils/atelier.gd.
 shader_type spatial;
 render_mode cull_disabled;
 uniform sampler2DArray pile : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2DArray pile_relief : filter_linear_mipmap, repeat_enable;    // la pente de chaque image, calculée au lancement
+uniform sampler2D miroir : source_color, filter_linear, repeat_disable;
+uniform float miroir_force = 0.0;
 uniform float nuit = 0.0;
 uniform float efface = 1.0;              // 1 : s'efface tout près de la caméra
 uniform float vent = 0.0;                // les cultures ondulent
 uniform vec3 ciel : source_color = vec3(0.62, 0.74, 0.86);
+#include "res://shaders/relief.gdshaderinc"
 varying flat vec2 sorte;
 varying vec3 teinte;
 varying vec3 haut;
@@ -27,8 +31,18 @@ void fragment() {
 		if (smoothstep(8.5, 11.0, -VERTEX.z) < grille) { discard; }
 	}
 	vec3 c = teinte;
-	if (sorte.x < 14.5) { c *= texture(pile, vec3(UV, sorte.x)).rgb; }
 	if (!FRONT_FACING) { NORMAL = -NORMAL; }
+	float grain = 0.5;
+	if (sorte.x < 14.5) {
+		vec3 t = texture(pile, vec3(UV, sorte.x)).rgb;
+		c *= t;
+		grain = dot(t, vec3(0.3, 0.6, 0.1));
+		float pres = finesse * (1.0 - smoothstep(25.0, 60.0, -VERTEX.z));
+		if (pres > 0.0) {                    // planches, pierres, tissu, joints de la coque : en relief
+			vec2 pente = texture(pile_relief, vec3(UV, sorte.x)).rg - 0.5;
+			NORMAL = bosseler(NORMAL, VERTEX, UV, -pente * 1.7 * pres);
+		}
+	}
 	float rase = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
 	float vers_ciel = clamp(dot(reflect(-VIEW, NORMAL), haut) * 0.7 + 0.35, 0.0, 1.0);
 	float brille = 0.0;
@@ -38,13 +52,26 @@ void fragment() {
 		brille = 1.0;
 	} else if (sorte.y > 1.5 && sorte.y < 2.5) {
 		EMISSION = teinte * 1.3;
+	} else if (sorte.y > 3.5) {              // de l'eau : la mare de l'Arche
+		vec2 o = vec2(sin(TIME * 1.3 + UV.x * 40.0) + sin(TIME * 0.9 - UV.y * 31.0), cos(TIME * 1.1 + UV.y * 37.0));
+		c = mix(vec3(0.02, 0.10, 0.14), vec3(0.05, 0.24, 0.27), clamp(dot(NORMAL, VIEW), 0.0, 1.0));
+		NORMAL = normalize(NORMAL + vec3(o * 0.018, 0.0));
+		EMISSION = ciel * rase * 0.25 * (1.0 - nuit * 0.8) * (1.0 - finesse);
+		if (miroir_force > 0.0) { EMISSION += texture(miroir, vec2(1.0 - SCREEN_UV.x, SCREEN_UV.y) + o * 0.004).rgb * miroir_force * (0.30 + 0.62 * rase); }
+		brille = 1.45;
 	} else if (sorte.y > 2.5) {
 		EMISSION = ciel * (0.025 + 0.30 * rase) * vers_ciel * (1.0 - nuit * 0.8);
 		brille = 0.6;
 	}
 	ALBEDO = c;
+	// La rugosité suit l'image : ce qui est clair est poli, ce qui est sombre est creusé ou sali.
 	ROUGHNESS = mix(1.0, 0.35, brille);
 	SPECULAR = 0.0;
+	if (finesse > 0.0) {
+		ROUGHNESS = clamp(ROUGHNESS - (grain - 0.5) * mix(0.35, 0.5, brille), 0.06, 1.0);
+		SPECULAR = mix(0.12, 0.6, min(brille, 1.0));
+		AO = mix(1.0, smoothstep(0.0, 0.45, grain), 0.5);
+	}
 	METALLIC = 0.0;
 }
 void light() {

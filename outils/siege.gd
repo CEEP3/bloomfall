@@ -313,7 +313,7 @@ func _arche(n: int) -> void:
 		_voliere(Vector3(-4.1, 0.2, -1.6))
 		var m := Vector3(3.9, 0.2, -1.7)                          # la mare
 		a.tour([Vector2(1.55, -0.2), Vector2(1.5, 0.22), Vector2(1.28, 0.26), Vector2(1.22, 0.10)], m, A.PIERRE, Color.WHITE, 0.0, 26)
-		a.tour([Vector2(1.26, 0.14), Vector2(0, 0.15)], m, A.UNIE, Color(0.22, 0.52, 0.66), 3.0, 26)
+		a.tour([Vector2(1.26, 0.14), Vector2(0, 0.15)], m, A.UNIE, Color(0.22, 0.52, 0.66), 4.0, 26)      # 4 : de l'eau, voir batisse.gdshader
 		for k in 12:
 			a.touffe(m + _p(180 + k * 14.0, 1.18, 0.12), Vector3.UP, 0.85, k)
 		for k in 4:

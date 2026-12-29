@@ -32,3 +32,9 @@ renderer/rendering_method.mobile="gl_compatibility"
 
 [input_devices]
 pointing/emulate_mouse_from_touch=true
+
+[shader_globals]
+finesse={
+"type": "float",
+"value": 1.0
+}

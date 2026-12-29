@@ -108,7 +108,18 @@ func preparer(e: Economie) -> void:
 	var rond := PlaneMesh.new()
 	rond.size = Vector2(7.0, 7.0)
 	rond.material = Nature.halo()
-	_halos = _groupe(rond, 560, false)
+	# Au-dessus de la flaque de lumière, le cône qu'on voit dans l'air.
+	var cone := Formes.cylindre(0.16, 1.35, 1.75, 20)
+	cone.cap_top = false
+	cone.cap_bottom = false
+	var lampe := ArrayMesh.new()
+	lampe.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, rond.get_mesh_arrays())
+	var st := SurfaceTool.new()
+	st.append_from(cone, 0, Transform3D(Basis(), Vector3(0, 0.82, 0.40)))
+	st.commit(lampe)
+	lampe.surface_set_material(0, Nature.halo())
+	lampe.surface_set_material(1, Nature.cone())
+	_halos = _groupe(lampe, 560, false)
 	var bouffee := Formes.boule(1.0, 1.5, 14, 8)
 	var mb := ShaderMaterial.new()
 	mb.shader = preload("res://shaders/brume.gdshader")
@@ -347,6 +358,7 @@ func _faire_face(f: int) -> void:
 	m.set_shader_parameter("detail", load(Nature.IMAGES % "sol_grain"))
 	m.set_shader_parameter("relief", load(Nature.IMAGES % "sol_relief"))
 	m.set_shader_parameter("terrain", _terrains[f])
+	m.set_shader_parameter("cailloux", Rendu.cailloux())
 	_sols.append(m)
 	@warning_ignore("integer_division")
 	var c := MAILLES / TUILES
@@ -377,6 +389,7 @@ func _faire_face(f: int) -> void:
 			maille.surface_set_material(0, m)
 			var n := MeshInstance3D.new()
 			n.mesh = maille
+			n.layers = Rendu.SOL             # le miroir de l'eau ne redessine pas le sol
 			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			add_child(n)
 			_tuiles.append([Globe.direction(f, (tx + 0.5) / TUILES * 2.0 - 1.0, (ty + 0.5) / TUILES * 2.0 - 1.0), n])
@@ -778,6 +791,7 @@ func _planter(k: int) -> Node3D:
 	var face := k / (Globe.N * Globe.N)
 	var herbe := _multi(_brin, _mats_herbe[face] if face < _mats_herbe.size() else null, brins, nb)
 	herbe.multimesh.visible_instance_count = int(nb * densite)
+	herbe.layers = Rendu.SOL
 	carre.add_child(herbe)
 	if nf > 0:
 		fleurs.resize(nf * 20)
