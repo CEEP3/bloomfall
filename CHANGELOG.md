@@ -1,7 +1,7 @@
 # Journal des versions
 
 ## Version 1.14
-- **De nouvelles voix**, bien plus naturelles, pour le Semeur et pour le conteur de l'ouverture.
+- **De nouvelles voix**, bien plus naturelles, pour tous les personnages : le Semeur, le conteur, les colons, les anciens jardiniers et leur Gardien.
 
 ## Version 1.13
 - **La planète a du relief** : trois massifs de 38 à 47 m, avec des crêtes, des vallons, de la roche nue et du givre au sommet, et sept
