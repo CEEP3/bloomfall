@@ -75,19 +75,21 @@ func animer(dt: float, p: Array, jeu, piece: Interieur) -> void:
 	if not regard.is_finite() or regard.length() < 0.5:
 		regard = Globe.tangente(ici)
 	var b := Basis(regard.cross(ici), ici, -regard)
-	var sol := Globe.point(ici)
 	var k: int = clampi(p[5], -1, Economie.VEHICULES.size() - 1)
 	var assise := 0.0 if k < 0 else float(Economie.VEHICULES[k].assise)
+	var sol := Globe.pose(ici, tirant(k)) + ici * clampf((p[1].length() - 1.0) * Globe.RAYON, 0.0, 6.0)      # la hauteur du saut voyage dans la longueur
 	var roule := v if reste > 0.05 or v > 0.0 else 0.0
 	if monture.modele != k:
 		monture.choisir(k)
 		_couche(monture, 1)
 	monture.visible = k >= 0
 	if k >= 0:
+		if k < 9 and Globe.montagne(ici) > 0.0:
+			b = Basis(Quaternion(ici, Globe.normale(ici))) * b
 		monture.transform = Transform3D(b, sol)
 		monture.animer(dt, roule, regard, Nature.nuit, jeu.eco.vie[Globe.case_de(ici)] < 0.4)
 	corps.assis = k > 0
-	corps.transform = Transform3D(b.scaled_local(Vector3.ONE * Pousse.TAILLE), sol + ici * assise)
+	corps.transform = Transform3D(b.scaled_local(Vector3.ONE * Pousse.TAILLE), sol + b.y * assise)
 	corps.animer(dt, roule if k < 0 else 0.0, p[4] if k <= 0 else 0.0, p[6])
 	nom.position = sol + ici * (assise + 2.2)
 	_force = move_toward(_force, p[4], dt * 5.0)
@@ -99,7 +101,12 @@ func animer(dt: float, p: Array, jeu, piece: Interieur) -> void:
 		_mat.set_shader_parameter("force", _force * clampf(0.3 + r * 0.1, 0.0, 1.0))
 		_mat.set_shader_parameter("sol", assise)
 		_mat.set_shader_parameter("bec", Vector3(0.44, 0.96, -0.86) if k <= 0 else Vector3(0, Economie.VEHICULES[k].bec.y - assise, -Economie.VEHICULES[k].bec.x))
-		jet.transform = Transform3D(b, sol + ici * assise)
+		_mat.set_shader_parameter("penche", Vector2(Globe.montee(ici, regard.cross(ici), 2.0), Globe.montee(ici, regard, jeu.eco.devant_pour(k))) if b.y.dot(ici) > 0.99999 else Vector2.ZERO)
+		jet.transform = Transform3D(b, sol + b.y * assise)
+
+## De combien Pousse, ou son véhicule, s'enfonce dans l'eau d'un lac.
+static func tirant(vehicule: int) -> float:
+	return 0.80 if vehicule < 0 else (0.55 if vehicule < 8 else 0.0)
 
 func _couche(n: Node, c: int) -> void:
 	if n is VisualInstance3D:

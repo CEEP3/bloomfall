@@ -6,6 +6,7 @@ const MAILLES := 96                  # quadrillage 3D de chaque face…
 const TUILES := 4                    # … découpé en 4 x 4 tuiles, pour ne dessiner que celles qu'on voit
 const CARRE := 8                     # l'herbe est posée par carrés de 8 x 8 cases, gardés en mémoire
 const BRINS := 9
+const PENTE_HERBE := 0.72            # plus raide, c'est de la roche : l'herbe n'y tient pas
 const COLONS_VUS := 12               # au plus par village : les autres sont chez eux
 const FLEURS_PAR_CARRE := 9
 const DECORS := ["fougere", "touffe", "champignon"]
@@ -59,6 +60,11 @@ var _brumes := MultiMesh.new()
 var _tours: Array[Vector3] = []      # les tours à brume qui soufflent
 var _centre := Vector3.ZERO
 var _attente := 0.0
+var depart := Vector3.ZERO            # où Pousse se réveille : les lacs lointains seront sculptés finement plus tard
+var _triangles := {}                 # les mêmes pour tous les morceaux de même finesse
+var _chantiers: Array = []           # morceaux de sol à affiner : [numéro, morceau en cours]
+var _tuiles_lac := {}                # les morceaux où il y a un lac
+var lacs := Lacs.new()
 var _face := 0                       # dernière face relue par la carte graphique
 
 func preparer(e: Economie) -> void:
@@ -72,11 +78,17 @@ func preparer(e: Economie) -> void:
 	var g := b.get_seamless_image(256, 256)
 	g.generate_mipmaps()
 	_grain = ImageTexture.create_from_image(g)
+	lacs.preparer(e, _grain)
+	for k in e.lacs.size():
+		if e.lacs[k] < 2:
+			for p in Globe.bassins.blocs[k]:
+				_tuiles_lac[(p >> 12) * TUILES * TUILES + (p >> 10 & 3) * TUILES + (p >> 4 & 3)] = true
 	for f in 6:
 		_terrains.append(ImageTexture.create_from_image(_image_terrain(f)))
 		_faire_face(f)
 	_faire_herbe()
 	_faire_rochers()
+	add_child(lacs)
 	for niveau in 3:
 		_plantes.append([])
 		for nom in Nature.ESPECES:
@@ -333,24 +345,6 @@ func _montrer_villages(dt: float) -> void:
 		_cultures[k].visible_instance_count = np[k]
 
 func _faire_face(f: int) -> void:
-	var pts := PackedVector3Array()
-	var normales := PackedVector3Array()
-	var uvs := PackedVector2Array()
-	var e := 0.006
-	for y in MAILLES + 1:
-		for x in MAILLES + 1:
-			var uv := Vector2(x, y) / MAILLES
-			var d := Globe.direction(f, uv.x * 2.0 - 1.0, uv.y * 2.0 - 1.0)
-			var t := Globe.tangente(d)
-			var b := d.cross(t)
-			var p := Globe.point(d)
-			pts.append(p)
-			uvs.append(uv)
-			var n := (Globe.point((d + t * e).normalized()) - p).cross(Globe.point((d + b * e).normalized()) - p).normalized()
-			normales.append(n if n.dot(d) > 0.0 else -n)
-	var l := MAILLES + 1
-	# Godot affiche les triangles qui tournent dans le sens des aiguilles d'une montre.
-	var envers := (pts[1] - pts[0]).cross(pts[l] - pts[0]).dot(pts[0]) > 0.0
 	var m := ShaderMaterial.new()
 	m.shader = preload("res://shaders/sol.gdshader")
 	m.set_shader_parameter("vie", _vies[f])
@@ -360,39 +354,145 @@ func _faire_face(f: int) -> void:
 	m.set_shader_parameter("terrain", _terrains[f])
 	m.set_shader_parameter("cailloux", Rendu.cailloux())
 	_sols.append(m)
-	@warning_ignore("integer_division")
-	var c := MAILLES / TUILES
 	for ty in TUILES:
 		for tx in TUILES:
-			var tp := PackedVector3Array()
-			var tn := PackedVector3Array()
-			var tu := PackedVector2Array()
-			var idx := PackedInt32Array()
-			for y in c + 1:
-				for x in c + 1:
-					var k := (ty * c + y) * l + tx * c + x
-					tp.append(pts[k])
-					tn.append(normales[k])
-					tu.append(uvs[k])
-					if x < c and y < c:
-						var a := y * (c + 1) + x
-						var b := a + c + 1
-						idx.append_array([a, b, a + 1, a + 1, b, b + 1] if envers else [a, a + 1, b, a + 1, b + 1, b])
-			var t := []
-			t.resize(Mesh.ARRAY_MAX)
-			t[Mesh.ARRAY_VERTEX] = tp
-			t[Mesh.ARRAY_NORMAL] = tn
-			t[Mesh.ARRAY_TEX_UV] = tu
-			t[Mesh.ARRAY_INDEX] = idx
-			var maille := ArrayMesh.new()
-			maille.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, t)
-			maille.surface_set_material(0, m)
 			var n := MeshInstance3D.new()
-			n.mesh = maille
+			var nappe := MeshInstance3D.new()
+			_poser_tuile(n, nappe, _faire_tuile(f, tx, ty))
+			nappe.layers = Rendu.SOL
+			nappe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			n.add_child(nappe)
 			n.layers = Rendu.SOL             # le miroir de l'eau ne redessine pas le sol
 			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			n.name = "sol%d" % (f * TUILES * TUILES + ty * TUILES + tx)
 			add_child(n)
 			_tuiles.append([Globe.direction(f, (tx + 0.5) / TUILES * 2.0 - 1.0, (ty + 0.5) / TUILES * 2.0 - 1.0), n])
+
+## Un morceau de sol. Là où il y a une montagne ou un lac, le quadrillage est deux fois plus fin ;
+## ses bords restent ceux du quadrillage normal, pour se coudre sans fente au morceau voisin.
+func _faire_tuile(f: int, tx: int, ty: int) -> Array:
+	var t := _entamer_tuile(f, tx, ty)
+	if t.mouille and depart != Vector3.ZERO and depart.dot(Globe.direction(f, (tx + 0.5) / TUILES * 2.0 - 1.0, (ty + 0.5) / TUILES * 2.0 - 1.0)) < 0.86:
+		_chantiers.append([f * TUILES * TUILES + ty * TUILES + tx, t])      # les détails suivront, en jouant
+		t = _entamer_tuile(f, tx, ty, true)
+	while not _avancer_tuile(t):
+		pass
+	return _finir_tuile(t)
+
+func _entamer_tuile(f: int, tx: int, ty: int, presse := false) -> Dictionary:
+	var relief := false
+	var mouille := _tuiles_lac.has(f * TUILES * TUILES + ty * TUILES + tx)
+	var fin := 1                         # les collines se contentent du quadrillage normal
+	for j in 7:
+		for i in 7:
+			var q := Globe.direction(f, (tx + i / 6.0) / TUILES * 2.0 - 1.0, (ty + j / 6.0) / TUILES * 2.0 - 1.0)
+			relief = relief or Globe._brute(q) > 0.0
+			for m in 3:
+				if q.dot(Globe.MONTS[m][0]) > 0.94:      # à moins de 105 m du sommet
+					fin = maxi(fin, 2)
+	if mouille and not presse:
+		fin = maxi(fin, 2)
+	@warning_ignore("integer_division")
+	return {"f": f, "x": tx, "y": ty, "c": MAILLES / TUILES * fin, "fin": fin, "relief": relief, "ligne": 0, "mouille": mouille, "rives": PackedFloat32Array(), "niveaux": PackedInt32Array(),
+		"pts": PackedVector3Array(), "normales": PackedVector3Array(), "uvs": PackedVector2Array()}
+
+## Une ligne de plus ; true quand il n'en reste plus.
+func _avancer_tuile(t: Dictionary) -> bool:
+	var c: int = t.c
+	var l := c + 1
+	var pts: PackedVector3Array = t.pts
+	if t.ligne < l:
+		var uvs: PackedVector2Array = t.uvs
+		for x in l:
+			var uv := Vector2(t.x + float(x) / c, t.y + float(t.ligne) / c) / TUILES
+			var d := Globe.direction(t.f, uv.x * 2.0 - 1.0, uv.y * 2.0 - 1.0)
+			var lac := Globe.lac_pres(d)
+			var h := Globe.ondulation(d) + (Globe._entre(Globe._gain) if lac >= 0 else 0.0)
+			if t.mouille:
+				t.rives.append(Globe._entre(Globe._rive) if lac >= 0 else -31.0)
+				t.niveaux.append(lac)
+			pts.append(d * (Globe.RAYON + (h + Globe.montagne(d) if t.relief else h)))
+			uvs.append(uv)
+	else:
+		var y: int = t.ligne - l
+		var normales: PackedVector3Array = t.normales
+		for x in l:
+			var k := y * l + x
+			if x == 0 or y == 0 or x == c or y == c:      # au bord, la vraie pente : la même des deux côtés
+				normales.append(Globe.normale(pts[k].normalized(), 1.8, true))
+			else:                            # ailleurs, les voisins suffisent : trois fois moins de calculs
+				var n := (pts[k + 1] - pts[k - 1]).cross(pts[k + l] - pts[k - l]).normalized()
+				normales.append(n if n.dot(pts[k]) > 0.0 else -n)
+	t.ligne += 1
+	return t.ligne >= l * 2
+
+## Le sol, et la nappe du lac s'il y en a un.
+func _finir_tuile(t: Dictionary) -> Array:
+	var c: int = t.c
+	var l := c + 1
+	var fin: int = t.fin
+	var pts: PackedVector3Array = t.pts
+	var normales: PackedVector3Array = t.normales
+	var idx := PackedInt32Array()
+	if fin > 1:
+		for k in range(0, c, fin):
+			for q in [[k, 1], [c * l + k, 1], [k * l, l], [k * l + c, l]]:
+				var u: int = q[0]
+				var v: int = u + fin * q[1]
+				for j in range(1, fin):
+					pts[u + j * q[1]] = pts[u].lerp(pts[v], float(j) / fin)
+					normales[u + j * q[1]] = normales[u].lerp(normales[v], float(j) / fin).normalized()
+	# Godot affiche les triangles qui tournent dans le sens des aiguilles d'une montre.
+	var envers := (pts[1] - pts[0]).cross(pts[l] - pts[0]).dot(pts[0]) > 0.0
+	if _triangles.has([c, envers]):
+		idx = _triangles[[c, envers]]
+	else:
+		idx.resize(c * c * 6)
+		var n := 0
+		for y in c:
+			for x in c:
+				var a := y * l + x
+				var b := a + l
+				idx[n] = a
+				idx[n + 1] = b if envers else a + 1
+				idx[n + 2] = a + 1 if envers else b
+				idx[n + 3] = a + 1
+				idx[n + 4] = b if envers else b + 1
+				idx[n + 5] = b + 1 if envers else b
+				n += 6
+		_triangles[[c, envers]] = idx
+	var tab := []
+	tab.resize(Mesh.ARRAY_MAX)
+	tab[Mesh.ARRAY_VERTEX] = pts
+	tab[Mesh.ARRAY_NORMAL] = normales
+	tab[Mesh.ARRAY_TEX_UV] = t.uvs
+	tab[Mesh.ARRAY_INDEX] = idx
+	var maille := ArrayMesh.new()
+	maille.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, tab)
+	maille.surface_set_material(0, _sols[t.f])
+	return [maille, lacs.nappe(t, idx) if t.mouille else null]
+
+func _poser_tuile(sol: MeshInstance3D, nappe: MeshInstance3D, t: Array) -> void:
+	sol.mesh = t[0]
+	nappe.mesh = t[1]
+
+## Affine les morceaux lointains, quelques lignes par image : jamais d'à-coup.
+func _affiner() -> void:
+	var debut := Time.get_ticks_usec()
+	while not _chantiers.is_empty() and Time.get_ticks_usec() - debut < 2500:
+		var ch: Array = _chantiers[0]
+		if _avancer_tuile(ch[1]):
+			for t in _tuiles:
+				if t[1] is MeshInstance3D and t[1].name == "sol%d" % ch[0]:
+					_poser_tuile(t[1], t[1].get_child(0), _finir_tuile(ch[1]))
+			_chantiers.pop_front()
+
+## L'herbe posée ici sera reposée : le sol ou ce qu'il porte vient de changer.
+func oublier_carres(d: Vector3, rayon: float) -> void:
+	for k in _carres.keys():
+		if Globe.distance(Globe.centre(k + (CARRE >> 1) * (Globe.N + 1)), d) < rayon + 9.0:
+			_carres[k].queue_free()
+			_carres.erase(k)
 
 func _faire_herbe() -> void:
 	var s := SurfaceTool.new()
@@ -446,24 +546,32 @@ func _faire_rochers() -> void:
 		var d := Vector3(alea.randfn(), alea.randfn(), alea.randfn()).normalized()
 		if Globe.distance(d, Economie.BASE) < 12.0:
 			t = 0.12
+		if Globe.rive(d) > -1.0:
+			t = 0.001
 		_ranger(regions, d, repere(d, alea.randf() * TAU).scaled_local(Vector3(t, t * alea.randf_range(0.6, 1.1), t * alea.randf_range(0.8, 1.2))), 0.08 * t)
+	for m in Globe.MONTS:                # sur les montagnes, de vrais blocs, plus nombreux
+		for i in int(m[1] * 1.3):
+			var d := Globe.avancer(m[0], Globe.tangente(m[0]).rotated(m[0], alea.randf() * TAU), m[1] * 0.85 * sqrt(alea.randf()))
+			if Globe.montagne(d) > 1.5:
+				var t := alea.randf_range(0.6, 2.6) * (1.0 if m[2] > 20.0 else 0.6)
+				_ranger(regions, d, repere(d, alea.randf() * TAU).scaled_local(Vector3(t, t * alea.randf_range(0.6, 1.1), t * alea.randf_range(0.8, 1.2))), 0.32 * t, 0.42)
 	_semer_regions(regions, ["rocher_a", "rocher_b", "rocher_c"], "rocher", 2)
 	regions = {}
 	for i in 700:
 		var d := Vector3(alea.randfn(), alea.randfn(), alea.randfn()).normalized()
-		if Globe.distance(d, Economie.BASE) > 15.0 and not Economie.au_centre(d, 3.0):
+		if Globe.distance(d, Economie.BASE) > 15.0 and not Economie.au_centre(d, 3.0) and Globe.rive(d) <= -1.0:
 			var t := alea.randf_range(0.45, 1.05)
 			_ranger(regions, d, repere(d, alea.randf() * TAU).rotated(Globe.tangente(d), alea.randf_range(-0.12, 0.12)).scaled_local(Vector3.ONE * t), 0.1)
 	_semer_regions(regions, ["mort_a", "mort_b"], "", 2)
 
-func _ranger(regions: Dictionary, d: Vector3, b: Basis, enfonce: float) -> void:
+func _ranger(regions: Dictionary, d: Vector3, b: Basis, enfonce: float, sombre := 0.0) -> void:
 	var k := Globe.case_de(d)
 	@warning_ignore("integer_division")
 	var region := Vector3i(k / (Globe.N * Globe.N), (k % Globe.N) * TUILES / Globe.N, (k / Globe.N % Globe.N) * TUILES / Globe.N)
 	if not regions.has(region):
 		regions[region] = []
 	@warning_ignore("integer_division")
-	regions[region].append([Transform3D(b, Globe.point(d) - d * enfonce), Color(k % Globe.N, k / Globe.N % Globe.N, 0, 0)])
+	regions[region].append([Transform3D(b, Globe.point(d) - d * enfonce), Color(k % Globe.N, k / Globe.N % Globe.N, sombre, 0)])
 
 func _semer_regions(regions: Dictionary, noms: Array, matiere: String, niveau: int) -> void:
 	var mats := {}
@@ -570,11 +678,13 @@ func animer_drones(dt: float) -> void:
 		var cap: Vector3 = v.cap - d * v.cap.dot(d)
 		cap = cap.normalized() if cap.length_squared() > 0.01 else Globe.tangente(d)
 		var pose: bool = v.etat == "attend"
-		var h := 0.5 if pose else 3.6 + 0.25 * sin(temps * 2.0 + k)
+		var boit: bool = v.etat == "boit" and reste < 0.5
+		v.bas = move_toward(v.get("bas", 0.0), 1.0 if boit else 0.0, dt * 1.6)      # il descend boire au ras de l'eau
+		var h: float = 0.5 if pose else lerpf(3.6, 1.5, smoothstep(0.0, 1.0, v.bas)) + 0.25 * sin(temps * 2.0 + k)
 		var b := Basis(cap.cross(d), d, -cap)
 		if reste > 0.5:
 			b = b.rotated(b.x, -0.28)
-		var p := Globe.point(d)
+		var p := Globe.pose(d)
 		b = b.scaled_local(Vector3.ONE * 1.25)
 		_drones.set_instance_transform(k, Transform3D(b, p + d * h))
 		for j in 4:                          # les hélices, au bout des bras ; à l'arrêt quand il est posé
@@ -583,6 +693,9 @@ func animer_drones(dt: float) -> void:
 		if v.etat == "arrose" and reste < 0.5:
 			var r := eco.rayon_drone() * 0.92
 			_jets.set_instance_transform(jets, Transform3D(repere(d, temps).scaled_local(Vector3(r, h - 0.3, r)), p + d * (h - 0.3) * 0.5))
+			jets += 1
+		elif boit:                           # un filet d'eau remonte jusqu'à lui
+			_jets.set_instance_transform(jets, Transform3D(repere(d, -temps * 3.0).scaled_local(Vector3(0.16, h - 0.2, 0.16)), p + d * (h - 0.2) * 0.5))
 			jets += 1
 	_jets.visible_instance_count = jets
 
@@ -605,7 +718,7 @@ func _animer_forestiers(dt: float) -> void:
 		var b := Basis(cap.cross(d), d, -cap)
 		if v.etat == "plante":               # il se penche pour creuser
 			b = b.rotated(b.x, -0.16 - 0.12 * sin(temps * 5.0 + k))
-		_forestiers.set_instance_transform(k, Transform3D(b, Globe.point(d)))
+		_forestiers.set_instance_transform(k, Transform3D(b, Globe.pose(d, 0.35)))
 
 ## Les plantes : replacées seulement quand l'une d'elles grandit ou vient d'être plantée.
 func _montrer_plantes(dt: float) -> void:
@@ -660,6 +773,8 @@ func actualiser(ici: Vector3, pres: bool, dt: float) -> void:
 		if eco.terrain_change[f]:
 			eco.terrain_change[f] = false
 			_terrains[f].update(_image_terrain(f))
+	_affiner()
+	lacs.animer(dt, ici, pres)
 	_attente += dt
 	if _attente > (0.12 if reactif else 0.4):
 		_attente = 0.0
@@ -683,7 +798,7 @@ func actualiser(ici: Vector3, pres: bool, dt: float) -> void:
 		_centre = ici
 		_choisir_carres()
 		for t in _tuiles:                    # au-delà de l'horizon, rien n'est visible
-			t[1].visible = ici.dot(t[0]) > (0.82 if t[1] is MultiMeshInstance3D else 0.62)
+			t[1].visible = ici.dot(t[0]) > (0.82 if t[1] is MultiMeshInstance3D else 0.45)      # une montagne dépasse de l'horizon
 		montrer_rochers()
 		eco.plantes_changees = true
 	for k in _voulus:
@@ -696,7 +811,7 @@ func actualiser(ici: Vector3, pres: bool, dt: float) -> void:
 
 ## Le cercle au sol : la zone que Pousse arrose, ou celle d'un arroseur avant de le poser.
 func cercle(d: Vector3, rayon: float, couleur: Color, force: float) -> void:
-	for m in _sols:
+	for m in _sols + lacs.eaux:
 		m.set_shader_parameter("pousse", Globe.point(d))
 		m.set_shader_parameter("rayon", rayon)
 		m.set_shader_parameter("couleur_cercle", couleur)
@@ -704,7 +819,7 @@ func cercle(d: Vector3, rayon: float, couleur: Color, force: float) -> void:
 
 ## La fin : le vert part de `d` et gagne le globe (cosinus : 1 = juste là, -1 = partout, 2 = rien).
 func onde(d: Vector3, cosinus: float) -> void:
-	for m in _sols:
+	for m in _sols + lacs.eaux:
 		m.set_shader_parameter("source", d)
 		m.set_shader_parameter("onde", cosinus)
 
@@ -771,6 +886,13 @@ func _planter(k: int) -> Node3D:
 			var t := Globe.tangente(d)
 			var b := t.cross(d)
 			var p := Globe.point(d) - origine
+			var mt := 0.0                    # sur une montagne, chaque brin suit la pente ; la roche raide reste nue
+			var mb := 0.0
+			var raide := false
+			if Globe.montagne(d) > 0.0:
+				mt = Globe.montee(d, t)
+				mb = Globe.montee(d, b)
+				raide = mt * mt + mb * mb > PENTE_HERBE * PENTE_HERBE
 			@warning_ignore("integer_division")
 			var u := Vector2(i % Globe.N, i / Globe.N % Globe.N)
 			for q in BRINS:
@@ -778,7 +900,9 @@ func _planter(k: int) -> Node3D:
 				var c := fposmod(sin(float(i % 9973 * 7 + q) * 78.233) * 24634.6345, 1.0)
 				var ax := t * cos(a * TAU) + b * sin(a * TAU)
 				var az := ax.cross(d)
-				var o := p + t * (a - 0.5) * 2.0 + b * (c - 0.5) * 2.0
+				var o := p + t * (a - 0.5) * 2.0 + b * (c - 0.5) * 2.0 + d * ((a - 0.5) * 2.0 * mt + (c - 0.5) * 2.0 * mb)
+				if raide:
+					o -= d * 30.0
 				_ecrire(brins, q * CARRE * CARRE + n, ax * (0.8 + a * 0.6), d * (0.6 + 0.8 * c), az, o, _teintes[q % 3], u, c)
 				if q == 0 and c > 0.86 and nf < FLEURS_PAR_CARRE:
 					var g := 1.0 + a * 0.5
@@ -816,7 +940,7 @@ func _decorer(carre: Node3D, k: int, origine: Vector3, face: int) -> void:
 		var y := int(fposmod(h * 311.0 * (n + 1), 8.0))
 		var i := k + y * Globe.N + x
 		var d := Globe.centre(i)
-		if eco.rase.has(i):
+		if eco.rase.has(i) or Globe.montagne(d) > 0.0 and Globe.pente(d) > PENTE_HERBE:
 			d = -d                           # sous un bâtiment : on ne la voit pas
 		var t := 0.75 + 0.6 * fposmod(h * 71.0 * (n + 1), 1.0)
 		mm.set_instance_transform(n, Transform3D(repere(d, h * 50.0 + n).scaled_local(Vector3.ONE * t), Globe.point(d) - origine))

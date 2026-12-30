@@ -25,6 +25,7 @@ var _cam_miroir := Camera3D.new()
 var _env_miroir := Environment.new()
 var _force_miroir := 0.0
 var _eau_proche := false
+var _lac := -1                           # le lac tout près : c'est son eau qui sert de plan au miroir
 var _tour := false
 var essai_flou := false                  # captures : le flou, normalement coupé, est montré
 var _temps := 1.0
@@ -146,7 +147,7 @@ func _faire_miroir() -> void:
 	_miroir.add_child(_cam_miroir)
 	# Seul le sol lit le miroir, et le miroir ne dessine pas le sol : un navigateur refuse une image qui se lit en se dessinant.
 	var image := _miroir.get_texture()
-	for m: ShaderMaterial in jeu.planete._sols:
+	for m: ShaderMaterial in jeu.planete._sols + jeu.planete.lacs.eaux:
 		m.set_shader_parameter("miroir", image)
 
 func _faire_rais() -> void:
@@ -235,7 +236,7 @@ func animer(dt: float, v: float, soir: float, crepuscule: float, lumiere: Vector
 		_mat_envol.set_shader_parameter("haut", jeu.ici)
 		_mat_envol.set_shader_parameter("vivant", v)
 		_mat_envol.set_shader_parameter("nuit", soir)
-	for k in ["rayon", "devant", "sol", "force"]:
+	for k in ["rayon", "devant", "sol", "force", "penche"]:
 		_mat_gerbe.set_shader_parameter(k, jeu.mat_jet.get_shader_parameter(k))
 	_gerbe.visible = q > 0 and float(jeu.mat_jet.get_shader_parameter("force")) > 0.05
 	_animer_flou(dt, dehors and q > 0 and Reglages.v.flou and (essai_flou or not jeu.demo))
@@ -301,6 +302,11 @@ func _animer_flou(dt: float, oui: bool) -> void:
 
 ## Y a-t-il de quoi refléter ici ? Le miroir redessine le décor : on ne l'allume que devant une flaque ou de la glace.
 func _chercher_eau() -> bool:
+	_lac = Globe.lac_autour(jeu.ici)
+	if _lac >= 0:
+		return true
+	if Globe.montagne(jeu.ici) > 0.5 and Globe.pente(jeu.ici) > 0.22:
+		return false                     # à flanc de montagne, le plan du miroir ne suit plus le sol
 	var eco: Economie = jeu.eco
 	var a: Vector3 = jeu.avant
 	var c: Vector3 = jeu.ici.cross(a)
@@ -322,6 +328,9 @@ func _animer_miroir(dt: float, oui: bool, vite: bool) -> void:
 	_miroir.render_target_update_mode = SubViewport.UPDATE_ONCE if actif and _tour else SubViewport.UPDATE_DISABLED
 	for m: ShaderMaterial in jeu.planete._sols:
 		m.set_shader_parameter("miroir_force", _force_miroir * 0.92)
+	for m: ShaderMaterial in jeu.planete.lacs.eaux:
+		m.set_shader_parameter("miroir_force", _force_miroir if _lac >= 0 else 0.0)
+		m.set_shader_parameter("lac", _lac + 1.0)
 	if not actif:
 		return
 	var taille: Vector2 = jeu.get_viewport().get_visible_rect().size
@@ -330,7 +339,7 @@ func _animer_miroir(dt: float, oui: bool, vite: bool) -> void:
 		_miroir.size = voulue
 	var c: Camera3D = jeu.camera
 	var n: Vector3 = jeu.ici
-	var p := Globe.point(n)
+	var p: Vector3 = Globe.point(n) if _lac < 0 else n * (Globe.RAYON + float(Globe.bassins.lacs[_lac].niveau))
 	var b := c.global_basis
 	var r := func(x: Vector3) -> Vector3: return x - n * 2.0 * x.dot(n)
 	# Une image dans un miroir est retournée : on garde un repère droit et le sol la relit à l'envers.

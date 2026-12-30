@@ -67,6 +67,20 @@ func _essais() -> void:
 	await dors(0.6)
 	dit(j.force_jet > 0.5 and Globe.distance(ici, j.ici) < 0.05, "clic : l'eau coule, et Pousse ne bouge pas (%.2f m)" % Globe.distance(ici, j.ici))
 	clic(false)
+	touche(KEY_Q, true)
+	await dors(0.5)
+	dit(j.force_jet > 0.5, "A (à gauche de Z) : l'eau coule aussi")
+	touche(KEY_Q, false)
+	await dors(0.6)
+	touche(KEY_SPACE, true)
+	var haut := 0.0
+	for n in 12:
+		await dors(0.03)
+		haut = maxf(haut, j.en_l_air)
+	touche(KEY_SPACE, false)
+	var coule: bool = j.force_jet > 0.1
+	await dors(1.4)
+	dit(haut > 0.7 and haut < 1.5 and j.en_l_air == 0.0 and not coule, "Espace : un saut de %.1f m, et Pousse retombe" % haut)
 	var a2: Vector3 = j.avant
 	j._tourner_vue(Vector2(300, 0))
 	dit(a2.angle_to(j.avant) > 0.5, "souris : la vue tourne")

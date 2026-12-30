@@ -58,6 +58,14 @@ var qui := -1                         # le colon tout près, -1 = aucun
 var interlocuteur := 0
 var lbl_peuple: Label
 var hauteur_vue := 0.0
+var en_l_air := 0.0                  # Espace : la hauteur du saut (m)
+var elan_saut := 0.0                 # et sa vitesse vers le haut
+var ecrase := 0.0                    # à l'arrivée, il plie un peu les jambes
+var cran := 0.0                      # le sol vient de s'abaisser d'un coup : la vue le suit en douceur
+var _dans_l_eau := false
+var aplomb := Vector3.UP             # le « haut » du véhicule, qui suit la pente
+var bec_jet := Vector3(0.44, 0.96, -0.86)
+var garde := 0.0                     # de combien la vue est relevée pour passer au-dessus d'une crête
 var cartes_modules: Array[Carte] = []
 var batisse_qg := MeshInstance3D.new()   # le QG, à son palier
 var vitrine := Node3D.new()          # les véhicules rangés au garage
@@ -251,7 +259,9 @@ func _ready() -> void:
 		_preparer_demo()
 	else:
 		_charger()
+	eco.garder_plat()
 	add_child(planete)
+	planete.depart = ici
 	planete.preparer(eco)
 	mat_ciel.set_shader_parameter("grain", planete._grain)
 	mat_cosmos.shader = preload("res://shaders/cosmos.gdshader")
@@ -365,7 +375,7 @@ func commencer() -> void:
 	if retour != "":
 		_message(retour, 8.0)
 	elif eco.total_seve < 1.0:
-		_message("Le Semeur : « La planète est morte, Pousse. Arrose la cendre : on la réveillera ensemble. Reviens au QG pour voir nos progrès. »\n(ZQSD : marcher. Souris : regarder autour. Clic : arroser. V : voir par les yeux de Pousse.)", 15.0)
+		_message("Le Semeur : « La planète est morte, Pousse. Arrose la cendre : on la réveillera ensemble. Reviens au QG pour voir nos progrès. »\n(ZQSD : marcher. Souris : regarder autour. Clic : arroser. Espace : sauter. V : voir par les yeux de Pousse.)", 15.0)
 
 # --- Sauvegarde ------------------------------------------------------------------------------
 
@@ -552,7 +562,7 @@ func ma_place() -> Array:
 	var p := _dedans()
 	if p:
 		return [lieu(), p.ou, p.cap, p.allure if p.bouge else 0.0, 0.0, -1, 1.0]
-	return [lieu(), pied_force.normalized() if pied_force != Vector3.ZERO else ici, regard, allure_forcee if allure_forcee > 0.0 else (eco.vitesse() if en_marche else 0.0), force_jet, eco.vehicule, eco.reserve / maxf(1.0, eco.capacite())]
+	return [lieu(), pied_force.normalized() if pied_force != Vector3.ZERO else ici * (1.0 + en_l_air / Globe.RAYON), regard, allure_forcee if allure_forcee > 0.0 else (eco.vitesse() if en_marche else 0.0), force_jet, eco.vehicule, eco.reserve / maxf(1.0, eco.capacite())]
 
 func _animer_equipiers(dt: float) -> void:
 	for id in equipiers.keys():
@@ -735,6 +745,75 @@ func _capturer() -> void:
 			premiere = true
 			ici = Globe.avancer(Economie.BASE, Vector3(0.35, 0, 1).normalized(), 27.0)
 			tangage = float(args[3].substr(4))
+		elif args[3] == "mont":                  # une montagne : numéro, angle, distance (part du rayon), vert ?, véhicule
+			var m: Array = Globe.MONTS[int(args[4])]
+			ici = Globe.avancer(m[0], Globe.tangente(m[0]).rotated(m[0], float(args[5])), m[1] * float(args[6]))
+			avant = (m[0] - ici * ici.dot(m[0])).normalized()
+			regard = avant
+			inclinaison = 76.0
+			if args.size() > 7 and args[7] == "vert":
+				for i in Globe.autour(m[0], m[1] + 30.0):
+					eco.vie[i] = 1.0
+					eco.octets[i * 2] = 255
+					eco.terrain[Economie.bloc_de(i)] = 0
+				for k in 90:
+					eco.plantes.append({"e": 1 + k % 4, "d": Globe.avancer(ici, avant.rotated(ici, k * 2.4), 5.0 * sqrt(k) + 3.0), "age": 900.0, "cadeau": true})
+			if args.size() > 8 and int(args[8]) >= 0:
+				eco.achetes = 10
+				eco.conduire(int(args[8]))
+				_monter()
+		elif args[3] == "lac":                   # un lac : numéro, part dégelée, mètres de la rive (négatif : dans l'eau), angle, véhicule, saut, inclinaison
+			var num := int(args[4])
+			var l: Dictionary = Globe.bassins.lacs[num]
+			var c: Vector3 = l.centre
+			for i in Globe.autour(c, l.etendue + 45.0):
+				if eco.terrain[Economie.bloc_de(i)] == Economie.EPAISSE:
+					eco.terrain[Economie.bloc_de(i)] = 0
+				if Globe.rive_case(i) < -9.0 and eco.terrain[Economie.bloc_de(i)] == 0:
+					eco.vie[i] = 1.0
+					eco.octets[i * 2] = 255
+			var blocs: PackedInt32Array = Globe.bassins.blocs[num]
+			if float(args[5]) > 0.0:             # d'abord un bloc, puis de proche en proche
+				var depuis := Globe.avancer(c, Globe.tangente(c).rotated(c, float(args[7])), l.etendue)
+				var bord: int = Array(blocs).reduce(func(x, y): return x if Globe.distance(Economie._centre_bloc(x), depuis) < Globe.distance(Economie._centre_bloc(y), depuis) else y)
+				eco._changer_bloc(bord, 0)
+				while eco._fontes.has(num) and eco._fontes[num].size() > blocs.size() * (1.0 - float(args[5])):
+					eco._surveiller_lacs(1.0)
+			for i in Globe.autour(c, l.etendue + 12.0):      # l'eau de la rive a eu le temps d'y faire pousser l'herbe
+				if eco.eau[i] > 0.5:
+					eco.vie[i] = 1.0
+					eco.octets[i * 2] = 255
+			for k in 8:
+				eco.arche.etats[k].etat = Arche.LIBRE
+			eco._somme_vie = Globe.CASES * 0.2
+			for k in 160:
+				var d := Globe.avancer(c, Globe.tangente(c).rotated(c, k * 2.4), 4.6 * sqrt(k) + 8.0)
+				if Globe.rive(d) < -3.0:
+					eco.plantes.append({"e": 1 + k % 4, "d": d, "age": 900.0, "cadeau": true})
+			c = l.fosses[0][0]
+			ici = c
+			while Globe.rive(ici) > -float(args[6]):
+				ici = Globe.avancer(ici, Globe.tangente(c).rotated(c, float(args[7])), 0.5)
+			avant = (c - ici * ici.dot(c)).normalized()
+			regard = avant
+			inclinaison = 74.0
+			if args.size() > 8 and int(args[8]) >= 0:
+				eco.achetes = 10
+				eco.conduire(int(args[8]))
+				_monter()
+			if args.size() > 10:
+				inclinaison = float(args[10])
+			if args.size() > 9 and float(args[9]) >= 0.0:
+				en_l_air = float(args[9])
+				eco.drones.clear()
+				for k in 3:
+					eco._nouveau_drone()
+					eco.drones[k].merge({"ici": Globe.avancer(c, Globe.tangente(c), 3.0 * k - 3.0), "etat": "boit", "bas": 1.0, "travail": -99.0, "soif": true}, true)
+					eco.drones[k].but = eco.drones[k].ici
+			for n in 60:
+				planete.lacs.animer(2.0, ici, true)
+			for n in 400:
+				faune.animer(ici, true, 0.05)
 		elif args[3] == "flou":                  # la vue tourne vite : le flou de mouvement
 			rendu.essai_flou = true
 		elif args[3] == "arrose":
@@ -1293,6 +1372,7 @@ func _capturer() -> void:
 		elif args[3].begins_with("ouverture"):       # ouverture30 : la cinématique, à 30 s (planète vierge)
 			eco = Economie.new()
 			planete.eco = eco
+			planete.lacs.eco = eco
 			eco.change.fill(true)
 			for f in 6:
 				planete._vies[f].update(planete._image(f))
@@ -1684,7 +1764,7 @@ func _rencontres() -> void:
 	elif sol == Economie.PROFONDE:
 		_decouvrir("profonde", "Cette cendre-là ne boit pas. Elle est tiède, presque vivante. Il faudra des jardiniers dans les villages : ils l'ouvrent peu à peu, du plus proche au plus loin.")
 	elif sol == Economie.GLACE:
-		_decouvrir("glace", "Le sol est gelé, l'eau n'y fait rien. Une balise chaude (tablette) ferait fondre la glace.")
+		_decouvrir("glace", "Le sol est gelé, l'eau n'y fait rien. Une balise chaude (tablette) ferait fondre la glace. Et qui sait ce qu'elle retient…")
 	if not eco.arche.construite and eco.total_seve > 500.0:
 		_decouvrir("arche", "Le Semeur : « J'ai gardé la mémoire des espèces d'autrefois. Ouvre l'Arche, près de la capsule : faisons revenir les animaux. »")
 	if _pres_de_la_salle() and not eco.salle and eco.garage:
@@ -3075,7 +3155,7 @@ func _monter() -> void:
 	pousse.assis = k > 0                 # ensuite, l'eau sort du véhicule
 	var assise := 0.0 if k < 0 else float(Economie.VEHICULES[k].assise)
 	mat_jet.set_shader_parameter("sol", assise)
-	mat_jet.set_shader_parameter("bec", Vector3(0.44, 0.96, -0.86) if k <= 0 else Vector3(0, Economie.VEHICULES[k].bec.y - assise, -Economie.VEHICULES[k].bec.x))
+	bec_jet = (Vector3(0.44, 0.96, -0.86) if k <= 0 else Vector3(0, Economie.VEHICULES[k].bec.y - assise, -Economie.VEHICULES[k].bec.x))
 	jet.custom_aabb = AABB(Vector3(-30, -12, -60), Vector3(60, 24, 64))
 
 ## F : descendre n'importe où, même en roulant ; remonter à côté ; sinon appeler le véhicule, qui vient tout seul.
@@ -3084,7 +3164,7 @@ func _monter_ou_descendre() -> void:
 		return
 	if eco.vehicule >= 0:
 		var k := eco.vehicule
-		depuis_saut = Globe.point(ici) + ici * _assise()
+		depuis_saut = Globe.pose(ici, Equipier.tirant(k)) + ici * _assise()
 		eco.descendre(ici, regard)
 		roule_seul = eco.vitesse() * Economie.VEHICULES[k].vitesse if en_marche else 0.0
 		var cote := regard.cross(ici)
@@ -3093,7 +3173,7 @@ func _monter_ou_descendre() -> void:
 		return
 	elif Globe.distance(ici, eco.lieu_gare) < PRES_VEHICULE:
 		var k := eco.gare
-		depuis_saut = Globe.point(ici)
+		depuis_saut = Globe.pose(ici, Equipier.tirant(-1))
 		_deplacer(eco.lieu_gare)
 		regard = eco.cap_gare
 		eco.conduire(k)
@@ -3815,6 +3895,10 @@ func _vise() -> Vector3:
 	return (o + d * (-b - sqrt(delta))).normalized()
 
 ## Le centre de la zone arrosée : devant Pousse, là où retombe l'eau.
+## Monter ralentit : moitié moins vite sur une pente de 45 degrés. En dirigeable, on passe au-dessus.
+func _cote(d: Vector3, vers: Vector3) -> float:
+	return 1.0 / (1.0 + maxf(0.0, Globe.montee(d, vers, 1.5) - 0.12) * 1.1) if _assise() < 3.0 and Globe.montagne(d) > 0.0 else 1.0
+
 func _zone_arrosee() -> Vector3:
 	return Globe.avancer(ici, regard, eco.devant())
 
@@ -3827,7 +3911,7 @@ func _process(dt: float) -> void:
 	accueil.animer(dt)
 	if semeur.visible:
 		semeur.animer(dt, 0.6)
-	var arrose := not recit.actif and not espace and not _dedans() and not reglages.visible and (clic or Input.is_physical_key_pressed(Reglages.physique(KEY_SPACE)))
+	var arrose := not recit.actif and not espace and not _dedans() and not reglages.visible and (clic or Input.is_physical_key_pressed(Reglages.physique(KEY_Q)))
 	var vers := Vector3.ZERO
 	var loin := INF
 	if recit.actif:
@@ -3876,7 +3960,7 @@ func _process(dt: float) -> void:
 	if face != Vector3.ZERO:
 		regard = regard.slerp(face, minf(1.0, dt * (30.0 if _en_premiere() else 10.0))) if regard.dot(face) > -0.99 else (regard + regard.cross(ici) * 0.3).normalized()
 	if marche:
-		var neuf := Globe.avancer(ici, vers, minf(eco.vitesse() * dt, loin))
+		var neuf := Globe.avancer(ici, vers, minf(eco.vitesse() * _cote(ici, vers) * (0.6 if _dans_l_eau and eco.vehicule < 8 else 1.0) * dt, loin))
 		if Globe.distance(neuf, Economie.BASE) < 2.9:      # la capsule est solide : on la contourne
 			neuf = Globe.avancer(Economie.BASE, neuf - Economie.BASE * neuf.dot(Economie.BASE), 2.9)
 		if rocher >= 0 and Globe.distance(neuf, eco.rochers[rocher]) < 3.4:
@@ -3884,6 +3968,14 @@ func _process(dt: float) -> void:
 		for o in [[Economie.place(), 1.7, true], [Economie.lieu_garage(), 4.4, eco.garage], [Arche.lieu(), 4.6, eco.arche.construite], [Economie.lieu_salle(), 4.3, eco.salle]]:
 			if o[2] and neuf.dot(o[0]) > 0.9998 and Globe.distance(neuf, o[0]) < o[1]:
 				neuf = Globe.avancer(o[0], neuf - o[0] * neuf.dot(o[0]), o[1])
+		if eco.vehicule >= 0 and eco.vehicule < 8 and Globe.fond(ici) < 0.6 and Globe.fond(neuf) > 0.35 and Globe.fond(neuf) > Globe.fond(ici):
+			var pas := Globe.distance(ici, neuf)      # des roues : on longe la rive
+			neuf = ici
+			for a: float in [0.5, -0.5, 1.0, -1.0, 1.5, -1.5]:
+				var q := Globe.avancer(ici, vers.rotated(ici, a), pas * cos(a * 0.7))
+				if Globe.fond(q) <= maxf(0.35, Globe.fond(ici)):
+					neuf = q
+					break
 		var mur := anciens.obstacle(neuf)
 		if not mur.is_empty():
 			neuf = Globe.avancer(mur[0], neuf - mur[0] * neuf.dot(mur[0]), mur[1])
@@ -3893,6 +3985,7 @@ func _process(dt: float) -> void:
 		avant = q * avant
 		regard = q * regard
 		pas_de_pousse += dt * eco.vitesse() * 3.0
+	_sauter(dt)
 	avant = (avant - ici * avant.dot(ici)).normalized()
 	regard = (regard - ici * regard.dot(ici)).normalized()
 	eco.remplir(ici, dt)
@@ -3933,6 +4026,7 @@ func _process(dt: float) -> void:
 		_atterrir(colonies_vues)
 		colonies_vues += 1
 	_tenir_souris(dt)
+	_suivre_la_glace()
 	_placer_pousse(marche, dt)
 	_placer_camera(dt)
 	_animer_equipiers(dt)
@@ -3958,6 +4052,76 @@ func _process(dt: float) -> void:
 		temps_sauve = 0.0
 		_sauver()
 
+## Espace : un petit saut, à pied ou en trottinette. Dans l'eau aussi, un peu moins haut.
+func _sauter(dt: float) -> void:
+	var etait := _dans_l_eau
+	_dans_l_eau = Globe.fond(ici) > Equipier.tirant(eco.vehicule) and _assise() < 3.0
+	if _dans_l_eau and not etait and en_l_air < 0.3 and not demo:
+		_eclabousser(0.6)
+	if en_l_air <= 0.0 and elan_saut <= 0.0 and eco.vehicule <= 0 and saut <= 0.0 and _jouable() and Input.is_physical_key_pressed(Reglages.physique(KEY_SPACE)):
+		elan_saut = 5.4 if not _dans_l_eau else 4.2
+		sons.jouer("saut", -13.0)
+		if _dans_l_eau:
+			_eclabousser(0.7)
+	ecrase = move_toward(ecrase, 0.0, dt * 5.0)
+	cran = lerpf(cran, 0.0, minf(1.0, dt * 2.5))
+	if en_l_air <= 0.0 and elan_saut <= 0.0:
+		return
+	elan_saut -= 12.5 * dt
+	en_l_air += elan_saut * dt
+	if en_l_air <= 0.0:
+		en_l_air = 0.0
+		ecrase = clampf(-elan_saut / 6.0, 0.0, 1.0)
+		elan_saut = 0.0
+		if _dans_l_eau:
+			_eclabousser(1.0)
+		else:
+			sons.jouer("pose", -16.0)
+
+func _eclabousser(force: float) -> void:
+	sons.jouer("plouf", -16.0 + force * 5.0)
+	var p := CPUParticles3D.new()
+	p.mesh = Formes.boule(0.045, 0.09, 5, 3)
+	p.material_override = _matiere(Color(0.75, 0.90, 0.95), 0.2)
+	p.amount = 26
+	p.lifetime = 0.7
+	p.one_shot = true
+	p.explosiveness = 1.0
+	p.direction = Vector3.UP
+	p.local_coords = true
+	p.spread = 48.0
+	p.gravity = Vector3(0, -11, 0)
+	p.initial_velocity_min = 1.6 * force
+	p.initial_velocity_max = 4.6 * force
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 0.4
+	add_child(p)
+	p.transform = Transform3D(Planete.repere(ici), Globe.pose(ici))
+	p.emitting = true
+	p.finished.connect(p.queue_free)
+
+## De la glace a fondu sur un lac : ce qui s'y trouvait part sur la rive, ou flotte.
+func _suivre_la_glace() -> void:
+	if not eco.lac_bouge:
+		return
+	eco.lac_bouge = false
+	for q in eco.deplaces:
+		for c in constructions.get_children():
+			if c.position.normalized().distance_to(q[0]) < 0.0004:
+				c.transform = Transform3D(Planete.repere(q[1], 0.6), Globe.point(q[1]))
+	eco.deplaces.clear()
+	for n in constructions.get_children():
+		var d: Vector3 = n.position.normalized()
+		if Globe.dans_un_lac(d):
+			n.position = Globe.pose(d, 0.25)
+	while not eco.lacs_neufs.is_empty():
+		var l: Dictionary = Globe.bassins.lacs[eco.lacs_neufs.pop_front()]
+		if Globe.distance(ici, l.centre) < l.etendue + 60.0 and not demo:
+			sons.jouer("glace", -4.0)
+
+var _sol_avant := 0.0
+var _ici_avant := Vector3.ZERO
+
 func _assise() -> float:
 	return 0.0 if eco.vehicule < 0 else float(Economie.VEHICULES[eco.vehicule].assise)
 
@@ -3968,27 +4132,50 @@ func _placer_pousse(marche: bool, dt: float) -> void:
 	mat_jet.set_shader_parameter("force", force_jet * clampf(0.3 + r * 0.1, 0.0, 1.0))
 	jet.visible = force_jet > 0.01
 	var b := Basis(regard.cross(ici), ici, -regard)
-	var sol := Globe.point(ici)
+	var nage := sin(Time.get_ticks_msec() * 0.0021) * 0.05 if _dans_l_eau else 0.0
+	var sol := Globe.pose(ici, Equipier.tirant(eco.vehicule)) + ici * (nage + en_l_air)
+	if absf(_sol_avant - sol.length() + en_l_air) > 0.6 and _ici_avant.dot(ici) > 0.9999995:      # le sol s'est dérobé : Pousse tombe, la vue suit
+		var chute := _sol_avant - sol.length() + en_l_air
+		if chute > 0.0 and eco.vehicule <= 0:
+			en_l_air += chute
+			sol += ici * chute
+			chute *= 0.65                    # la vue suit déjà un peu les sauts
+		cran += chute
+	_sol_avant = sol.length() - en_l_air
+	_ici_avant = ici
+	# Les roues suivent la pente ; à pied, Pousse reste droit et c'est l'eau qui suit le sol.
+	var droit := eco.vehicule < 0 or _assise() > 3.0
+	aplomb = aplomb.lerp(ici if droit else Globe.normale(ici), minf(1.0, dt * 9.0)).normalized() if aplomb.dot(ici) > 0.5 else ici
+	var incline := ici.angle_to(aplomb) > 0.002
+	var bm := Basis(Quaternion(ici, aplomb)) * b if incline else b
+	var loin := eco.devant()
+	var flanc := b.x
+	mat_jet.set_shader_parameter("penche", Vector2(Globe.montee(ici, flanc, 2.0), Globe.montee(ici, regard, loin)))
+	mat_jet.set_shader_parameter("bec", b.inverse() * (bm * bec_jet) if incline else bec_jet)
 	en_marche = marche
 	saut = maxf(0.0, saut - dt / 0.42)
 	jet.transform = Transform3D(b, sol + ici * _assise())
 	var soir := Nature.nuit
 	if eco.vehicule >= 0:
 		baisse = move_toward(baisse, 0.0, dt * 2.5)
-		monture.transform = Transform3D(b, sol - ici * baisse)
+		monture.transform = Transform3D(bm, sol - ici * baisse)
 		monture.animer(dt, eco.vitesse() if marche else 0.0, regard, soir, eco.vie[Globe.case_de(ici)] < 0.4)
 	elif eco.gare >= 0:
 		_garer(dt)
 		var l := eco.lieu_gare
 		baisse = move_toward(baisse, 5.0 if eco.gare == 9 and roule_seul < 1.0 else 0.0, dt * 1.6)
-		monture.transform = Transform3D(Basis(eco.cap_gare.cross(l), l, -eco.cap_gare), Globe.point(l) - l * baisse)
+		var bg := Basis(eco.cap_gare.cross(l), l, -eco.cap_gare)
+		if eco.gare < 9:
+			bg = Basis(Quaternion(l, Globe.normale(l))) * bg
+		monture.transform = Transform3D(bg, Globe.pose(l, Equipier.tirant(eco.gare)) - l * baisse)
 		monture.animer(dt, roule_seul, eco.cap_gare, soir, eco.vie[Globe.case_de(l)] < 0.4)
-	var pied := sol + ici * (_assise() - (baisse if eco.vehicule >= 0 else 0.0)) + (b * monture.caisse.position if eco.vehicule >= 0 else Vector3.ZERO)
+	var pied := sol + bm.y * (_assise() - (baisse if eco.vehicule >= 0 else 0.0)) + (bm * monture.caisse.position if eco.vehicule >= 0 else Vector3.ZERO)
 	if saut > 0.0:
 		pied = pied.lerp(depuis_saut, smoothstep(0.0, 1.0, saut)) + ici * sin(saut * PI) * 0.7
 	if pied_force != Vector3.ZERO:
 		pied = pied_force
-	pousse.transform = Transform3D(b.scaled_local(Vector3.ONE * Pousse.TAILLE), pied)
+	var pli := 0.16 * sin(ecrase * PI)
+	pousse.transform = Transform3D(bm.scaled_local(Vector3(1.0 + pli * 0.4, 1.0 - pli, 1.0 + pli * 0.4) * Pousse.TAILLE), pied)
 	pousse.animer(dt, allure_forcee if allure_forcee > 0.0 else (eco.vitesse() if marche and eco.vehicule < 0 else 0.0), force_jet if eco.vehicule <= 0 else 0.0, eco.reserve / maxf(1.0, eco.capacite()))
 
 ## 0 = plein jour, 1 = le soir. Vu de haut ou de l'espace, il fait toujours jour.
@@ -4024,7 +4211,7 @@ func _placer_camera(dt: float) -> void:
 		zoom_voulu = zoom
 	var recul := smoothstep(60.0, 600.0, zoom)          # 0 = près du sol, 1 = depuis l'espace
 	var penche := lerpf(deg_to_rad(inclinaison), 0.0, recul)
-	var p := Globe.point(ici)
+	var p := Globe.pose(ici, Equipier.tirant(eco.vehicule)) + ici * (cran + en_l_air * 0.35 if not espace and not recit.actif else 0.0)
 	hauteur_vue = lerpf(hauteur_vue, _assise() if _assise() > 3.0 else 0.0, minf(1.0, dt * 3.0))
 	if not espace:
 		p += ici * hauteur_vue           # en dirigeable, la vue monte avec Pousse
@@ -4038,14 +4225,19 @@ func _placer_camera(dt: float) -> void:
 		camera.look_at_from_position(p.lerp(Vector3.ZERO, part) + (cote * cos(penche) - haut * sin(penche)) * (zoom + Globe.RAYON * part), p.lerp(Vector3.ZERO, part), haut)
 	else:
 		var oeil := p + (ici * cos(penche) - avant * sin(penche)) * zoom
-		var sol := Globe.point(oeil.normalized()).length() + 1.6      # jamais sous une colline
-		if oeil.length() < sol:
-			oeil = oeil.normalized() * sol
-		camera.look_at_from_position(oeil, p + ici * lerpf(1.0, 2.6, smoothstep(60.0, 79.0, inclinaison)), avant)
+		# Jamais sous une colline, ni derrière une crête : la vue se relève assez pour garder Pousse sous les yeux.
+		var leve := 0.0
+		for s: float in [0.3, 0.55, 0.8, 1.0]:
+			var q := (p + ici * 1.2).lerp(oeil, s)
+			leve = maxf(leve, (Globe.pose(q.normalized()).length() + 0.4 + 1.2 * s - q.length()) / s)
+		garde = leve if demo or leve > garde + 6.0 else lerpf(garde, leve, minf(1.0, dt * (9.0 if leve > garde else 2.5)))
+		oeil += ici * garde
+		oeil = oeil.normalized() * maxf(oeil.length(), Globe.pose(oeil.normalized()).length() + 1.0)
+		camera.look_at_from_position(oeil, p + ici * lerpf(1.0, 2.6, smoothstep(60.0, 79.0, inclinaison)), avant * cos(penche) + ici * sin(penche))      # le haut suit la vue : jamais la tête en bas au ras du sol
 	var yeux := _en_premiere()
 	camera.fov = Reglages.v.champ_yeux if yeux else (48.0 if recit.actif or espace else float(Reglages.v.champ))
 	if yeux:
-		var oeil_ := Globe.point(ici) + ici * (1.62 + _assise() + (absf(sin(pas_de_pousse * 0.5)) * 0.035 if en_marche else 0.0))
+		var oeil_ := Globe.pose(ici, Equipier.tirant(eco.vehicule)) + ici * (en_l_air + 1.62 + _assise() + (absf(sin(pas_de_pousse * 0.5)) * 0.035 if en_marche else 0.0))
 		camera.look_at_from_position(oeil_, oeil_ + avant * cos(deg_to_rad(tangage)) + ici * sin(deg_to_rad(tangage)), ici)
 	if yeux != _pousse_cachee:
 		_pousse_cachee = yeux
@@ -4098,7 +4290,7 @@ func _placer_camera(dt: float) -> void:
 		mat_poussiere.set_shader_parameter("vivant", v)
 	env.background_color = ciel.lerp(Color(0.015, 0.02, 0.045), smoothstep(90.0, 420.0, zoom))
 	env.fog_light_color = ciel
-	env.fog_density = lerpf(0.0065, 0.0018, v) * (1.0 - smoothstep(50.0, 260.0, zoom))
+	env.fog_density = lerpf(0.0045, 0.0018, v) * (1.0 - smoothstep(50.0, 260.0, zoom))
 	etoiles.visible = zoom > 200.0
 	halo.visible = zoom > 200.0
 	etoiles.visible = false

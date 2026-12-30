@@ -1,12 +1,32 @@
 # Journal des versions
 
-## Version 1.13
+## Version 1.14
 - **Les villages à leur place** : dans la visite en 3D d'une planète, chaque village apparaît là où il a été fondé, avec ses
   petites maisons (plus il est grand, plus il y en a) et son nom, qui s'efface quand le village passe de l'autre côté.
-  Il faut que la carte postale ait été envoyée avec la version 1.13 (ou la préversion 1.8) ; les anciennes cartes montrent toujours la liste.
+  Il faut que la carte postale ait été envoyée avec la version 1.14 (ou la préversion 1.8) ; les anciennes cartes montrent toujours la liste.
 - **Échanger des espèces** : un troisième cadeau, la **bouture**. Choisis une plante que tu as déjà plantée (massif de fleurs,
   buisson, bouleau, pommier ou grand chêne) : elle poussera chez ton ami, près de sa capsule, gratuite et sans faire monter
   ses prix. S'il n'a pas encore d'herbe haute près du camp, elle se change en graines rares.
+
+## Version 1.13
+- **La planète a du relief** : trois massifs de 38 à 47 m, avec des crêtes, des vallons, de la roche nue et du givre au sommet, et sept
+  collines. Le premier massif se voit depuis le QG. La planète garde sa taille.
+- Tout suit la pente : l'herbe, l'eau de l'arrosoir, les véhicules. Monter ralentit un peu ; le dirigeable passe au-dessus.
+- La vue se relève pour ne pas entrer dans la montagne ni perdre Pousse derrière une crête.
+- L'herbe ne tient pas sur la roche trop raide, et les nouveaux villages s'installent au pied des montagnes.
+- **Parties déjà commencées** : les villages, les vestiges et le grand jardin gardent leur sol plat ; la montagne s'arrête autour.
+
+- **Pousse saute** avec Espace (à pied ou en trottinette, et même dans l'eau). Arroser reste sur le clic gauche, et passe sur la touche A.
+- **La glace cache des lacs** : quarante plaques de glace sont de vrais lacs gelés, avec leurs bras et leurs anses, de 25 à 170 m de
+  long. On marche dessus. Là où une balise ou un véhicule fait fondre la glace, l'eau apparaît, puis le dégel gagne tout le lac de
+  proche en proche, en deux minutes au plus. Ensuite viennent les roseaux, les nénuphars et les poissons.
+- Les balises posées sur un lac flottent ; les puits et les arroseurs sont poussés sur la rive.
+- Un lac est une source : Pousse y remplit son réservoir depuis la rive, les puisatiers des villages voisins tirent 25 % d'eau en plus.
+- **Les drones ont un réservoir** : après dix zones, ils vont boire au lac, au puits ou à la capsule la plus proche. Ils volent plus vite.
+- **Les canards ne vivent que sur l'eau des lacs**. Pour les relâcher, il faut maintenant un lac dégelé (au lieu de huit puits).
+- Pousse nage ; les véhicules à roues longent la rive, l'aéroglisseur et le dirigeable traversent.
+- **Parties déjà commencées** : là où la glace avait fondu, le lac apparaît ; jamais sous un village ni sur le grand jardin.
+- La vue ne se retourne plus quand la caméra est au ras du sol.
 
 ## Version 1.12
 - **Une image bien plus belle**, surtout de près. Dans l'ordre :

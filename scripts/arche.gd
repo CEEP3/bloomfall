@@ -82,7 +82,7 @@ func habitat(k: int) -> Array:
 		1: return ["%d massifs de fleurs sur 12, %d buissons sur 5" % [mini(nb[0], 12), mini(nb[1], 5)], nb[0] >= 12 and nb[1] >= 5]
 		2: return ["%d arbres sur 12" % mini(arbres, 12), arbres >= 12]
 		3: return _planete(0.05)
-		4: return ["%d puits sur 8" % mini(eco.puits.size(), 8), eco.puits.size() >= 8]
+		4: return ["un lac, sorti de la glace" if eco.lacs_ouverts() > 0 else "un lac : il en dort sous la glace", eco.lacs_ouverts() > 0]
 		5: return ["%d arbres sur 40" % mini(arbres, 40), arbres >= 40]
 		6: return _planete(0.12)
 	return _planete(0.20)
