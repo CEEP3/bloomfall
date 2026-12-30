@@ -49,6 +49,24 @@ func _init() -> void:
 	_dire(Jardin.bosquets(octets, 300, 5) == lieux, "mêmes arbres à chaque visite")
 	_dire(Jardin.bosquets(PackedByteArray(), 10).is_empty(), "pas d'arbres sur une carte abîmée")
 	_dire(Jardin.lignes_villages(propre) == PackedStringArray(["Sans nom, bourg, 0 habitant"]), "village : « %s »" % ", ".join(Jardin.lignes_villages(propre)))
+	# Version 2 : la place de chaque village sur le globe ; les cartes de version 1 restent lisibles.
+	var v2 := carte.duplicate()
+	v2.villages = [{"nom": "Ici", "rang": 1, "habitants": 6, "d": [0.0, 0.7, 0.7]}, {"nom": "Nulle part", "d": [0, 0, 0]},
+		{"nom": "Fou", "d": ["a", null, 3]}, {"nom": "Loin", "d": [9.0, 0.0, 0.0]}]
+	var lieux_v := Jardin.lieux_villages(Jardin.valide(JSON.parse_string(JSON.stringify(v2))))
+	_dire(lieux_v.size() == 4 and lieux_v[0].is_equal_approx(Vector3(0.0, 0.707, 0.707)) and lieux_v[1] == Vector3.ZERO
+		and lieux_v[2] == Vector3.BACK and lieux_v[3] == Vector3.RIGHT, "places des villages relues et bornées : %s" % lieux_v)
+	var v1 := carte.duplicate()
+	v1.version = 1
+	v1.villages = [{"nom": "Vieux", "rang": 0, "habitants": 4}]
+	var relue1 := Jardin.valide(v1)
+	_dire(not relue1.is_empty() and Jardin.lieux_villages(relue1) == PackedVector3Array([Vector3.ZERO]), "carte de version 1 encore lue (village sans place)")
+	var eco2 := Economie.new()
+	var vil := Village.new()
+	vil.centre = Vector3(0.0, 2.0, 2.0)
+	eco2.villages.append(vil)
+	var faite := Jardin.carte(eco2, "Moi")
+	_dire(faite.version == 2 and faite.villages[0].d == [0.0, 0.71, 0.71], "la carte fabriquée note où est le village : %s" % [faite.villages[0].d])
 	print("RÉSULTAT : ", "OK" if _echecs == 0 else "%d ÉCHEC(S)" % _echecs)
 	quit(_echecs)
 

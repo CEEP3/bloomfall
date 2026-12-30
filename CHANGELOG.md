@@ -1,5 +1,13 @@
 # Journal des versions
 
+## Version 1.14
+- **Les villages à leur place** : dans la visite en 3D d'une planète, chaque village apparaît là où il a été fondé, avec ses
+  petites maisons (plus il est grand, plus il y en a) et son nom, qui s'efface quand le village passe de l'autre côté.
+  Il faut que la carte postale ait été envoyée avec la version 1.14 (ou la préversion 1.8) ; les anciennes cartes montrent toujours la liste.
+- **Échanger des espèces** : un troisième cadeau, la **bouture**. Choisis une plante que tu as déjà plantée (massif de fleurs,
+  buisson, bouleau, pommier ou grand chêne) : elle poussera chez ton ami, près de sa capsule, gratuite et sans faire monter
+  ses prix. S'il n'a pas encore d'herbe haute près du camp, elle se change en graines rares.
+
 ## Version 1.13
 - **La planète a du relief** : trois massifs de 38 à 47 m, avec des crêtes, des vallons, de la roche nue et du givre au sommet, et sept
   collines. Le premier massif se voit depuis le QG. La planète garde sa taille.

@@ -5,7 +5,7 @@
 class_name Jardin
 extends RefCounted
 
-const VERSION := 1
+const VERSION := 2                              # 2 : chaque village a sa direction « d » sur le globe (les cartes 1 restent lisibles)
 const M := 32                                   # 32 x 32 carrés par face : 6 144 carrés de 8 x 8 cases
 const B := Globe.N / M
 const TAILLE := 6 * M * M
@@ -42,7 +42,9 @@ static func carte(eco: Economie, jardinier: String) -> Dictionary:
 		octets[k] = clampi(roundi(somme[k] / (B * B) * 255.0), 0, 255)
 	var villages := []
 	for v in eco.villages:
-		villages.append({"nom": v.nom(), "rang": v.rang(), "habitants": v.habitants})
+		var c: Vector3 = v.centre.normalized()
+		villages.append({"nom": v.nom(), "rang": v.rang(), "habitants": v.habitants,
+			"d": [snappedf(c.x, 0.01), snappedf(c.y, 0.01), snappedf(c.z, 0.01)]})
 	return {"version": VERSION, "jardinier": _texte(jardinier), "vie": snappedf(total / Globe.CASES, 0.0001),
 		"carte": Marshalls.raw_to_base64(octets.compress(FileAccess.COMPRESSION_ZSTD)),
 		"plantes": eco.plantes.size(), "animaux": eco.arche.relachees(), "villages": villages,
@@ -50,7 +52,7 @@ static func carte(eco: Economie, jardinier: String) -> Dictionary:
 
 ## La carte reçue est-elle sûre et complète ? Rend une copie propre, ou {} si elle est refusée.
 static func valide(d: Variant) -> Dictionary:
-	if not d is Dictionary or int(d.get("version", 0)) != VERSION:
+	if not d is Dictionary or not int(_nombre(d.get("version"))) in [1, VERSION]:
 		return {}
 	var c: Variant = d.get("carte")
 	if not c is String or c.length() > MAX_CARTE or lire_carte(d).size() != TAILLE:
@@ -60,8 +62,12 @@ static func valide(d: Variant) -> Dictionary:
 	if bruts is Array:
 		for v in bruts.slice(0, MAX_VILLAGES):
 			if v is Dictionary:
-				villages.append({"nom": _texte(v.get("nom", "")), "rang": clampi(int(_nombre(v.get("rang"))), 0, Village.RANGS.size() - 1),
-					"habitants": clampi(int(_nombre(v.get("habitants"))), 0, 9999)})
+				var propre := {"nom": _texte(v.get("nom", "")), "rang": clampi(int(_nombre(v.get("rang"))), 0, Village.RANGS.size() - 1),
+					"habitants": clampi(int(_nombre(v.get("habitants"))), 0, 9999)}
+				var dir := _direction(v.get("d"))
+				if dir != Vector3.ZERO:
+					propre.d = [dir.x, dir.y, dir.z]
+				villages.append(propre)
 	return {"version": VERSION, "jardinier": _texte(d.get("jardinier", "")), "vie": clampf(_nombre(d.get("vie")), 0.0, 1.0),
 		"carte": c, "plantes": clampi(int(_nombre(d.get("plantes"))), 0, 999999),
 		"animaux": clampi(int(_nombre(d.get("animaux"))), 0, 99), "villages": villages,
@@ -134,6 +140,14 @@ static func bosquets(octets: PackedByteArray, combien: int, graine := 7) -> Pack
 			faits.append(d)
 	return faits
 
+## Où est chaque village d'une carte (déjà validée) sur le globe : une direction par village, ou Vector3.ZERO si la
+## carte est d'avant la version 2 (on ne sait pas où il est).
+static func lieux_villages(d: Dictionary) -> PackedVector3Array:
+	var lieux := PackedVector3Array()
+	for v in d.get("villages", []):
+		lieux.append(_direction(v.get("d")))
+	return lieux
+
 ## Les villages d'une carte (déjà validée), en lignes lisibles : « Les Saules, hameau, 9 habitants ».
 static func lignes_villages(d: Dictionary) -> PackedStringArray:
 	var lignes := PackedStringArray()
@@ -142,6 +156,16 @@ static func lignes_villages(d: Dictionary) -> PackedStringArray:
 		lignes.append("%s, %s, %d habitant%s" % [nom, str(Village.RANGS[v.rang].nom).to_lower(), v.habitants,
 			"s" if v.habitants > 1 else ""])
 	return lignes
+
+## Trois nombres en une direction (longueur 1), ou Vector3.ZERO s'ils sont absents ou absurdes.
+static func _direction(x: Variant) -> Vector3:
+	if not x is Array or x.size() != 3:
+		return Vector3.ZERO
+	var v := Vector3(clampf(_nombre(x[0]), -1.0, 1.0), clampf(_nombre(x[1]), -1.0, 1.0), clampf(_nombre(x[2]), -1.0, 1.0))
+	if v.length_squared() < 0.25:                # trop court pour être une vraie direction arrondie
+		return Vector3.ZERO
+	v = v.normalized()
+	return Vector3(snappedf(v.x, 0.001), snappedf(v.y, 0.001), snappedf(v.z, 0.001))
 
 static func _texte(t: Variant) -> String:
 	var s := str(t) if t is String or t is StringName else ""

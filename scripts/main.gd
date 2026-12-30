@@ -207,10 +207,13 @@ var lbl_compte: Label
 var legende: Label
 var champ_ami := LineEdit.new()
 var liste_amis := VBoxContainer.new()
-var ligne_cadeau := HBoxContainer.new()  # « Pour X : petit mot, Graines rares, Coup d'arrosoir »
+var ligne_cadeau := VBoxContainer.new()  # « Pour X : petit mot, Graines rares, Coup d'arrosoir », puis « ou une bouture »
 var lbl_cadeau: Label
 var champ_mot := LineEdit.new()
 var pour_qui := ""                       # l'ami à qui on prépare un cadeau
+var choix_bouture := OptionButton.new()  # quelle espèce offrir en bouture (celles qu'on a plantées)
+var ligne_bouture := HBoxContainer.new()
+var btn_bouture: Button
 const LEGENDE := "Ta carte postale, vue d'en haut :\nc'est ce que tes amis verront\nde ton jardin."
 
 var ui := CanvasLayer.new()
@@ -1215,7 +1218,11 @@ func _capturer() -> void:
 			for c in Globe.autour(Economie.BASE.rotated(Vector3.FORWARD, 1.1), 70.0):
 				eco.vie[c] = 0.4
 			var carte := Jardin.carte(eco, "Aube")
-			carte.villages = [{"nom": "Les Saules", "rang": 2, "habitants": 14}, {"nom": "Brume-Haute", "rang": 1, "habitants": 7}]
+			var saules := Economie.BASE.rotated(Vector3.RIGHT, 0.75)
+			var brume := Economie.BASE.rotated(Vector3.FORWARD, 0.3).rotated(Vector3.RIGHT, 0.3)
+			carte.villages = [{"nom": "Les Saules", "rang": 2, "habitants": 14, "d": [saules.x, saules.y, saules.z]},
+				{"nom": "Brume-Haute", "rang": 1, "habitants": 7, "d": [brume.x, brume.y, brume.z]},
+				{"nom": "Ancien", "rang": 0, "habitants": 4}]
 			carte.plantes = 412
 			carte.animaux = 5
 			visite.ouvrir(Jardin.valide(JSON.parse_string(JSON.stringify(carte))))
@@ -2402,16 +2409,30 @@ func _panneau_compte(p: VBoxContainer) -> void:
 	boite.add_child(defile)
 	liste_amis.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	defile.add_child(liste_amis)
-	ligne_cadeau.add_theme_constant_override("separation", 6)   # un cadeau par ami et par jour (Cadeaux)
-	ligne_cadeau.visible = false
+	ligne_cadeau.visible = false                                # un cadeau par ami et par jour (Cadeaux)
 	boite.add_child(ligne_cadeau)
-	lbl_cadeau = _texte(ligne_cadeau, 14, Carte.ENCRE)
-	_champ_papier(ligne_cadeau, champ_mot, 150)
+	var ligne1 := HBoxContainer.new()
+	ligne1.add_theme_constant_override("separation", 6)
+	ligne_cadeau.add_child(ligne1)
+	lbl_cadeau = _texte(ligne1, 14, Carte.ENCRE)
+	_champ_papier(ligne1, champ_mot, 150)
 	champ_mot.placeholder_text = "Petit mot (facultatif)"
 	champ_mot.max_length = Cadeaux.MAX_MOT
 	for sorte in Cadeaux.SORTES:
-		_bouton(ligne_cadeau, Cadeaux.SORTES[sorte].nom, _offrir.bind(sorte)).tooltip_text = Cadeaux.SORTES[sorte].effet
-	_bouton(ligne_cadeau, "×", func() -> void: ligne_cadeau.visible = false)
+		_bouton(ligne1, Cadeaux.SORTES[sorte].nom, _offrir.bind(sorte)).tooltip_text = Cadeaux.SORTES[sorte].effet
+	_bouton(ligne1, "×", func() -> void: ligne_cadeau.visible = false)
+	ligne_bouture.add_theme_constant_override("separation", 6)    # échanger des espèces : une bouture d'une plante qu'on a plantée
+	ligne_cadeau.add_child(ligne_bouture)
+	_texte(ligne_bouture, 14, Carte.ENCRE).text = "ou une bouture de :"
+	choix_bouture.add_theme_font_size_override("font_size", 14)
+	choix_bouture.custom_minimum_size.x = 170
+	Carte.habiller(choix_bouture)
+	choix_bouture.tooltip_text = "Une espèce que tu as plantée : elle poussera près de sa capsule"
+	ligne_bouture.add_child(choix_bouture)
+	btn_bouture = _bouton(ligne_bouture, "Offrir la bouture", func() -> void:
+		if choix_bouture.selected >= 0:
+			_offrir(Cadeaux.sorte_bouture(choix_bouture.get_item_id(choix_bouture.selected))))
+	btn_bouture.tooltip_text = "Échanger des espèces : elle poussera chez ton ami, gratuite"
 	lbl_compte = _texte(boite, 14, Carte.DOUX)
 	lbl_compte.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lbl_compte.custom_minimum_size.x = 380
@@ -2509,6 +2530,12 @@ func _ouvrir_cadeaux() -> void:
 func _preparer_cadeau(nom: String) -> void:
 	pour_qui = nom
 	lbl_cadeau.text = "Pour %s :" % nom
+	choix_bouture.clear()
+	for e in Cadeaux.boutures_possibles(eco):
+		choix_bouture.add_item(Economie.PLANTES[e].nom, e)
+	if choix_bouture.item_count > 0:
+		choix_bouture.select(choix_bouture.item_count - 1)     # la plus belle qu'on ait
+	ligne_bouture.visible = choix_bouture.item_count > 0
 	ligne_cadeau.visible = true
 	champ_mot.grab_focus()
 
@@ -2541,7 +2568,7 @@ func _montrer_amis(d: Variant) -> void:
 		else:
 			t.text = nom + (" : pas encore de carte" if a.get("me_suit") == true else " : ne t'a pas encore ajouté")
 		if a.get("peut_offrir") == true:
-			_bouton(ligne, "Offrir", _preparer_cadeau.bind(nom)).tooltip_text = "Un cadeau par jour : graines rares ou coup d'arrosoir"
+			_bouton(ligne, "Offrir", _preparer_cadeau.bind(nom)).tooltip_text = "Un cadeau par jour : graines rares, coup d'arrosoir ou bouture"
 
 func _ouvrir_meuble(id: String) -> void:
 	match id:

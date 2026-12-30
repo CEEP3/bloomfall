@@ -1,5 +1,5 @@
 ## Visite en 3D du jardin d'un ami (lot 2, « les jardins des amis ») : son globe, coloré d'après sa carte postale,
-## avec des arbres là où sa planète a reverdi, et la liste de ses villages. Affichage seul : la carte vient de
+## avec des arbres là où sa planète a reverdi, ses villages posés à leur place (cartes de version 2) et leur liste. Affichage seul : la carte vient de
 ## Jardin.valide() et toutes les couleurs et positions de Jardin. On fait tourner le globe à la souris (glisser),
 ## la molette rapproche, Échap ou « Retour » referme.
 class_name Visite
@@ -12,6 +12,9 @@ const RECUL_MAX := 6.0
 var vue := SubViewport.new()
 var globe := MeshInstance3D.new()
 var arbres := MultiMeshInstance3D.new()
+var maisons := MultiMeshInstance3D.new()   # les murs de toutes les maisons des villages, en un seul dessin
+var toits := MultiMeshInstance3D.new()     # et leurs toits, en un autre
+var noms := Node3D.new()                   # le nom de chaque village, au-dessus de ses maisons
 var pivot := Node3D.new()               # ce qui tourne : le globe et ses arbres
 var camera := Camera3D.new()
 var titre: Label
@@ -62,6 +65,9 @@ func _faire_scene() -> void:
 	vue.add_child(pivot)
 	pivot.add_child(globe)
 	pivot.add_child(arbres)
+	pivot.add_child(maisons)
+	pivot.add_child(toits)
+	pivot.add_child(noms)
 	# Le halo bleuté autour de la planète : une sphère un peu plus grande, plus claire sur les bords.
 	var halo := MeshInstance3D.new()
 	var boule := SphereMesh.new()
@@ -139,6 +145,7 @@ func ouvrir(carte: Dictionary, moi := false) -> void:
 		return
 	globe.mesh = _globe(octets)
 	arbres.multimesh = _arbres(Jardin.bosquets(octets, ARBRES, hash(carte.carte)))
+	_villages(carte)
 	titre.text = "Ta planète" if moi else "Chez %s" % (carte.jardinier if carte.jardinier != "" else "ton ami")
 	var t := "%s de planète vivante\n%d plante(s), %d espèce(s) d'animaux relâchée(s)" % [
 		str(snappedf(carte.vie * 100.0, 0.1)).replace(".", ",") + " %", carte.plantes, carte.animaux]
@@ -166,6 +173,12 @@ func _process(delta: float) -> void:
 	repos -= delta
 	if not tirer and repos <= 0.0:
 		pivot.rotate(Vector3.UP, delta * 0.12)
+	# Les noms des villages s'effacent doucement quand leur village part de l'autre côté de la planète.
+	for nom: Label3D in noms.get_children():
+		var ou := nom.global_position
+		var face := ou.normalized().dot((camera.global_position - ou).normalized())
+		nom.modulate.a = clampf((face - 0.05) * 5.0, 0.0, 1.0)
+		nom.outline_modulate.a = nom.modulate.a * 0.9
 
 func _gui_input(e: InputEvent) -> void:
 	if e is InputEventMouseButton:
@@ -211,6 +224,74 @@ func _globe(octets: PackedByteArray) -> ArrayMesh:
 	mat.roughness = 0.9
 	m.surface_set_material(0, mat)
 	return m
+
+## Chaque village dont on connaît la place : quelques maisons (plus il est grand, plus il y en a) et son nom.
+func _villages(carte: Dictionary) -> void:
+	for n in noms.get_children():
+		n.queue_free()
+	var lieux := Jardin.lieux_villages(carte)
+	var places: Array[Transform3D] = []
+	for k in lieux.size():
+		var haut := lieux[k]
+		if haut == Vector3.ZERO:
+			continue                    # carte d'avant la version 2 : le village est seulement dans la liste
+		var v: Dictionary = carte.villages[k]
+		var cote := haut.cross(Vector3.FORWARD if absf(haut.y) > 0.9 else Vector3.UP).normalized()
+		var devant := cote.cross(haut)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = k * 7 + 1
+		@warning_ignore("integer_division")
+		var combien := mini(3 + 2 * int(v.rang) + int(v.habitants) / 6, 12)
+		for m in combien:
+			var angle := rng.randf() * TAU
+			var loin := 0.01 + 0.035 * sqrt(rng.randf())
+			var ici := (haut + (cote * cos(angle) + devant * sin(angle)) * loin).normalized()
+			var c2 := ici.cross(Vector3.FORWARD if absf(ici.y) > 0.9 else Vector3.UP).normalized()
+			var b := Basis(c2, ici, c2.cross(ici)).rotated(ici, rng.randf() * TAU)
+			places.append(Transform3D(b, ici))
+		var nom := Label3D.new()
+		nom.text = v.nom if v.nom != "" else "Sans nom"
+		nom.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		nom.fixed_size = true
+		nom.pixel_size = 0.0008
+		nom.font_size = 28
+		nom.outline_size = 9
+		nom.no_depth_test = true        # jamais coupé par le bord du globe : _process l'efface quand il passe derrière
+		nom.offset = Vector2(0.0, 22.0)
+		nom.modulate = Color(1.0, 0.95, 0.8)
+		nom.outline_modulate = Color(0.05, 0.05, 0.08, 0.9)
+		nom.position = haut * 1.03
+		noms.add_child(nom)
+	maisons.multimesh = _multi(_mur(), places, Vector3(0.0, 0.009, 0.0))
+	toits.multimesh = _multi(_toit(), places, Vector3(0.0, 0.0225, 0.0))
+
+func _multi(forme: Mesh, places: Array[Transform3D], hausse: Vector3) -> MultiMesh:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = forme
+	mm.instance_count = places.size()
+	for k in places.size():
+		var t := places[k]
+		mm.set_instance_transform(k, Transform3D(t.basis, t.origin + t.basis * hausse))
+	return mm
+
+func _mur() -> Mesh:
+	var boite := BoxMesh.new()
+	boite.size = Vector3(0.019, 0.018, 0.015)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.86, 0.78, 0.62)
+	mat.roughness = 0.9
+	boite.material = mat
+	return boite
+
+func _toit() -> Mesh:
+	var prisme := PrismMesh.new()
+	prisme.size = Vector3(0.024, 0.009, 0.019)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.72, 0.30, 0.20)
+	mat.roughness = 0.85
+	prisme.material = mat
+	return prisme
 
 ## De petits sapins (cônes verts) posés debout sur la planète.
 func _arbres(lieux: PackedVector3Array) -> MultiMesh:

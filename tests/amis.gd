@@ -119,7 +119,10 @@ func _essais() -> void:
 	dit(ami in j.legende.text, j.legende.text.replace("\n", " "))
 	await photo("3-carte-de-l-ami")
 	# Les cadeaux : un par ami et par jour, ouverts au passage au QG.
+	j.eco.plantes.append({"e": 2, "d": Globe.avancer(Economie.BASE, Globe.tangente(Economie.BASE), 30.0), "age": 0.0})
 	dit(presser(j.liste_amis, "Offrir") and j.ligne_cadeau.visible, "« Offrir » ouvre la ligne du cadeau : %s" % j.lbl_cadeau.text)
+	dit(j.ligne_bouture.visible and j.choix_bouture.item_count == 1 and j.choix_bouture.get_item_text(j.choix_bouture.selected) == "Bouleau",
+		"un bouleau planté : on peut en offrir une bouture")
 	await taper(j.champ_mot, "Bravo")
 	await photo("5-cadeau")
 	presser(e, "Graines rares")
