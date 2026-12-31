@@ -1331,6 +1331,11 @@ func _capturer() -> void:
 				recit.animer(0.1)
 		elif args[3] == "carnet":
 			e_carnet()
+		elif args[3] == "herbier":               # le carnet avec deux espèces croisées et une piste
+			e_carnet()
+			for e in 4:
+				eco.plantes.append({"e": e, "d": Globe.avancer(Economie.BASE, Vector3.FORWARD, 30.0 + 8.0 * e), "age": 999.0})
+			eco.herbier.trouvees = [0, 3]
 		elif args[3].begins_with("reglages"):    # reglagesSon, reglagesImage, reglagesPause…
 			inclinaison = 62.0
 			reglages.ouvrir(args[3].substr(8))
@@ -2077,9 +2082,24 @@ func _afficher_carnet() -> void:
 		if k == 1:
 			t += "\n\n[color=#8a6a5c]Aussi possible[/color]"
 		t += "\n%s[font_size=%d]%s[/font_size]\n[color=#6b5650]%s%s[/color]" % ["\n" if k == 0 else "", 21 if k == 0 else 17, reste[k].nom, reste[k].aide if k == 0 else "", ("\n" if k == 0 else "") + reste[k].etat if reste[k].etat != "" else ""]
+	t += _texte_herbier()
 	var nouveau := Recit.lier(t)
 	if lbl_carnet.text != nouveau:
 		lbl_carnet.text = nouveau
+
+## Le bas du carnet : les pages de l'herbier, les croisements trouvés, et une piste pour le suivant.
+func _texte_herbier() -> String:
+	var pages := eco.herbier.pages()
+	var t := "\n\n[color=#8a6a5c]Herbier[/color]  [font_size=15][color=#6b5650]%d pages sur %d[/color][/font_size]" % [pages.filter(func(x): return x.connue).size(), pages.size()]
+	var croises := pages.filter(func(x): return x.sorte == "croisement")
+	var vus := croises.filter(func(x): return x.connue).map(func(x): return x.nom)
+	if not vus.is_empty():
+		t += "\n[font_size=15]Croisées : %s[/font_size]" % ", ".join(vus)
+	for x in croises:
+		if not x.connue and x.texte.begins_with("plante"):
+			t += "\n[font_size=15][color=#6b5650]Piste : %s.[/color][/font_size]" % x.texte
+			break
+	return t
 
 ## Une étape vient d'être franchie : un petit mot, et l'idée suivante. Jamais par-dessus un autre message.
 func _suivre_carnet(dt: float) -> void:

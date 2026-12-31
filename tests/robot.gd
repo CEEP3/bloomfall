@@ -28,8 +28,12 @@ func _init() -> void:
 	var arrivee := -1.0
 	var vus: Array[float] = []               # quand chaque véhicule a été acheté
 	var premier_drone := -1.0
+	var croises := 0
 	while t < DUREE:
 		var but := _spirale(ecart, angle)
+		if eco.herbier.trouvees.size() > croises:
+			croises = eco.herbier.trouvees.size()
+			print("%d min : HERBIER, %s" % [int(t / 60.0), Herbier.CROISEMENTS[eco.herbier.trouvees[-1]].nom])
 		if eco.reserve <= 0.01 and not retour:
 			retour = true
 			qg = t - visite > 240.0 and (A_L_ETABLI.any(func(id): return eco.peut_acheter(id)) or eco.arche.etats.any(func(s): return s.etat == Arche.PRETE) or (eco.achetes < 10 and eco.seve >= Economie.VEHICULES[eco.achetes].cout))
@@ -175,6 +179,7 @@ func _init() -> void:
 	copie.charger(vieille)
 	print("Ancienne partie, 11 h d'absence : %s, %d villages, %d ms" % ["OK" if copie.villages.size() >= eco.villages.size() else "ÉCHEC", copie.villages.size(), Time.get_ticks_msec() - u])
 	print("OK surprises : %d, ressemés : %d" % [eco.arche.surprises.size(), eco.arche.ressemes])
+	print("OK herbier : %d croisements sur %d (%s), %d pages sur %d" % [eco.herbier.trouvees.size(), Herbier.CROISEMENTS.size(), ", ".join(eco.herbier.trouvees.map(func(k): return Herbier.CROISEMENTS[k].nom)), eco.herbier.remplies().x, eco.herbier.remplies().y])
 	print("OK fin : %d rochers cassés, %d colonies" % [cassees, eco.colonies.size()])
 	quit(0 if globe_ok else 1)
 

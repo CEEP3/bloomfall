@@ -1,5 +1,14 @@
 # Journal des versions
 
+## Version 1.16
+- **L'herbier** (début du lot 3) : deux plantes adultes d'espèces différentes, plantées tout près l'une de l'autre, finissent par se
+  croiser. Six espèces nouvelles à découvrir : Baie-lanterne, Fleur de givre, Pommier rampant, Arbre lumineux, Chêne-nuage et Arbre
+  à miel. Chacune donne **5 % de sève en plus** à toutes les plantes.
+- Le carnet de Pousse (tablette ouverte) montre l'herbier : les pages remplies (plantes, espèces croisées, animaux revenus), les
+  croisements trouvés, et une piste pour le suivant quand on a déjà planté les deux parents.
+- La découverte « Grand herbier » des villages double la chance de croisement.
+- **Parties déjà commencées** : l'herbier démarre vide ; les plantes déjà adultes peuvent se croiser tout de suite.
+
 ## Version 1.13
 - **La planète a du relief** : trois massifs de 38 à 47 m, avec des crêtes, des vallons, de la roche nue et du givre au sommet, et sept
   collines. Le premier massif se voit depuis le QG. La planète garde sa taille.

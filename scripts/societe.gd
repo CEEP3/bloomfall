@@ -12,7 +12,7 @@ const DECOUVERTES := {
 	"terreau":    {"nom": "Terreau vivant",        "effet": "les jardiniers travaillent moitié plus vite", "cout": 140.0, "rang": 0, "image": "buisson"},
 	"maisons":    {"nom": "Maisons hautes",        "effet": "deux places de plus par grande maison",      "cout": 260.0, "rang": 1, "image": "dome"},
 	"greniers":   {"nom": "Greniers et citernes",  "effet": "on mange et on boit 20 % de moins",          "cout": 360.0, "rang": 1, "image": "reservoir"},
-	"herbier":    {"nom": "Grand herbier",         "effet": "les chercheurs trouvent moitié plus vite",   "cout": 460.0, "rang": 1, "image": "fleurs"},
+	"herbier":    {"nom": "Grand herbier",         "effet": "chercheurs moitié plus rapides, croisements deux fois plus fréquents", "cout": 460.0, "rang": 1, "image": "fleurs"},
 	"racines":    {"nom": "Racines sœurs",         "effet": "la cendre profonde s'ouvre deux fois plus vite", "cout": 560.0, "rang": 1, "image": "rendement"},
 	"veillees":   {"nom": "Veillées",              "effet": "+7 de bonheur dans tous les villages",       "cout": 900.0, "rang": 2, "image": "panneaux"},
 	"outils":     {"nom": "Outils légers",         "effet": "tout le monde travaille 15 % plus vite",     "cout": 1200.0, "rang": 2, "image": "vitesse"},
