@@ -49,6 +49,7 @@ var _voulus: Array = []              # carrés visibles, du plus proche au plus 
 var _ombres_plantes: Array = []
 var _ombres_murs: Array[MultiMesh] = []      # cabanes a, b, c, maison, pompe, éolienne, école, marché
 var _plantes: Array = []             # [niveau de détail][espèce] : de près, à mi-distance, de loin (sans ombre)
+var _croisees: Array = []            # [niveau de détail][croisement de l'herbier] : la forme de l'espèce de base, ses couleurs à elle
 var _forestiers := MultiMesh.new()
 var _attente_plantes := 0.0
 var _drones := MultiMesh.new()
@@ -95,6 +96,13 @@ func preparer(e: Economie) -> void:
 			var gp := _groupe(Nature.maille(nom, niveau), 64, false)
 			gp.mesh.surface_set_material(0, Nature.matiere(nom, niveau == 0))
 			_plantes[niveau].append(gp)
+		_croisees.append([])
+		for c in Herbier.CROISEMENTS:
+			var nom: String = Nature.ESPECES[c.base]
+			var gc := _groupe(Nature.maille(nom, niveau), 8, false)
+			gc.mesh = gc.mesh.duplicate()    # la maille est partagée : sa copie porte la matière teintée
+			gc.mesh.surface_set_material(0, matiere_croisee(c, niveau == 0))
+			_croisees[niveau].append(gc)
 	for nom in Nature.ESPECES:           # les ombres : le modèle le plus simple suffit
 		_ombres_plantes.append(_ombre(Nature.maille(nom, 2), Nature.matiere(nom)))
 	_forestiers = _groupe(Nature.construction("forestier", 0), 12, true)
@@ -727,20 +735,27 @@ func _montrer_plantes(dt: float) -> void:
 		return
 	_attente_plantes = 0.0
 	eco.plantes_changees = false
-	var nb := [[0, 0, 0, 0, 0], [0, 0, 0, 0, 0], [0, 0, 0, 0, 0]]
-	var vues: Array[Vector2i] = []       # seulement celles des environs (toutes, vu de l'espace)
+	var nc := Herbier.CROISEMENTS.size()
+	var nb := []                         # [niveau][espèce] puis, après les 5 espèces, [niveau][5 + croisement]
+	for niveau in 3:
+		nb.append([])
+		nb[niveau].resize(5 + nc)
+		nb[niveau].fill(0)
+	var vues: Array[Vector3i] = []       # seulement celles des environs (toutes, vu de l'espace) : plante, niveau, groupe
 	for k in eco.plantes.size():
 		if _centre == Vector3.ZERO or eco.plantes[k].d.dot(_centre) > 0.90:
 			var niveau := _niveau(eco.plantes[k].d)
-			vues.append(Vector2i(k, niveau))
-			nb[niveau][eco.plantes[k].e] += 1
+			var x := Herbier.croisee(eco.plantes[k])
+			var g: int = eco.plantes[k].e if x < 0 else 5 + x
+			vues.append(Vector3i(k, niveau, g))
+			nb[niveau][g] += 1
 	for niveau in 3:
-		for e in 5:
-			var g: MultiMesh = _plantes[niveau][e]
-			if nb[niveau][e] > g.instance_count:
-				g.instance_count = nb[niveau][e] * 2
-			g.visible_instance_count = nb[niveau][e]
-			nb[niveau][e] = 0
+		for g in 5 + nc:
+			var mm: MultiMesh = _plantes[niveau][g] if g < 5 else _croisees[niveau][g - 5]
+			if nb[niveau][g] > mm.instance_count:
+				mm.instance_count = nb[niveau][g] * 2
+			mm.visible_instance_count = nb[niveau][g]
+			nb[niveau][g] = 0
 	var portent := [[], [], [], [], []]
 	for q in vues:
 		var k := q.x
@@ -749,12 +764,23 @@ func _montrer_plantes(dt: float) -> void:
 		t *= 0.82 + 0.36 * fposmod(k * 0.618, 1.0)
 		var large := 0.92 + 0.2 * fposmod(k * 0.377, 1.0)
 		var pose := Transform3D(repere(p.d, k * 1.7).scaled_local(Vector3(t * large, t, t * large)), Globe.point(p.d) - p.d * 0.05)
-		_plantes[q.y][p.e].set_instance_transform(nb[q.y][p.e], pose)
+		var mm: MultiMesh = _plantes[q.y][q.z] if q.z < 5 else _croisees[q.y][q.z - 5]
+		mm.set_instance_transform(nb[q.y][q.z], pose)
 		if q.y < 2 and p.e > 0:
 			portent[p.e].append(pose)
-		nb[q.y][p.e] += 1
+		nb[q.y][q.z] += 1
 	for e in 5:
 		_remplir(_ombres_plantes[e], portent[e])
+
+## La matière d'une espèce croisée : celle de son espèce de base, repeinte.
+static func matiere_croisee(c: Dictionary, efface: bool) -> ShaderMaterial:
+	var m := Nature.matiere(Nature.ESPECES[c.base], efface)
+	m.set_shader_parameter("bas1", c.bas)
+	m.set_shader_parameter("haut1", c.haut)
+	m.set_shader_parameter("fruit", c.fruit)
+	m.set_shader_parameter("lueur", c.lueur)
+	m.set_shader_parameter("varie", 0.0)
+	return m
 
 func _niveau(d: Vector3) -> int:
 	if _centre == Vector3.ZERO:

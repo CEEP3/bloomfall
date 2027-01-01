@@ -7,6 +7,10 @@
 - Le carnet de Pousse (tablette ouverte) montre l'herbier : les pages remplies (plantes, espèces croisées, animaux revenus), les
   croisements trouvés, et une piste pour le suivant quand on a déjà planté les deux parents.
 - La découverte « Grand herbier » des villages double la chance de croisement.
+- **Planter les espèces croisées** : une fois découverte, chaque espèce se plante avec la tablette (bouton « l'herbier », à côté de
+  « une par une » et « une forêt »). Elle a la forme de l'un de ses parents, avec ses propres couleurs (baies orange qui luisent,
+  pétales de givre, feuillage doré ou blanc comme la brume), coûte 1,5 fois plus et donne **1,6 fois plus de sève**. Une plante
+  croisée ne se recroise pas. À plusieurs, tout l'équipage voit l'herbier de l'hôte et peut planter ses espèces.
 - **Parties déjà commencées** : l'herbier démarre vide ; les plantes déjà adultes peuvent se croiser tout de suite.
 
 ## Version 1.13

@@ -1200,7 +1200,7 @@ func drones_en_attente() -> int:
 # --- Plantes ---
 
 func nombre_plantes(e: int) -> int:
-	return plantes.reduce(func(n, p): return n + int(p.e == e and not p.has("cadeau")), 0)
+	return plantes.reduce(func(n, p): return n + int(p.e == e and not p.has("cadeau") and not p.has("x")), 0)
 
 func cout_plante(e: int) -> float:
 	return ceil(PLANTES[e].cout * pow(PLANTES[e].facteur, nombre_plantes(e)))
@@ -1243,6 +1243,19 @@ func planter(e: int, d: Vector3) -> bool:
 		return false
 	seve -= cout_plante(e)
 	plantes.append({"e": e, "d": d, "age": 0.0})
+	plantes_changees = true
+	return true
+
+## Une espèce croisée de l'herbier : la forme et la pousse de son espèce de base, plus de sève.
+func planter_croisee(k: int, d: Vector3) -> bool:
+	if not herbier.trouvees.has(k):
+		return false
+	var e: int = Herbier.CROISEMENTS[k].base
+	var prix := herbier.cout(k)
+	if seve < prix or refus_plante(e, d) != "":
+		return false
+	seve -= prix
+	plantes.append({"e": e, "x": k, "d": d, "age": 0.0})
 	plantes_changees = true
 	return true
 
@@ -1356,7 +1369,7 @@ func _grandir(dt: float) -> void:
 		if p.age < PLANTES[p.e].duree:
 			p.age += dt
 			plantes_changees = true
-		total += PLANTES[p.e].seve * taille_plante(p)
+		total += Herbier.seve_de(p) * taille_plante(p)
 	_prod_plantes = total
 
 func _recolter(dt: float) -> void:
@@ -1618,6 +1631,7 @@ func faire(action: String, a: Array):
 		"acheter": return a[0] in AMELIORATIONS and acheter(a[0], a[1])
 		"planter": return planter(clampi(a[0], 0, PLANTES.size() - 1), a[1])
 		"foret": return planter_foret(clampi(a[0], 0, PLANTES.size() - 1), a[1])
+		"croisee": return planter_croisee(clampi(int(a[0]), 0, Herbier.CROISEMENTS.size() - 1), a[1])
 		"rendre": return a[0] in PIECES and rendre(a[0])
 		"equiper": return a[0] < villages.size() and villages[a[0]].equiper(a[1])
 		"metier":

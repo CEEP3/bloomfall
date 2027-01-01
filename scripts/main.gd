@@ -22,6 +22,7 @@ var atelier: Node3D
 var boutons_plantes: Array[Carte] = []
 var btns_foret: Array[Button] = []
 var rang_plantes: HBoxContainer
+var boutons_croisees: Array[Carte] = []  # les espèces nées dans l'herbier, une fois découvertes
 var lbl_refus: Label                    # pourquoi rien ne peut être planté ici
 var arche: Control
 var btn_arche: Button
@@ -144,6 +145,7 @@ var coin_ecran := false              # petite fenêtre toujours visible, dans un
 var fenetre_avant := Rect2i()
 var mode_avant := 0
 var foret := false                    # la tablette plante par forêts entières
+var de_l_herbier := false             # la tablette propose les espèces croisées de l'herbier
 var survol := -1                      # la plante dont le bouton est sous la souris
 var camera := Camera3D.new()
 var env := Environment.new()
@@ -1033,6 +1035,16 @@ func _capturer() -> void:
 				var e: int = [0, 1, 2, 3, 4, 0, 2, 1, 3, 0][k % 10]
 				if eco.refus_plante(e, d) == "":
 					eco.plantes.append({"e": e, "d": d, "age": 9999.0})
+			if args[3] == "vitrine-herbier":  # une plante sur deux est une espèce croisée, et la tablette les propose
+				eco.herbier.trouvees = range(Herbier.CROISEMENTS.size())
+				for k in eco.plantes.size():
+					var x := range(Herbier.CROISEMENTS.size()).filter(func(n): return Herbier.CROISEMENTS[n].base == eco.plantes[k].e)
+					if k % 2 == 1 and not x.is_empty():
+						eco.plantes[k].x = x[k / 2 % x.size()]
+				eco.seve = 5000.0
+				eco.total_seve = 1.0e6
+				de_l_herbier = true
+				_basculer_tablette.call_deferred()
 			eco.plantes_changees = true
 			vie_montree = 1.0
 			inclinaison = 70.0 if args[3] == "vitrine" else 45.0
@@ -2019,8 +2031,8 @@ func _interface() -> void:
 	var planter := _texte(rang_plantes, 19, Carte.BRIQUE)
 	planter.text = "Planter"
 	planter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for k in 2:                              # une par une, ou par forêt entière
-		var b := _bouton(rang_plantes, ["une par une", "une forêt"][k], _choisir_foret.bind(k == 1))
+	for k in 3:                              # une par une, par forêt entière, ou les espèces de l'herbier
+		var b := _bouton(rang_plantes, ["une par une", "une forêt", "l'herbier"][k], _choisir_foret.bind(k == 1) if k < 2 else _choisir_herbier)
 		_serrer(b)
 		btns_foret.append(b)
 	lbl_refus = _texte(a[1], 14, Carte.BRIQUE)
@@ -2029,6 +2041,12 @@ func _interface() -> void:
 		b.mouse_entered.connect(func(): survol = e)
 		b.mouse_exited.connect(func(): survol = -1)
 		boutons_plantes.append(b)
+	for k in Herbier.CROISEMENTS.size():
+		var c: Dictionary = Herbier.CROISEMENTS[k]
+		var b := _carte(a[1], Nature.ESPECES[c.base], _planter_croisee.bind(k), Vector2(350, 48))
+		b._image.modulate = c.haut.lerp(Color.WHITE, 0.2)
+		b.visible = false
+		boutons_croisees.append(b)
 	btn_registre = _bouton(a[1], "Les villages", _ouvrir_registre)
 	_serrer(btn_registre)
 	a[1].add_theme_constant_override("separation", 6)
@@ -3453,6 +3471,9 @@ func _planter(e: int) -> void:
 	else:
 		_faire("planter", [e, _ou_planter()], _plante_ok.bind("plante"))
 
+func _planter_croisee(k: int) -> void:
+	_faire("croisee", [k, _ou_planter()], _plante_ok.bind("plante"))
+
 func _plante_ok(ok, son: String) -> void:
 	if ok:
 		sons.jouer(son)
@@ -3461,6 +3482,12 @@ func _plante_ok(ok, son: String) -> void:
 
 func _choisir_foret(oui: bool) -> void:
 	foret = oui
+	de_l_herbier = false
+	temps_ui = 1.0
+
+func _choisir_herbier() -> void:
+	foret = false
+	de_l_herbier = true
 	temps_ui = 1.0
 
 ## La forêt pousse devant Pousse, sans l'enfermer.
@@ -3613,12 +3640,18 @@ func _rafraichir_ui() -> void:
 		boutons["balise"].visible = eco.glace_proche(ici)
 		var ou := _ou_planter()
 		rang_plantes.visible = eco.plante_connue(0)
-		for k in 2:
-			btns_foret[k].disabled = foret == (k == 1)
+		btns_foret[2].visible = not eco.herbier.trouvees.is_empty()
+		if not btns_foret[2].visible:
+			de_l_herbier = false
+		for k in 3:
+			btns_foret[k].disabled = [not foret and not de_l_herbier, foret, de_l_herbier][k]
 			Carte.choisi(btns_foret[k], btns_foret[k].disabled)
 		var refus: Array[String] = []            # un par plante connue
+		if de_l_herbier:
+			for k in eco.herbier.plantables():
+				refus.append(eco.refus_plante(Herbier.CROISEMENTS[k].base, ou))
 		for e in boutons_plantes.size():
-			if eco.plante_connue(e):
+			if eco.plante_connue(e) and not de_l_herbier:
 				refus.append(eco.refus_plante(e, ou) if not foret else "" if eco.places_foret(e, _centre_foret(e)).size() >= 3 else "il faut un pré d'herbe haute, devant Pousse")
 		# La même raison pour toutes : on la dit une seule fois, au-dessus.
 		var commun: String = refus[0] if not refus.is_empty() and refus.count(refus[0]) == refus.size() else ""
@@ -3626,7 +3659,7 @@ func _rafraichir_ui() -> void:
 		lbl_refus.text = "Pas ici : " + commun
 		for e in boutons_plantes.size():
 			var b := boutons_plantes[e]
-			b.visible = eco.plante_connue(e)
+			b.visible = eco.plante_connue(e) and not de_l_herbier
 			if not b.visible:
 				continue
 			var non := refus[e]
@@ -3635,6 +3668,17 @@ func _rafraichir_ui() -> void:
 			var gain := "+%s sève/s, une fois adulte%s" % [_nombre(maxi(places, 1) * Economie.PLANTES[e].seve * eco.rendement()), "s" if foret else ""]
 			var nom: String = Economie.PLANTES[e].nom + ("  × %d" % (places if foret else eco.nombre_plantes(e)) if places > 0 and (foret or eco.nombre_plantes(e) > 0) else "")
 			b.montrer(nom, non.left(1).to_upper() + non.substr(1) if non != "" and commun == "" else gain, _nombre(prix) if places > 0 else "", non == "" and eco.seve >= prix)
+		for k in boutons_croisees.size():         # les espèces de l'herbier : une par une seulement
+			var b := boutons_croisees[k]
+			b.visible = de_l_herbier and eco.herbier.trouvees.has(k)
+			if not b.visible:
+				continue
+			var c: Dictionary = Herbier.CROISEMENTS[k]
+			var non := eco.refus_plante(c.base, ou)
+			var prix := eco.herbier.cout(k)
+			var n := eco.herbier.nombre(k)
+			var gain := "+%s sève/s, une fois adulte" % _nombre(Economie.PLANTES[c.base].seve * Herbier.SEVE_CROISEE * eco.rendement())
+			b.montrer(c.nom + ("  × %d" % n if n > 0 else ""), non.left(1).to_upper() + non.substr(1) if non != "" and commun == "" else gain, _nombre(prix), non == "" and eco.seve >= prix)
 	if qg.visible:
 		lbl_peuple.visible = not eco.villages.is_empty() or eco.arche.construite
 		lbl_peuple.text = "%d colons, %d villages  ·  nourriture %s, eau %s, bois %s, pierre %s" % [eco.population(), eco.villages.size(), _nombre(eco.nourriture), _nombre(eco.eau_a_boire), _nombre(eco.bois), _nombre(eco.pierre)]
