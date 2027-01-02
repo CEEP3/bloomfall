@@ -1,5 +1,22 @@
 # Journal des versions
 
+## Version 1.16
+- **L'herbier** (début du lot 3) : deux plantes adultes d'espèces différentes, plantées tout près l'une de l'autre, finissent par se
+  croiser. Six espèces nouvelles à découvrir : Baie-lanterne, Fleur de givre, Pommier rampant, Arbre lumineux, Chêne-nuage et Arbre
+  à miel. Chacune donne **5 % de sève en plus** à toutes les plantes.
+- Le carnet de Pousse (tablette ouverte) montre l'herbier : les pages remplies (plantes, espèces croisées, animaux revenus), les
+  croisements trouvés, et une piste pour le suivant quand on a déjà planté les deux parents.
+- La découverte « Grand herbier » des villages double la chance de croisement.
+- **Planter les espèces croisées** : une fois découverte, chaque espèce se plante avec la tablette (bouton « l'herbier », à côté de
+  « une par une » et « une forêt »). Elle a la forme de l'un de ses parents, avec ses propres couleurs (baies orange qui luisent,
+  pétales de givre, feuillage doré ou blanc comme la brume), coûte 1,5 fois plus et donne **1,6 fois plus de sève**. Une plante
+  croisée ne se recroise pas. À plusieurs, tout l'équipage voit l'herbier de l'hôte et peut planter ses espèces.
+- **Parties déjà commencées** : l'herbier démarre vide ; les plantes déjà adultes peuvent se croiser tout de suite.
+- **La pluie** (météo, lot 3) : dès que la planète est vivante à 4 %, une averse passe toutes les 3 à 4 minutes. Un nuage gris
+  se forme à 30 à 80 m de Pousse, dérive vers lui pendant près d'une minute, et **arrose gratuitement** tout ce qu'il survole
+  (de 14 à 30 m de large, plus grand quand la planète reverdit). Dessous, la lumière baisse et le ciel grisaille. La glace et les
+  rochers ne boivent pas la pluie. À plusieurs, c'est l'averse de l'hôte que tout le monde voit.
+
 ## Version 1.13
 - **La planète a du relief** : trois massifs de 38 à 47 m, avec des crêtes, des vallons, de la roche nue et du givre au sommet, et sept
   collines. Le premier massif se voit depuis le QG. La planète garde sa taille.

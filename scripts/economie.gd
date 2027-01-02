@@ -108,6 +108,8 @@ var colonies: Array[Vector3] = []
 var arche := Arche.new()
 var histoire := Histoire.new()
 var societe := Societe.new()
+var herbier := Herbier.new()
+var meteo := Meteo.new()
 var lacs := PackedByteArray()            # par lac de Globe : 0 = pris dans la glace, 1 = ouvert, 2 = jamais (un village vit là)
 var lacs_neufs: Array[int] = []          # la première eau vient d'y apparaître : la glace craque
 var lac_bouge := false                   # de la glace a fondu sur un lac : ce qui était posé dessus flotte ou part sur la rive
@@ -196,6 +198,8 @@ func _init() -> void:
 	_preparer_terrain()
 	_degager_le_centre()
 	arche.preparer(self)
+	herbier.preparer(self)
+	meteo.preparer(self)
 	histoire.preparer(self)
 	societe.eco = self
 
@@ -205,7 +209,7 @@ func capacite() -> float: return 30.0 * pow(1.3, niveaux.reservoir) * _atout("ea
 func vitesse() -> float: return 3.0 * pow(1.12, niveaux.vitesse) * _atout("vitesse") * _elan("pas")
 func rendement() -> float: return pow(1.2, niveaux.rendement)
 func portee_arroseur() -> float: return 7.0 * pow(1.3, niveaux.portee)
-func production() -> float: return (_somme_prod * PROD_HERBE * (1.1 if arche.libre(0) else 1.0) + _prod_plantes * (1.25 if arche.libre(1) else 1.0)) * rendement() * (1.0 + 0.08 * colonies.size() + 0.005 * population() + 0.03 * ecoles() + recherche()) * (1.2 if modules >= 1 else 1.0) * (1.5 if modules >= 5 else 1.0) * societe.si("pollen", 1.2) * (1.5 if histoire.fini else 1.0) * _elan("seve")
+func production() -> float: return (_somme_prod * PROD_HERBE * (1.1 if arche.libre(0) else 1.0) + _prod_plantes * (1.25 if arche.libre(1) else 1.0) * herbier.multiplicateur()) * rendement() * (1.0 + 0.08 * colonies.size() + 0.005 * population() + 0.03 * ecoles() + recherche()) * (1.2 if modules >= 1 else 1.0) * (1.5 if modules >= 5 else 1.0) * societe.si("pollen", 1.2) * (1.5 if histoire.fini else 1.0) * _elan("seve")
 func _elan(quoi: String) -> float: return 1.0 + elans[quoi][0] if elans.has(quoi) else 1.0
 func elan_machines() -> float: return 1.3 if modules >= 2 else 1.0
 func rayon_drone() -> float: return 4.0 * pow(1.16, niveaux.drone_zone)
@@ -1033,6 +1037,7 @@ func _tic(dt: float) -> void:
 			for c in v.champs:
 				c.age += dt * PARTS
 		_surveiller_lacs(dt * PARTS)
+		meteo.vivre(dt * PARTS, true)
 	elif _part == 0:
 		_surveiller_lacs(dt * PARTS)
 		_grandir(dt * PARTS)
@@ -1046,6 +1051,9 @@ func _tic(dt: float) -> void:
 		_nourrir(dt * PARTS)
 		_montrer_profonde()
 		societe.vivre(dt * PARTS)
+		herbier.vivre(dt * PARTS)
+		meteo.vivre(dt * PARTS)
+		meteo.arroser(dt * PARTS)
 		for v in villages:
 			v.vivre(dt * PARTS)
 	_recolter(dt)
@@ -1197,7 +1205,7 @@ func drones_en_attente() -> int:
 # --- Plantes ---
 
 func nombre_plantes(e: int) -> int:
-	return plantes.reduce(func(n, p): return n + int(p.e == e and not p.has("cadeau")), 0)
+	return plantes.reduce(func(n, p): return n + int(p.e == e and not p.has("cadeau") and not p.has("x")), 0)
 
 func cout_plante(e: int) -> float:
 	return ceil(PLANTES[e].cout * pow(PLANTES[e].facteur, nombre_plantes(e)))
@@ -1240,6 +1248,19 @@ func planter(e: int, d: Vector3) -> bool:
 		return false
 	seve -= cout_plante(e)
 	plantes.append({"e": e, "d": d, "age": 0.0})
+	plantes_changees = true
+	return true
+
+## Une espèce croisée de l'herbier : la forme et la pousse de son espèce de base, plus de sève.
+func planter_croisee(k: int, d: Vector3) -> bool:
+	if not herbier.trouvees.has(k):
+		return false
+	var e: int = Herbier.CROISEMENTS[k].base
+	var prix := herbier.cout(k)
+	if seve < prix or refus_plante(e, d) != "":
+		return false
+	seve -= prix
+	plantes.append({"e": e, "x": k, "d": d, "age": 0.0})
 	plantes_changees = true
 	return true
 
@@ -1353,7 +1374,7 @@ func _grandir(dt: float) -> void:
 		if p.age < PLANTES[p.e].duree:
 			p.age += dt
 			plantes_changees = true
-		total += PLANTES[p.e].seve * taille_plante(p)
+		total += Herbier.seve_de(p) * taille_plante(p)
 	_prod_plantes = total
 
 func _recolter(dt: float) -> void:
@@ -1415,7 +1436,7 @@ func sauver(ici: Vector3) -> Dictionary:
 		"releve": releve, "puits": puits.duplicate(), "plantes": plantes.duplicate(true), "arroseurs": arroseurs.duplicate(), "ici": ici,
 		"casses": casses, "balises": balises.duplicate(), "colonies": colonies.duplicate(), "decouvertes": decouvertes.duplicate(),
 		"villages": villages.map(func(v): return v.sauver()), "nourriture": nourriture, "eau_a_boire": eau_a_boire, "capsules": capsules, "reserver": reserver, "bois": bois, "pierre": pierre,
-		"arche": arche.sauver(), "histoire": histoire.sauver(), "societe": societe.sauver(), "profonde": _sauver_profonde(),
+		"arche": arche.sauver(), "histoire": histoire.sauver(), "societe": societe.sauver(), "herbier": herbier.sauver(), "meteo": meteo.sauver(), "profonde": _sauver_profonde(),
 		"modules": modules, "garage": garage, "salle": salle, "jeux": jeux.duplicate(), "records": records.duplicate(true), "elans": elans.duplicate(true), "achetes": achetes, "vehicule": vehicule, "gare": gare, "lieu_gare": lieu_gare, "cap_gare": cap_gare,
 		"forestiers": forestiers.filter(func(v): return not v.has("rend")).map(func(v): return v.poses),
 		"pieces": pieces + _en_route(), "rendus": rendus.duplicate(),
@@ -1505,6 +1526,8 @@ func charger(d: Dictionary) -> float:
 			if o[k] == 1 and terrain[k] < GLACE:
 				terrain[k] = PROFONDE
 	societe.charger(d.get("societe", {}))
+	herbier.charger(d.get("herbier", {}))
+	meteo.charger(d.get("meteo", {}))
 	terrain_change.fill(true)
 	nourriture = d.get("nourriture", 0.0)
 	eau_a_boire = d.get("eau_a_boire", -1.0)
@@ -1614,6 +1637,7 @@ func faire(action: String, a: Array):
 		"acheter": return a[0] in AMELIORATIONS and acheter(a[0], a[1])
 		"planter": return planter(clampi(a[0], 0, PLANTES.size() - 1), a[1])
 		"foret": return planter_foret(clampi(a[0], 0, PLANTES.size() - 1), a[1])
+		"croisee": return planter_croisee(clampi(int(a[0]), 0, Herbier.CROISEMENTS.size() - 1), a[1])
 		"rendre": return a[0] in PIECES and rendre(a[0])
 		"equiper": return a[0] < villages.size() and villages[a[0]].equiper(a[1])
 		"metier":

@@ -22,6 +22,7 @@ var atelier: Node3D
 var boutons_plantes: Array[Carte] = []
 var btns_foret: Array[Button] = []
 var rang_plantes: HBoxContainer
+var boutons_croisees: Array[Carte] = []  # les espèces nées dans l'herbier, une fois découvertes
 var lbl_refus: Label                    # pourquoi rien ne peut être planté ici
 var arche: Control
 var btn_arche: Button
@@ -144,10 +145,12 @@ var coin_ecran := false              # petite fenêtre toujours visible, dans un
 var fenetre_avant := Rect2i()
 var mode_avant := 0
 var foret := false                    # la tablette plante par forêts entières
+var de_l_herbier := false             # la tablette propose les espèces croisées de l'herbier
 var survol := -1                      # la plante dont le bouton est sous la souris
 var camera := Camera3D.new()
 var env := Environment.new()
 var soleil := DirectionalLight3D.new()
+var averse := Averse.new()                # le nuage de pluie de Meteo
 var rendu := Rendu.new()               # tout ce qui embellit l'image : voir scripts/rendu.gd
 var etoiles: MultiMeshInstance3D
 var air: ShaderMaterial
@@ -1033,6 +1036,16 @@ func _capturer() -> void:
 				var e: int = [0, 1, 2, 3, 4, 0, 2, 1, 3, 0][k % 10]
 				if eco.refus_plante(e, d) == "":
 					eco.plantes.append({"e": e, "d": d, "age": 9999.0})
+			if args[3] == "vitrine-herbier":  # une plante sur deux est une espèce croisée, et la tablette les propose
+				eco.herbier.trouvees = range(Herbier.CROISEMENTS.size())
+				for k in eco.plantes.size():
+					var x := range(Herbier.CROISEMENTS.size()).filter(func(n): return Herbier.CROISEMENTS[n].base == eco.plantes[k].e)
+					if k % 2 == 1 and not x.is_empty():
+						eco.plantes[k].x = x[k / 2 % x.size()]
+				eco.seve = 5000.0
+				eco.total_seve = 1.0e6
+				de_l_herbier = true
+				_basculer_tablette.call_deferred()
 			eco.plantes_changees = true
 			vie_montree = 1.0
 			inclinaison = 70.0 if args[3] == "vitrine" else 45.0
@@ -1331,6 +1344,18 @@ func _capturer() -> void:
 				recit.animer(0.1)
 		elif args[3] == "carnet":
 			e_carnet()
+		elif args[3] == "herbier":               # le carnet avec deux espèces croisées et une piste
+			e_carnet()
+			for e in 4:
+				eco.plantes.append({"e": e, "d": Globe.avancer(Economie.BASE, Vector3.FORWARD, 30.0 + 8.0 * e), "age": 999.0})
+			eco.herbier.trouvees = [0, 3]
+		elif args[3] == "averse":                # une averse qui passe tout près de Pousse
+			eco._somme_vie = Globe.CASES * 0.2
+			eco.meteo.pres_de = ici
+			eco.meteo.commencer()
+			eco.meteo.centre = Globe.avancer(ici, Globe.tangente(ici), 14.0)
+			eco.meteo.t = Meteo.FONDU * 2.0
+			eco.nouvelles.clear()
 		elif args[3].begins_with("reglages"):    # reglagesSon, reglagesImage, reglagesPause…
 			inclinaison = 62.0
 			reglages.ouvrir(args[3].substr(8))
@@ -1472,6 +1497,7 @@ func _ciel() -> void:
 	soleil.light_energy = 0.85
 	soleil.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(soleil)
+	add_child(averse)
 	camera.fov = 48
 	camera.far = 5000.0
 	camera.near = 0.3
@@ -2014,8 +2040,8 @@ func _interface() -> void:
 	var planter := _texte(rang_plantes, 19, Carte.BRIQUE)
 	planter.text = "Planter"
 	planter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for k in 2:                              # une par une, ou par forêt entière
-		var b := _bouton(rang_plantes, ["une par une", "une forêt"][k], _choisir_foret.bind(k == 1))
+	for k in 3:                              # une par une, par forêt entière, ou les espèces de l'herbier
+		var b := _bouton(rang_plantes, ["une par une", "une forêt", "l'herbier"][k], _choisir_foret.bind(k == 1) if k < 2 else _choisir_herbier)
 		_serrer(b)
 		btns_foret.append(b)
 	lbl_refus = _texte(a[1], 14, Carte.BRIQUE)
@@ -2024,6 +2050,12 @@ func _interface() -> void:
 		b.mouse_entered.connect(func(): survol = e)
 		b.mouse_exited.connect(func(): survol = -1)
 		boutons_plantes.append(b)
+	for k in Herbier.CROISEMENTS.size():
+		var c: Dictionary = Herbier.CROISEMENTS[k]
+		var b := _carte(a[1], Nature.ESPECES[c.base], _planter_croisee.bind(k), Vector2(350, 48))
+		b._image.modulate = c.haut.lerp(Color.WHITE, 0.2)
+		b.visible = false
+		boutons_croisees.append(b)
 	btn_registre = _bouton(a[1], "Les villages", _ouvrir_registre)
 	_serrer(btn_registre)
 	a[1].add_theme_constant_override("separation", 6)
@@ -2077,9 +2109,24 @@ func _afficher_carnet() -> void:
 		if k == 1:
 			t += "\n\n[color=#8a6a5c]Aussi possible[/color]"
 		t += "\n%s[font_size=%d]%s[/font_size]\n[color=#6b5650]%s%s[/color]" % ["\n" if k == 0 else "", 21 if k == 0 else 17, reste[k].nom, reste[k].aide if k == 0 else "", ("\n" if k == 0 else "") + reste[k].etat if reste[k].etat != "" else ""]
+	t += _texte_herbier()
 	var nouveau := Recit.lier(t)
 	if lbl_carnet.text != nouveau:
 		lbl_carnet.text = nouveau
+
+## Le bas du carnet : les pages de l'herbier, les croisements trouvés, et une piste pour le suivant.
+func _texte_herbier() -> String:
+	var pages := eco.herbier.pages()
+	var t := "\n\n[color=#8a6a5c]Herbier[/color]  [font_size=15][color=#6b5650]%d pages sur %d[/color][/font_size]" % [pages.filter(func(x): return x.connue).size(), pages.size()]
+	var croises := pages.filter(func(x): return x.sorte == "croisement")
+	var vus := croises.filter(func(x): return x.connue).map(func(x): return x.nom)
+	if not vus.is_empty():
+		t += "\n[font_size=15]Croisées : %s[/font_size]" % ", ".join(vus)
+	for x in croises:
+		if not x.connue and x.texte.begins_with("plante"):
+			t += "\n[font_size=15][color=#6b5650]Piste : %s.[/color][/font_size]" % x.texte
+			break
+	return t
 
 ## Une étape vient d'être franchie : un petit mot, et l'idée suivante. Jamais par-dessus un autre message.
 func _suivre_carnet(dt: float) -> void:
@@ -3433,6 +3480,9 @@ func _planter(e: int) -> void:
 	else:
 		_faire("planter", [e, _ou_planter()], _plante_ok.bind("plante"))
 
+func _planter_croisee(k: int) -> void:
+	_faire("croisee", [k, _ou_planter()], _plante_ok.bind("plante"))
+
 func _plante_ok(ok, son: String) -> void:
 	if ok:
 		sons.jouer(son)
@@ -3441,6 +3491,12 @@ func _plante_ok(ok, son: String) -> void:
 
 func _choisir_foret(oui: bool) -> void:
 	foret = oui
+	de_l_herbier = false
+	temps_ui = 1.0
+
+func _choisir_herbier() -> void:
+	foret = false
+	de_l_herbier = true
 	temps_ui = 1.0
 
 ## La forêt pousse devant Pousse, sans l'enfermer.
@@ -3593,12 +3649,18 @@ func _rafraichir_ui() -> void:
 		boutons["balise"].visible = eco.glace_proche(ici)
 		var ou := _ou_planter()
 		rang_plantes.visible = eco.plante_connue(0)
-		for k in 2:
-			btns_foret[k].disabled = foret == (k == 1)
+		btns_foret[2].visible = not eco.herbier.trouvees.is_empty()
+		if not btns_foret[2].visible:
+			de_l_herbier = false
+		for k in 3:
+			btns_foret[k].disabled = [not foret and not de_l_herbier, foret, de_l_herbier][k]
 			Carte.choisi(btns_foret[k], btns_foret[k].disabled)
 		var refus: Array[String] = []            # un par plante connue
+		if de_l_herbier:
+			for k in eco.herbier.plantables():
+				refus.append(eco.refus_plante(Herbier.CROISEMENTS[k].base, ou))
 		for e in boutons_plantes.size():
-			if eco.plante_connue(e):
+			if eco.plante_connue(e) and not de_l_herbier:
 				refus.append(eco.refus_plante(e, ou) if not foret else "" if eco.places_foret(e, _centre_foret(e)).size() >= 3 else "il faut un pré d'herbe haute, devant Pousse")
 		# La même raison pour toutes : on la dit une seule fois, au-dessus.
 		var commun: String = refus[0] if not refus.is_empty() and refus.count(refus[0]) == refus.size() else ""
@@ -3606,7 +3668,7 @@ func _rafraichir_ui() -> void:
 		lbl_refus.text = "Pas ici : " + commun
 		for e in boutons_plantes.size():
 			var b := boutons_plantes[e]
-			b.visible = eco.plante_connue(e)
+			b.visible = eco.plante_connue(e) and not de_l_herbier
 			if not b.visible:
 				continue
 			var non := refus[e]
@@ -3615,6 +3677,17 @@ func _rafraichir_ui() -> void:
 			var gain := "+%s sève/s, une fois adulte%s" % [_nombre(maxi(places, 1) * Economie.PLANTES[e].seve * eco.rendement()), "s" if foret else ""]
 			var nom: String = Economie.PLANTES[e].nom + ("  × %d" % (places if foret else eco.nombre_plantes(e)) if places > 0 and (foret or eco.nombre_plantes(e) > 0) else "")
 			b.montrer(nom, non.left(1).to_upper() + non.substr(1) if non != "" and commun == "" else gain, _nombre(prix) if places > 0 else "", non == "" and eco.seve >= prix)
+		for k in boutons_croisees.size():         # les espèces de l'herbier : une par une seulement
+			var b := boutons_croisees[k]
+			b.visible = de_l_herbier and eco.herbier.trouvees.has(k)
+			if not b.visible:
+				continue
+			var c: Dictionary = Herbier.CROISEMENTS[k]
+			var non := eco.refus_plante(c.base, ou)
+			var prix := eco.herbier.cout(k)
+			var n := eco.herbier.nombre(k)
+			var gain := "+%s sève/s, une fois adulte" % _nombre(Economie.PLANTES[c.base].seve * Herbier.SEVE_CROISEE * eco.rendement())
+			b.montrer(c.nom + ("  × %d" % n if n > 0 else ""), non.left(1).to_upper() + non.substr(1) if non != "" and commun == "" else gain, _nombre(prix), non == "" and eco.seve >= prix)
 	if qg.visible:
 		lbl_peuple.visible = not eco.villages.is_empty() or eco.arche.construite
 		lbl_peuple.text = "%d colons, %d villages  ·  nourriture %s, eau %s, bois %s, pierre %s" % [eco.population(), eco.villages.size(), _nombre(eco.nourriture), _nombre(eco.eau_a_boire), _nombre(eco.bois), _nombre(eco.pierre)]
@@ -4178,6 +4251,9 @@ func _placer_camera(dt: float) -> void:
 	var crepuscule := 4.0 * soir * (1.0 - soir)
 	Formes.matiere_maison().set_shader_parameter("nuit", soir)
 	Nature.soir(soir)
+	eco.meteo.pres_de = ici
+	averse.animer(eco.meteo)
+	var gris := eco.meteo.sous(ici)          # sous l'averse, la lumière baisse et se refroidit
 	zoom = lerpf(zoom, zoom_voulu, minf(1.0, dt * 6.0))
 	if recit.actif and recit.zoom > 0.0:
 		zoom = recit.zoom
@@ -4239,12 +4315,12 @@ func _placer_camera(dt: float) -> void:
 		soleil.directional_shadow_max_distance = 190.0
 	soleil.shadow_enabled = zoom < 220.0 and qualite > 0 and Reglages.v.ombres
 	# Sans ombres, le moteur additionne la lumière autrement et l'image serait plus sombre : on compense.
-	soleil.light_energy = 0.95 * (1.0 if soleil.shadow_enabled else (1.5 if zoom > 220.0 else soleil_sans_ombre)) * lerpf(1.0, 0.30, soir)
+	soleil.light_energy = 0.95 * (1.0 if soleil.shadow_enabled else (1.5 if zoom > 220.0 else soleil_sans_ombre)) * lerpf(1.0, 0.30, soir) * lerpf(1.0, 0.55, gris)
 	soleil.light_color = Color(1.0, 0.90, 0.72).lerp(Color(1.0, 0.62, 0.40), crepuscule * 0.6).lerp(Color(0.62, 0.74, 1.0), soir * soir)
 	env.ambient_light_color = Color(0.62, 0.68, 0.82).lerp(Color(0.46, 0.54, 0.82), soir)
 	env.ambient_light_energy = lerpf(0.52, 0.42, soir)
 	var v := vie_montree if vie_montree >= 0.0 else clampf(eco.planete_vivante() * 3.0, 0.0, 1.0)
-	var ciel := Color(0.62, 0.55, 0.50).lerp(Color(0.70, 0.86, 0.95), v).lerp(Color(0.13, 0.17, 0.29), soir).lerp(Color(0.95, 0.55, 0.35), crepuscule * 0.55)
+	var ciel := Color(0.62, 0.55, 0.50).lerp(Color(0.70, 0.86, 0.95), v).lerp(Color(0.13, 0.17, 0.29), soir).lerp(Color(0.95, 0.55, 0.35), crepuscule * 0.55).lerp(Color(0.52, 0.56, 0.62), gris * 0.7)
 	voute.visible = zoom < 95.0
 	poussiere.visible = zoom < 60.0 and qualite > 0
 	if voute.visible:
