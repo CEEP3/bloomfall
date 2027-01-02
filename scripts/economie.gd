@@ -109,6 +109,7 @@ var arche := Arche.new()
 var histoire := Histoire.new()
 var societe := Societe.new()
 var herbier := Herbier.new()
+var meteo := Meteo.new()
 var lacs := PackedByteArray()            # par lac de Globe : 0 = pris dans la glace, 1 = ouvert, 2 = jamais (un village vit là)
 var lacs_neufs: Array[int] = []          # la première eau vient d'y apparaître : la glace craque
 var lac_bouge := false                   # de la glace a fondu sur un lac : ce qui était posé dessus flotte ou part sur la rive
@@ -198,6 +199,7 @@ func _init() -> void:
 	_degager_le_centre()
 	arche.preparer(self)
 	herbier.preparer(self)
+	meteo.preparer(self)
 	histoire.preparer(self)
 	societe.eco = self
 
@@ -1035,6 +1037,7 @@ func _tic(dt: float) -> void:
 			for c in v.champs:
 				c.age += dt * PARTS
 		_surveiller_lacs(dt * PARTS)
+		meteo.vivre(dt * PARTS, true)
 	elif _part == 0:
 		_surveiller_lacs(dt * PARTS)
 		_grandir(dt * PARTS)
@@ -1049,6 +1052,8 @@ func _tic(dt: float) -> void:
 		_montrer_profonde()
 		societe.vivre(dt * PARTS)
 		herbier.vivre(dt * PARTS)
+		meteo.vivre(dt * PARTS)
+		meteo.arroser(dt * PARTS)
 		for v in villages:
 			v.vivre(dt * PARTS)
 	_recolter(dt)
@@ -1431,7 +1436,7 @@ func sauver(ici: Vector3) -> Dictionary:
 		"releve": releve, "puits": puits.duplicate(), "plantes": plantes.duplicate(true), "arroseurs": arroseurs.duplicate(), "ici": ici,
 		"casses": casses, "balises": balises.duplicate(), "colonies": colonies.duplicate(), "decouvertes": decouvertes.duplicate(),
 		"villages": villages.map(func(v): return v.sauver()), "nourriture": nourriture, "eau_a_boire": eau_a_boire, "capsules": capsules, "reserver": reserver, "bois": bois, "pierre": pierre,
-		"arche": arche.sauver(), "histoire": histoire.sauver(), "societe": societe.sauver(), "herbier": herbier.sauver(), "profonde": _sauver_profonde(),
+		"arche": arche.sauver(), "histoire": histoire.sauver(), "societe": societe.sauver(), "herbier": herbier.sauver(), "meteo": meteo.sauver(), "profonde": _sauver_profonde(),
 		"modules": modules, "garage": garage, "salle": salle, "jeux": jeux.duplicate(), "records": records.duplicate(true), "elans": elans.duplicate(true), "achetes": achetes, "vehicule": vehicule, "gare": gare, "lieu_gare": lieu_gare, "cap_gare": cap_gare,
 		"forestiers": forestiers.filter(func(v): return not v.has("rend")).map(func(v): return v.poses),
 		"pieces": pieces + _en_route(), "rendus": rendus.duplicate(),
@@ -1522,6 +1527,7 @@ func charger(d: Dictionary) -> float:
 				terrain[k] = PROFONDE
 	societe.charger(d.get("societe", {}))
 	herbier.charger(d.get("herbier", {}))
+	meteo.charger(d.get("meteo", {}))
 	terrain_change.fill(true)
 	nourriture = d.get("nourriture", 0.0)
 	eau_a_boire = d.get("eau_a_boire", -1.0)

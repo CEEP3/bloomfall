@@ -386,6 +386,8 @@ func _dire_etat(tout: bool) -> void:
 	_noter(d, "societe", s, [s.faites, int(s.savoir), s.evenement, s.suivant, s.mesures.keys(), s.mesures.values().map(func(m): return [m[0], int(m[1] / 20.0)])])
 	var hb := e.herbier.sauver()
 	_noter(d, "herbier", hb, hb.trouvees)
+	var mt := e.meteo.sauver()
+	_noter(d, "meteo", mt, [mt.actif, mt.averses])
 	var liste := range(e.villages.size()) if tout else ([_village % e.villages.size()] if not e.villages.is_empty() else [])
 	_village += 1
 	for k in liste:
@@ -465,6 +467,8 @@ func _appliquer(d: Dictionary) -> void:
 				e.societe.charger(d[k])
 			"herbier":
 				e.herbier.charger(d[k])
+			"meteo":
+				e.meteo.charger(d[k])
 			"plantes":
 				e.changer_plantes(d[k][0], d[k][1])
 			_:

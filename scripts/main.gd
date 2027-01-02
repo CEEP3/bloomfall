@@ -150,6 +150,7 @@ var survol := -1                      # la plante dont le bouton est sous la sou
 var camera := Camera3D.new()
 var env := Environment.new()
 var soleil := DirectionalLight3D.new()
+var averse := Averse.new()                # le nuage de pluie de Meteo
 var rendu := Rendu.new()               # tout ce qui embellit l'image : voir scripts/rendu.gd
 var etoiles: MultiMeshInstance3D
 var air: ShaderMaterial
@@ -1348,6 +1349,13 @@ func _capturer() -> void:
 			for e in 4:
 				eco.plantes.append({"e": e, "d": Globe.avancer(Economie.BASE, Vector3.FORWARD, 30.0 + 8.0 * e), "age": 999.0})
 			eco.herbier.trouvees = [0, 3]
+		elif args[3] == "averse":                # une averse qui passe tout près de Pousse
+			eco._somme_vie = Globe.CASES * 0.2
+			eco.meteo.pres_de = ici
+			eco.meteo.commencer()
+			eco.meteo.centre = Globe.avancer(ici, Globe.tangente(ici), 14.0)
+			eco.meteo.t = Meteo.FONDU * 2.0
+			eco.nouvelles.clear()
 		elif args[3].begins_with("reglages"):    # reglagesSon, reglagesImage, reglagesPause…
 			inclinaison = 62.0
 			reglages.ouvrir(args[3].substr(8))
@@ -1489,6 +1497,7 @@ func _ciel() -> void:
 	soleil.light_energy = 0.85
 	soleil.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	add_child(soleil)
+	add_child(averse)
 	camera.fov = 48
 	camera.far = 5000.0
 	camera.near = 0.3
@@ -4242,6 +4251,9 @@ func _placer_camera(dt: float) -> void:
 	var crepuscule := 4.0 * soir * (1.0 - soir)
 	Formes.matiere_maison().set_shader_parameter("nuit", soir)
 	Nature.soir(soir)
+	eco.meteo.pres_de = ici
+	averse.animer(eco.meteo)
+	var gris := eco.meteo.sous(ici)          # sous l'averse, la lumière baisse et se refroidit
 	zoom = lerpf(zoom, zoom_voulu, minf(1.0, dt * 6.0))
 	if recit.actif and recit.zoom > 0.0:
 		zoom = recit.zoom
@@ -4303,12 +4315,12 @@ func _placer_camera(dt: float) -> void:
 		soleil.directional_shadow_max_distance = 190.0
 	soleil.shadow_enabled = zoom < 220.0 and qualite > 0 and Reglages.v.ombres
 	# Sans ombres, le moteur additionne la lumière autrement et l'image serait plus sombre : on compense.
-	soleil.light_energy = 0.95 * (1.0 if soleil.shadow_enabled else (1.5 if zoom > 220.0 else soleil_sans_ombre)) * lerpf(1.0, 0.30, soir)
+	soleil.light_energy = 0.95 * (1.0 if soleil.shadow_enabled else (1.5 if zoom > 220.0 else soleil_sans_ombre)) * lerpf(1.0, 0.30, soir) * lerpf(1.0, 0.55, gris)
 	soleil.light_color = Color(1.0, 0.90, 0.72).lerp(Color(1.0, 0.62, 0.40), crepuscule * 0.6).lerp(Color(0.62, 0.74, 1.0), soir * soir)
 	env.ambient_light_color = Color(0.62, 0.68, 0.82).lerp(Color(0.46, 0.54, 0.82), soir)
 	env.ambient_light_energy = lerpf(0.52, 0.42, soir)
 	var v := vie_montree if vie_montree >= 0.0 else clampf(eco.planete_vivante() * 3.0, 0.0, 1.0)
-	var ciel := Color(0.62, 0.55, 0.50).lerp(Color(0.70, 0.86, 0.95), v).lerp(Color(0.13, 0.17, 0.29), soir).lerp(Color(0.95, 0.55, 0.35), crepuscule * 0.55)
+	var ciel := Color(0.62, 0.55, 0.50).lerp(Color(0.70, 0.86, 0.95), v).lerp(Color(0.13, 0.17, 0.29), soir).lerp(Color(0.95, 0.55, 0.35), crepuscule * 0.55).lerp(Color(0.52, 0.56, 0.62), gris * 0.7)
 	voute.visible = zoom < 95.0
 	poussiere.visible = zoom < 60.0 and qualite > 0
 	if voute.visible:

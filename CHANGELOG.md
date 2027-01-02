@@ -12,6 +12,10 @@
   pétales de givre, feuillage doré ou blanc comme la brume), coûte 1,5 fois plus et donne **1,6 fois plus de sève**. Une plante
   croisée ne se recroise pas. À plusieurs, tout l'équipage voit l'herbier de l'hôte et peut planter ses espèces.
 - **Parties déjà commencées** : l'herbier démarre vide ; les plantes déjà adultes peuvent se croiser tout de suite.
+- **La pluie** (météo, lot 3) : dès que la planète est vivante à 4 %, une averse passe toutes les 3 à 4 minutes. Un nuage gris
+  se forme à 30 à 80 m de Pousse, dérive vers lui pendant près d'une minute, et **arrose gratuitement** tout ce qu'il survole
+  (de 14 à 30 m de large, plus grand quand la planète reverdit). Dessous, la lumière baisse et le ciel grisaille. La glace et les
+  rochers ne boivent pas la pluie. À plusieurs, c'est l'averse de l'hôte que tout le monde voit.
 
 ## Version 1.13
 - **La planète a du relief** : trois massifs de 38 à 47 m, avec des crêtes, des vallons, de la roche nue et du givre au sommet, et sept
